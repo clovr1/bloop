@@ -50,6 +50,8 @@ pub struct Settings {
     pub privacy_dots: bool,
     /// a pill with the file's name while something is downloaded into the Downloads folder
     pub download_pill: bool,
+    /// while a game or another full-screen app is in front, pause the animations, the sounds and the watching
+    pub pause_in_games: bool,
     /// while Bloop runs, Windows' own notification banners are off (the island shows them instead)
     pub hide_windows_popups: bool,
     /// soft sound effects (opening, closing, notifications)
@@ -86,6 +88,7 @@ impl Default for Settings {
             mascot: true,
             privacy_dots: true,
             download_pill: true,
+            pause_in_games: true,
             hide_windows_popups: true,
             sounds: true,
             volume: 30,
@@ -148,6 +151,7 @@ impl Settings {
                 "mascot" => s.mascot = parse_bool(v).unwrap_or(s.mascot),
                 "privacy_dots" => s.privacy_dots = parse_bool(v).unwrap_or(s.privacy_dots),
                 "download_pill" => s.download_pill = parse_bool(v).unwrap_or(s.download_pill),
+                "pause_in_games" => s.pause_in_games = parse_bool(v).unwrap_or(s.pause_in_games),
                 "dnd_quiet" => s.dnd_quiet = parse_bool(v).unwrap_or(s.dnd_quiet),
                 "theme" => s.theme = v.trim().parse().unwrap_or(0),
                 _ => {}
@@ -179,7 +183,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_shift = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_shift = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -210,7 +214,8 @@ impl Settings {
             b(self.copied_pill),
             b(self.mascot),
             b(self.privacy_dots),
-            b(self.download_pill)
+            b(self.download_pill),
+            b(self.pause_in_games)
         )
     }
 }

@@ -26,6 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 /// Switched from the settings.
 pub static PRIVACY_ON: AtomicBool = AtomicBool::new(true);
 pub static DOWNLOAD_ON: AtomicBool = AtomicBool::new(true);
+/// a game is in front: the watchers sleep
+pub static PAUSED: AtomicBool = AtomicBool::new(false);
 
 pub fn start(hwnd: isize, shared: Arc<Shared>) {
     let s2 = shared.clone();
@@ -117,7 +119,7 @@ fn in_use(kind: &str) -> Option<String> {
 fn privacy_loop(hwnd: isize, shared: Arc<Shared>) {
     let mut last: Option<(Option<String>, Option<String>)> = None;
     loop {
-        if !PRIVACY_ON.load(Ordering::Relaxed) {
+        if !PRIVACY_ON.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
             last = None;
             std::thread::sleep(Duration::from_secs(4));
             continue;
@@ -160,7 +162,7 @@ fn downloads_loop(hwnd: isize, shared: Arc<Shared>) {
     let mut seen: HashMap<String, Seen> = HashMap::new();
     let mut quiet_since = Instant::now();
     loop {
-        if !DOWNLOAD_ON.load(Ordering::Relaxed) {
+        if !DOWNLOAD_ON.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
             seen.clear();
             std::thread::sleep(Duration::from_secs(4));
             continue;

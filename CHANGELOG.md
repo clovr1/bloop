@@ -14,6 +14,10 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   quiet (a moving mouse wakes it). Settings → Look.
 - **Microphone and camera dot:** a small dot beside the island (orange: microphone, green: camera) while a program uses them, and a pill with
   the program's name when one starts. It reads the list Windows keeps for its own privacy settings. Settings → Notifications.
+- **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop
+  pauses its animations, its sounds and its watching, lets go of the audio device it keeps awake, and takes almost nothing; a message still
+  gets its time. The face's eyes also get the display's full frame rate only for the first moments of a movement, then 30 frames a second.
+  Settings → Windows → *Calm while gaming*.
 - **Download pill:** while a browser downloads a file into your Downloads folder, a pill shows its name and size so far, with a light running
   along a track (the total size is not known, so there is no percentage), and says *Downloaded* when it is done. A message always takes over
   the island at once. Settings → Notifications.

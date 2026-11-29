@@ -58,7 +58,7 @@ fn main() {
                 3 => { ui.set_cursor(None); log.push("leave".into()); }
                 4 => { ui.toggle_lyrics(); log.push("toggle lyrics".into()); }
                 5 => { if let Some(q) = ui.take_lyrics_request() { ui.set_lyrics(&q.key, Some(Found { synced: r.pick(4) != 0, lines: parse_lrc(lrc) })); log.push("lyrics arrive".into()); } }
-                6 => { ui.set_env(Env { maximized: r.pick(2) == 0, fullscreen: r.pick(5) == 0, peek: r.pick(4) == 0, player_front: r.pick(4) == 0 }); log.push("env".into()); }
+                6 => { ui.set_env(Env { maximized: r.pick(2) == 0, fullscreen: r.pick(5) == 0, peek: r.pick(4) == 0, player_front: r.pick(4) == 0, game: r.pick(6) == 0 }); log.push("env".into()); }
                 7 => { ui.push_notification(NotifData { app: "App".into(), aumid: String::new(), title: "Title".into(), body: "A fairly long body text that has to be cut somewhere".into(), icon: if r.pick(2) == 0 { Some(art()) } else { None } }); log.push("notification".into()); }
                 8 => { pos += 7.0; ui.set_media(MediaInfo { active: true, title: "Song 0".into(), artist: "Artist".into(), playing: true, pos, dur: 240.0 }); log.push("time".into()); }
                 9 => { ui.mouse_down(W / 2.0 * S, (TOP + 12.0) * S); log.push("down".into()); }

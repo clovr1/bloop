@@ -246,6 +246,8 @@ pub struct Env {
     pub peek: bool,
     /// the window in front belongs to the music app that is playing (Spotify ...): its own window already shows the song
     pub player_front: bool,
+    /// a game (or another full-screen app) is in front and Bloop is asked to be calm: no animations, nothing running
+    pub game: bool,
 }
 
 pub struct Ui {
@@ -346,6 +348,7 @@ pub struct Ui {
     face_near: f32,
     look_moved_at: f32,
     face_startle: f32,
+    face_turn_since: f32,
     /// who uses the microphone / camera now, which dots to draw (kept while the dot fades out), and the dot's entrance
     privacy: (Option<String>, Option<String>),
     privacy_shown: (bool, bool),
@@ -555,6 +558,7 @@ impl Ui {
             face_near: 0.0,
             look_moved_at: -100.0,
             face_startle: -100.0,
+            face_turn_since: -1.0,
             privacy: (None, None),
             privacy_shown: (false, false),
             privacy_k: Tween::new(0.0),
@@ -1362,6 +1366,13 @@ impl Ui {
             self.face_look.0 += self.face_vel.0 * h;
             self.face_look.1 += self.face_vel.1 * h;
         }
+        if self.face_turning() {
+            if self.face_turn_since < 0.0 {
+                self.face_turn_since = self.t_real;
+            }
+        } else {
+            self.face_turn_since = -1.0;
+        }
         let near = self.near_goal();
         self.face_near += (near - self.face_near) * (1.0 - (-dt * 6.0).exp());
         // while a card is up and the mouse is on it, the player must not pop open when the card ends
@@ -1459,6 +1470,10 @@ impl Ui {
         if springs || delay {
             return Need::Fast;
         }
+        // a game is in front: nothing moves of its own accord (a message still gets its time)
+        if self.env.game && self.card.is_none() && self.bubble.is_none() && self.queue.is_empty() {
+            return Need::Rest;
+        }
         // the karaoke wipe moves every frame
         if self.lyr_view() && self.cfg.lyrics_anim == 1 && self.media.playing && self.lyr_synced && self.lyr_status == LyrStatus::Ready && self.lyr_idx >= 0 {
             return Need::Fast;
@@ -1470,7 +1485,7 @@ impl Ui {
             return Need::Slow;
         }
         if self.face_visible() {
-            return if self.face_turning() {
+            return if self.face_turning() && self.t_real - self.face_turn_since < 0.8 {
                 Need::Fast
             } else if self.face_busy() {
                 Need::Slow
@@ -1520,7 +1535,7 @@ impl Ui {
 
     /// Is the little face on show: nothing playing, no card, the island not tucked away.
     fn face_visible(&self) -> bool {
-        self.cfg.mascot && self.mode() == Mode::Idle && self.card.is_none() && self.ghost.is_none() && self.queue.is_empty() && self.bubble.is_none() && !self.is_hidden() && !self.concealed()
+        self.cfg.mascot && !self.env.game && self.mode() == Mode::Idle && self.card.is_none() && self.ghost.is_none() && self.queue.is_empty() && self.bubble.is_none() && !self.is_hidden() && !self.concealed()
     }
 
     /// 0 awake .. 1 asleep: after a minute and a half of nothing happening it nods off.

@@ -53,6 +53,7 @@ pub enum Id {
     Test,
     MaxOpt(u8),
     FsHide,
+    GameCalm,
     Scale,
     Speed,
     CheckUpd,
@@ -582,6 +583,7 @@ impl Panel {
             3 => vec![
                 Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Become a slim notch", "Hide (move the mouse to the top edge to bring it back)", "Do nothing"]),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
+                Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
             ],
             4 => vec![
                 Row::Themes(s.theme),
@@ -1280,6 +1282,7 @@ impl Panel {
             Id::DndQuiet => "Only listed in the home view",
             Id::Sounds => "Notifications, pills, play / skip",
             Id::FsHide => "Videos and games get the screen",
+            Id::GameCalm => "Pauses everything while a game is in front",
             Id::CheckUpd => "Every 6 hours, from GitHub",
             Id::MaxOpt(0) => "A thin notch hangs from the top",
             Id::MaxOpt(1) => "Gone until the mouse hits the top",
@@ -1578,6 +1581,7 @@ impl Panel {
             Id::Notif => s.notifications = !s.notifications,
             Id::Bubble => s.use_bubble = !s.use_bubble,
             Id::FsHide => s.fullscreen_hide = !s.fullscreen_hide,
+            Id::GameCalm => s.pause_in_games = !s.pause_in_games,
             Id::CheckUpd => s.check_updates = !s.check_updates,
             Id::StatusPills => s.status_pills = !s.status_pills,
             Id::DevicePills => s.device_pills = !s.device_pills,

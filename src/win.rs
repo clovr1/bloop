@@ -95,6 +95,8 @@ pub fn log(msg: &str) {
 
 struct App {
     hwnd: HWND,
+    /// a game is in front (and "Calm while gaming" is on): everything that runs of its own accord is paused
+    in_game: bool,
     ui: Ui,
     mem_dc: HDC,
     bits: *mut u8,
@@ -145,7 +147,7 @@ impl App {
     fn present(&mut self) {
         // sound effects the island wants to make
         let snd = self.ui.take_sounds();
-        if self.settings.sounds {
+        if self.settings.sounds && !self.in_game {
             for s in snd {
                 crate::sound::play(s, self.settings.volume);
             }
@@ -322,6 +324,7 @@ impl App {
             if let Ok(st) = SHQueryUserNotificationState() {
                 fs = fs || st == QUNS_RUNNING_D3D_FULL_SCREEN;
             }
+            // (Windows' "busy" flags are not used: a live wallpaper sets them on an ordinary desktop)
             let mut mx = false;
             let fg = GetForegroundWindow();
             if !fg.0.is_null() && fg != self.hwnd && IsWindowVisible(fg).as_bool() && !IsIconic(fg).as_bool() && IsZoomed(fg).as_bool() {
@@ -332,6 +335,10 @@ impl App {
             }
             env.fullscreen = fs;
             env.maximized = mx;
+            // a game: a full-screen app, or a big window that has taken the mouse (the pointer is hidden)
+            let mut ci = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+            let hidden = GetCursorInfo(&mut ci).is_ok() && ci.flags.0 & CURSOR_SHOWING.0 == 0;
+            env.game = self.settings.pause_in_games && (fs || (hidden && (mx || covers)));
         }
         // is the window in front the music app that is playing? (then its own window shows the song: the island stays empty)
         let app = self.shared.app.lock().map(|g| g.clone()).unwrap_or_default();
@@ -340,6 +347,13 @@ impl App {
         let concealed = env.fullscreen || env.maximized;
         if !concealed {
             env.peek = false;
+        }
+        if env.game != self.in_game {
+            self.in_game = env.game;
+            crate::watch::PAUSED.store(env.game, Ordering::Relaxed);
+            // the audio device that is kept awake for the sounds is let go while a game plays, and taken again afterwards
+            crate::sound::set_enabled(!env.game && self.settings.sounds);
+            log(if env.game { "game in front: paused" } else { "game gone: running again" });
         }
         if env != self.ui.env() {
             self.ui.set_env(env);
@@ -587,6 +601,9 @@ impl App {
     /// copied it asked not to be recorded (password managers do).
     fn on_clipboard(&mut self) {
         use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+        if self.in_game {
+            return;
+        }
         let kind = unsafe {
             let private = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"].iter().any(|name| {
                 let w: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
@@ -1245,7 +1262,7 @@ pub fn run() {
         crate::watch::PRIVACY_ON.store(settings.privacy_dots, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(settings.download_pill, Ordering::Relaxed);
         APP.with(|a| {
-            *a.borrow_mut() = Some(App { hwnd, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
+            *a.borrow_mut() = Some(App { hwnd, in_game: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
         });
         with_app(|a| a.present());
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);

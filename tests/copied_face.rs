@@ -129,3 +129,28 @@ fn the_eyes_follow_the_mouse_and_a_moving_mouse_wakes_the_face() {
     run(&mut ui, 0.5);
     assert!(matches!(ui.need(), Need::Fast | Need::Slow | Need::Idle), "awake: {:?}", ui.need());
 }
+
+#[test]
+fn a_game_in_front_pauses_everything_that_moves_by_itself() {
+    use island::ui::{Env, MediaInfo};
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(&Settings::default());
+    ui.set_media(MediaInfo { active: true, title: "Song".into(), artist: "Artist".into(), playing: true, pos: 10.0, dur: 200.0 });
+    run(&mut ui, 2.0);
+    assert_eq!(ui.need(), Need::Slow, "music playing: the equalizer moves");
+    ui.set_env(Env { game: true, ..Env::default() });
+    run(&mut ui, 2.0);
+    assert_eq!(ui.need(), Need::Rest, "a game in front: nothing moves of its own accord");
+    // the resting face too
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(&Settings::default());
+    run(&mut ui, 1.0);
+    assert!(matches!(ui.need(), Need::Idle | Need::Slow | Need::Fast));
+    ui.set_env(Env { game: true, ..Env::default() });
+    run(&mut ui, 1.0);
+    assert_eq!(ui.need(), Need::Rest);
+    // and a message still gets its time
+    ui.push_status(StatusData::Copied { kind: "Text".into() });
+    run(&mut ui, 0.8);
+    assert_eq!(ui.mode(), Mode::Card);
+}
