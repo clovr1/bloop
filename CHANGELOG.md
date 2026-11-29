@@ -22,16 +22,15 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
 - **A new settings window, the solar system:** the live island sits in the middle of the window and the six pages go round it, slowly, as capsules
-  (an icon, the name, a line of what is set), each pulling a faint comet tail of dots behind it. They stop when the mouse is on one. Press a capsule
-  and its settings come out of it: a few small planets (a page's groups: *Cards, Pills, Privacy* ...) on an arc round the capsule, and a small
-  floating card for the open group, with a round button for each switch (the picture on it, its name under it; lit = on), and a thin slider
-  or the colours where the group has them. Point at a button to read what it does. Press the capsule again, the cross or the empty window to put
-  the card away. A page with few settings (General, Updates) shows its card at once. When the window opens the capsules fly out from behind the island one after
-  another with a little overshoot.
-- **One look, Cream:** the settings window is a warm dark brown with cream text and an orange accent (the brand colours); there is no theme picker any more. The island itself stays black.
+  (an icon, the name, a line of what is set), each pulling a faint comet tail of dots behind it. They stop when the mouse is on one.
+  Press a capsule and the window **zooms into that page**: the capsule flies to the middle and becomes a planet, the other capsules fade back, the
+  island moves up and gets smaller, and the page's switches fly out of the planet as round buttons (its moons: a picture and a name, lit = on).
+  A page with more than one group (*Cards / Pills / Privacy* ...) has tabs under the island; sliders, options and buttons are on a small cream
+  card under the planet. Point at a button to read what it does. *Back* (or the planet) zooms out again. When the window opens the capsules fly
+  out from behind the island one after another. The island in this window is only shown, never touched.
+- **One look:** the settings window is a neutral dark with an orange accent and cream cards (the brand colours); there is no theme picker any more. The island itself stays black.
 - **The island shows it by itself:** choose *Karaoke* (or switch *Lyrics button* on) and the live island opens on its own and plays a few lines of lyrics the way you chose; the
   volume slider option opens it too. The demo buttons under the stage are gone: nothing to start by hand. While the island is open the satellites go a little wider, step back and dim.
-- **The card does not cover the satellites:** the other satellites step aside along the orbit when a card opens, and come back when it closes.
 - **Other settings are shown off too:** switch on *Status pills*, *Copied pill*, *Download pill*, *Microphone and camera dot* or *Bluetooth
   device pills* and the live island shows that pill at once; change a *Notifications* setting (or how long a card stays) and it shows a notification;
   pick a *maximized window* option or switch on *Hide for full-screen apps* and it pretends for a few seconds; switch on *Pill face* and the face
