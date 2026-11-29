@@ -40,9 +40,17 @@ fn main() {
     p.set_page(4);
     run(&mut p, 1.2);
     shot(&mut p, format!("{out}/stage_look.png"));
-    p.press(Id::Group(2));
+    p.press(Id::Group(1));
     run(&mut p, 1.0);
     shot(&mut p, format!("{out}/stage_island.png"));
+    // choose Karaoke: the island opens by itself and shows it
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut p, 1.5);
+    p.set_page(1);
+    run(&mut p, 1.0);
+    p.press(Id::LyrAnim(1));
+    run(&mut p, 4.5);
+    shot(&mut p, format!("{out}/stage_lyrics.png"));
     // the smallest window
     let mut p = Panel::new(1.0, Settings::default(), true, (780, 640));
     run(&mut p, 1.5);

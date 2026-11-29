@@ -817,6 +817,11 @@ impl Ui {
         self.media.dur
     }
 
+    /// Are the lyrics switched on?
+    pub fn lyrics_showing(&self) -> bool {
+        self.lyrics_on
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }

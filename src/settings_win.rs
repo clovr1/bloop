@@ -128,6 +128,11 @@ impl Win {
             }
             ReleaseDC(self.hwnd, wdc);
         }
+        self.sync_timer();
+    }
+
+    /// Keep the animation timer running at the pace the panel wants (or stopped, when nothing moves).
+    fn sync_timer(&mut self) {
         // the live island and the sliding switches need a timer (60 fps while something moves fast, 30 fps for the equalizer ...)
         let want = self.panel.frame_ms();
         if want != self.timer {
@@ -305,7 +310,17 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                         w.tracking = true;
                     }
                     let a = w.panel.mouse_move(x, y);
-                    w.draw();
+                    // (not a picture for every mouse event: a mouse sends hundreds a second, and the window would do nothing else, not even its timer;
+                    // a picture is made at most 60 times a second, with the time that went by, and the timer does the rest)
+                    let now = Instant::now();
+                    let el = now.duration_since(w.last).as_secs_f32();
+                    if el >= 0.016 {
+                        w.last = now;
+                        w.panel.tick(el.min(0.1));
+                        w.draw();
+                    } else {
+                        w.sync_timer();
+                    }
                     a
                 })
                 .flatten();

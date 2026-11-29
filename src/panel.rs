@@ -28,13 +28,8 @@ pub struct Palette {
     pub light: bool,
 }
 
-pub const THEMES: [Palette; 7] = [
-    Palette { name: "Midnight", win_bg: [32, 32, 32], page_bg: [39, 39, 39], card: [49, 49, 49], card_hover: [55, 55, 55], edge: [64, 64, 64], text: [255, 255, 255], dim: [166, 166, 166], accent: [96, 205, 255], on_accent: [0, 0, 0], nav_on: [55, 55, 55], nav_hover: [45, 45, 45], light: false },
-    Palette { name: "Aurora", win_bg: [14, 27, 30], page_bg: [18, 34, 37], card: [25, 47, 50], card_hover: [31, 56, 60], edge: [42, 73, 77], text: [235, 255, 250], dim: [138, 176, 172], accent: [52, 226, 168], on_accent: [0, 28, 20], nav_on: [28, 52, 56], nav_hover: [22, 42, 46], light: false },
-    Palette { name: "Sunset", win_bg: [33, 24, 26], page_bg: [41, 30, 32], card: [55, 40, 42], card_hover: [64, 47, 49], edge: [82, 60, 62], text: [255, 244, 238], dim: [188, 156, 148], accent: [255, 140, 82], on_accent: [40, 14, 0], nav_on: [62, 45, 47], nav_hover: [50, 36, 38], light: false },
-    Palette { name: "Grape", win_bg: [26, 22, 38], page_bg: [32, 27, 47], card: [43, 36, 63], card_hover: [51, 43, 74], edge: [68, 59, 98], text: [246, 242, 255], dim: [164, 154, 196], accent: [182, 140, 255], on_accent: [24, 8, 52], nav_on: [50, 42, 74], nav_hover: [39, 33, 57], light: false },
-    Palette { name: "Rose", win_bg: [34, 22, 30], page_bg: [43, 28, 38], card: [58, 38, 51], card_hover: [68, 45, 60], edge: [88, 60, 78], text: [255, 240, 247], dim: [190, 152, 172], accent: [255, 112, 166], on_accent: [48, 4, 26], nav_on: [66, 44, 58], nav_hover: [52, 34, 46], light: false },
-    Palette { name: "Daylight", win_bg: [236, 238, 242], page_bg: [246, 247, 250], card: [255, 255, 255], card_hover: [240, 243, 250], edge: [218, 222, 232], text: [24, 28, 38], dim: [100, 108, 124], accent: [0, 103, 224], on_accent: [255, 255, 255], nav_on: [255, 255, 255], nav_hover: [226, 230, 238], light: true },
+/// The one look of the app: a warm dark brown with cream text and an orange accent.
+pub const THEMES: [Palette; 1] = [
     Palette { name: "Cream", win_bg: [30, 27, 23], page_bg: [37, 33, 28], card: [50, 45, 38], card_hover: [60, 54, 46], edge: [78, 70, 58], text: [246, 238, 220], dim: [172, 162, 140], accent: [255, 106, 26], on_accent: [26, 14, 6], nav_on: [58, 52, 44], nav_hover: [46, 41, 35], light: false },
 ];
 
@@ -109,7 +104,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
-        4 => &[("Theme", &[Id::Theme(0)]), ("Sound", &[Id::Sounds, Id::Volume]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
+        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
 }
@@ -213,6 +208,14 @@ pub struct Panel {
     demo_until: Option<(u8, f32)>,
     /// when the mouse or wheel was last used (the window draws 60 pictures a second only while it is being used, 30 while it just sits there)
     last_input: f32,
+    /// how far the live island is open (0..1): the satellites make way for it
+    open_k: f32,
+    /// how far each satellite has stepped aside along the orbit to leave the open card free (radians), and where it is going
+    sat_shift: [f32; 6],
+    sat_shift_target: [f32; 6],
+    /// a short opening of the live island to show what a setting does (until when, and whether it switched the lyrics on)
+    demo_open_until: Option<f32>,
+    demo_lyrics: bool,
     preview_pct: u32,
     /// where the preview stage is (logical) and where the island's own picture starts inside the window (physical)
     stage: (f32, f32, f32, f32),
@@ -296,8 +299,6 @@ const STAGE_H: f32 = 480.0;
 const SIDE_COL: f32 = 188.0;
 const SAT_W: f32 = 160.0;
 const SAT_H: f32 = 56.0;
-/// the little buttons under the stage
-const CHIPS_Y: f32 = 552.0;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -374,6 +375,34 @@ fn composite_region(dst: &mut Pixmap, layer: &Pixmap, r: (i32, i32, i32, i32), o
     }
 }
 
+/// The same, with some opacity (0..1).
+fn blit_alpha(dst: &mut Pixmap, src: &Pixmap, dx: i32, dy: i32, opacity: f32) {
+    let (dw, dh) = (dst.width() as i32, dst.height() as i32);
+    let (sw, sh) = (src.width() as i32, src.height() as i32);
+    let x0 = dx.max(0);
+    let x1 = (dx + sw).min(dw);
+    if x1 <= x0 {
+        return;
+    }
+    let q = (opacity.clamp(0.0, 1.0) * 256.0) as u32;
+    let sdata = src.data();
+    let ddata = dst.data_mut();
+    for y in dy.max(0)..(dy + sh).min(dh) {
+        let srow = (((y - dy) * sw + (x0 - dx)) * 4) as usize;
+        let drow = ((y * dw + x0) * 4) as usize;
+        let n = ((x1 - x0) * 4) as usize;
+        for (d, s) in ddata[drow..drow + n].chunks_exact_mut(4).zip(sdata[srow..srow + n].chunks_exact(4)) {
+            if s[3] == 0 {
+                continue;
+            }
+            let inv = 255 - ((s[3] as u32 * q) >> 8);
+            for k in 0..4 {
+                d[k] = (((s[k] as u32 * q) >> 8) + (d[k] as u32 * inv + 127) / 255).min(255) as u8;
+            }
+        }
+    }
+}
+
 fn blit_over(dst: &mut Pixmap, src: &Pixmap, dx: i32, dy: i32) {
     let (dw, dh) = (dst.width() as i32, dst.height() as i32);
     let (sw, sh) = (src.width() as i32, src.height() as i32);
@@ -442,6 +471,11 @@ impl Panel {
             demo_fs: false,
             demo_until: None,
             last_input: -10.0,
+            open_k: 0.0,
+            sat_shift: [0.0; 6],
+            sat_shift_target: [0.0; 6],
+            demo_open_until: None,
+            demo_lyrics: false,
             preview_pct: 100,
             stage: (0.0, 0.0, 0.0, 0.0),
             canvas_at: (0.0, 0.0),
@@ -511,7 +545,7 @@ impl Panel {
 
     /// How much bigger than life the island on the stage is: as big as the space between the satellites allows.
     fn stage_k(&self) -> f32 {
-        ((self.w - 2.0 * SIDE_COL) / 400.0).clamp(0.85, 1.3)
+        ((self.w - 2.0 * SIDE_COL) / 400.0).clamp(0.85, 1.1)
     }
 
     fn preview_scale(&self) -> f32 {
@@ -610,8 +644,25 @@ impl Panel {
                 self.demo_until = Some((3, until + 3.4));
             }
             Id::Sounds | Id::Volume if s.sounds => self.preview.play_sound(Sound::Notify),
+            // the island opens by itself and shows it
+            Id::LyrAnim(_) if s.lyrics_button => self.demo_open(8.0, true),
+            Id::Lyrics if s.lyrics_button => self.demo_open(7.0, true),
+            Id::PlayerVolume if s.player_volume => self.demo_open(4.5, false),
             _ => {}
         }
+    }
+
+    /// Open the live island by itself for a few seconds (the lyrics on, starting at the beginning of a line, if asked).
+    fn demo_open(&mut self, secs: f32, lyrics: bool) {
+        self.demo_open_until = Some(self.t_anim + secs);
+        if lyrics {
+            self.preview.set_media(MediaInfo { active: true, title: "Midnight Drive".into(), artist: "The Islanders".into(), playing: true, pos: 53.4, dur: 214.0 });
+            if !self.preview.lyrics_showing() {
+                self.preview.toggle_lyrics();
+                self.demo_lyrics = true;
+            }
+        }
+        self.stage_force = true;
     }
 
     fn demo_notification(&mut self) {
@@ -808,7 +859,6 @@ impl Panel {
                 Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
             ],
             4 => vec![
-                Row::Themes(s.theme),
                 Row::Toggle(Id::Sounds, "Sound effects", "Soft sounds for notifications, status pills and the play, pause and skip buttons (hovering is silent)", s.sounds),
                 Row::Toggle(Id::Mascot, "Pill face", "A little face in the pill while nothing is playing: it blinks, looks around, and falls asleep when it is quiet", s.mascot),
                 Row::Slider(Id::Volume, "Volume", "How loud the sound effects are", s.volume as f32, 0.0, 100.0, format!("{} %", s.volume)),
@@ -913,6 +963,44 @@ impl Panel {
             self.pal_k = (self.pal_k + dt / 0.4).min(1.0);
             moving = true;
         }
+        for i in 0..6 {
+            let d = self.sat_shift_target[i] - self.sat_shift[i];
+            if d.abs() > 0.002 {
+                self.sat_shift[i] += d * (1.0 - (-dt * 8.0).exp());
+                moving = true;
+            } else {
+                self.sat_shift[i] = self.sat_shift_target[i];
+            }
+        }
+        // the live island: kept open for a few seconds when a setting is shown off; the satellites make way while it is open
+        if let Some(until) = self.demo_open_until {
+            if self.t_anim >= until {
+                self.demo_open_until = None;
+                if self.demo_lyrics {
+                    self.demo_lyrics = false;
+                    if self.preview.lyrics_showing() {
+                        self.preview.toggle_lyrics();
+                    }
+                }
+                if !self.cursor_in {
+                    self.preview.set_cursor(None);
+                }
+            } else {
+                let (pw_, _) = self.preview.size_px();
+                self.preview.set_cursor(Some((pw_ as f32 / 2.0, (crate::ui::TOP + 20.0) * self.preview_sc)));
+                moving = true;
+            }
+        }
+        {
+            let target = if self.preview.is_open() { 1.0 } else { 0.0 };
+            let d = target - self.open_k;
+            if d.abs() > 0.004 {
+                self.open_k += d * (1.0 - (-dt * 7.0).exp());
+                moving = true;
+            } else {
+                self.open_k = target;
+            }
+        }
         let now = self.t_anim;
         self.ripples.retain(|r| now - r.t0 < 0.55);
         if !self.ripples.is_empty() {
@@ -938,14 +1026,20 @@ impl Panel {
 
     /// How soon the next picture is wanted (None: nothing moves).
     pub fn frame_ms(&self) -> Option<u32> {
+        if self.t_anim - self.last_input < 0.6 {
+            return Some(16);
+        }
         if self.anim.iter().any(|a| (a.2 - a.1).abs() > 0.001) {
             return Some(16);
         }
         if (self.scroll_to - self.scroll).abs() > 0.3 || self.page_anim < 0.8 || self.t_anim < 1.4 || self.pal_k < 1.0 || !self.ripples.is_empty() || self.burst >= 0.0 || (0..6).any(|i| (self.dock_k[i] - if self.open && self.page as usize == i { 1.0 } else { 0.0 }).abs() > 0.004) {
             return Some(16);
         }
+        if (0..6).any(|i| (self.sat_shift_target[i] - self.sat_shift[i]).abs() > 0.002) {
+            return Some(16);
+        }
         match self.preview.need() {
-            Need::Fast if self.t_anim - self.last_input < 1.5 || self.demo_until.is_some() || self.hover.is_some() => Some(16),
+            Need::Fast if self.t_anim - self.last_input < 1.5 || self.demo_until.is_some() || self.demo_open_until.is_some() || self.hover.is_some() || self.open_k > 0.0 => Some(16),
             Need::Fast => Some(33),
             _ => Some(33), // (the logo's bubbles keep drifting)
         }
@@ -1277,6 +1371,7 @@ impl Panel {
         let (pw, ph) = (pm.width(), pm.height());
         self.restore_bg(&mut pm, 0, ph);
         self.hot.clear();
+        self.update_shifts();
         let (w, h) = (self.w, self.h);
         let rows = self.rows();
 
@@ -1289,21 +1384,6 @@ impl Panel {
         let fade = ((self.page_anim - 0.26) / 0.22).clamp(0.0, 1.0);
         // the stage: the live island in the middle, the pages as satellites on both sides of it
         self.draw_zone(&mut pm, sy, false);
-        // the little buttons that make it show things
-        let sw = (w - 64.0).min(760.0);
-        let mut bx = (w - sw) / 2.0;
-        for (id, label, on) in [(Id::DemoNotif, "Notification", false), (Id::DemoStatus, "Status pill", false), (Id::DemoMax, "Maximized", self.demo_max), (Id::DemoFs, "Full-screen", self.demo_fs)] {
-            let tw = self.fonts.measure(Weight::Semibold, label, 12.5 * s) / s;
-            let bw = tw + 26.0;
-            let hov = self.hover == Some(id);
-            let down = hov && self.down == Some(id);
-            let base = if on { acc } else { CARD };
-            let col = if down { mix(base, [0, 0, 0], 0.25) } else if hov { mix(base, [255, 255, 255], 0.14) } else { base };
-            rr(&mut pm, s, bx, CHIPS_Y + sy, bw, 28.0, 14.0, col, 1.0);
-            self.text_mid(&mut pm, Weight::Semibold, label, bx + 13.0, CHIPS_Y + 14.0 + sy, 12.5, if on { on_acc } else { TEXT });
-            self.hot.push(Hot { id, x: bx, y: CHIPS_Y + sy, w: bw, h: 28.0 });
-            bx += bw + 8.0;
-        }
         // the card: a soft, translucent panel that floats under the stage and is as tall as the page's settings; it has the page's name and a cross
         let open = self.open;
         let bob = 0.0f32; // (the card stays still: only the stage is drawn again every picture)
@@ -1627,7 +1707,7 @@ impl Panel {
         let w = self.w;
         // the island: its resting pill in the very middle of the orbit (its picture starts a little higher)
         let off = (crate::ui::TOP + 20.0) * (self.preview_sc / s);
-        let top = self.orbit_geom().1 - off;
+        let top = self.orbit_geom().1 - off - 30.0 * self.open_k;
         self.draw_stage(pm, SIDE_COL, top + sy, w - 2.0 * SIDE_COL, (STAGE_Y + STAGE_H - top).max(60.0));
     }
 
@@ -1640,15 +1720,19 @@ impl Panel {
     /// The middle of the island and the size of the orbit the satellites go round on (logical px, without the scroll).
     fn orbit_geom(&self) -> (f32, f32, f32, f32) {
         let rx = (self.w / 2.0 - SAT_W / 2.0 - 12.0).min(400.0).max(120.0);
-        (self.w / 2.0, STAGE_Y + 215.0, rx, 176.0)
+        // while the island is open the orbit is a little wider
+        let wide = (self.w / 2.0 - SAT_W / 2.0 - 4.0).max(rx);
+        (self.w / 2.0, STAGE_Y + 215.0, rx + (wide - rx).min(rx * 0.08) * self.open_k, 176.0)
     }
 
     /// Where a page's satellite is now (its top left corner): on the orbit, six of them evenly round the island.
     fn sat_pos(&self, page: u8, sy: f32) -> (f32, f32) {
         let (cx, cy, rx, ry) = self.orbit_geom();
         let i = page as f32;
-        let a = self.orbit + (210.0 + 60.0 * i).to_radians();
-        let (x, y) = (cx + rx * a.cos() - SAT_W / 2.0, cy + sy + ry * a.sin() - SAT_H / 2.0);
+        let a = self.orbit + (210.0 + 60.0 * i).to_radians() + self.sat_shift[(page as usize).min(5)];
+        // (and the ones below the island step down, the ones above a little up, out of the open island's way)
+        let dy = self.open_k * if a.sin() > 0.0 { 34.0 * a.sin() } else { 8.0 * a.sin() };
+        let (x, y) = (cx + rx * a.cos() - SAT_W / 2.0, cy + sy + ry * a.sin() + dy - SAT_H / 2.0);
         // arriving: from the middle of the island (they are drawn behind it) out to their places
         let q = ((self.t_anim - 0.08 - 0.07 * i) / 0.65).clamp(0.0, 1.0);
         let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
@@ -1656,8 +1740,78 @@ impl Panel {
         (mx + (x - mx) * e, my + (y - my) * e)
     }
 
+    /// Where the card of the open page is (x, y, w, h), worked out from the open satellite's place.
+    fn card_geom(&self, sy: f32) -> (f32, f32, f32, f32) {
+        let (w, h) = (self.w, self.h);
+        let cw = 248.0f32.min(w - 72.0);
+        let sw_ = cw + 36.0;
+        let (px0, py0) = self.sat_pos(self.page.min(5), sy);
+        let (icx, icy, _, _) = self.orbit_geom();
+        let (ccx, ccy) = (px0 + SAT_W / 2.0, py0 - sy + SAT_H / 2.0);
+        let central = (ccx - icx).abs() < 80.0;
+        let sx = if central { ccx + SAT_W / 2.0 + 12.0 } else if ccx > icx { ccx + 60.0 - sw_ } else { ccx - 60.0 }.clamp(12.0, (w - 12.0 - sw_).max(12.0));
+        let top_abs = if central { ccy - 24.0 } else if ccy < icy { ccy + SAT_H / 2.0 + 14.0 } else { ccy - SAT_H / 2.0 - 14.0 - self.sheet_h };
+        let card_top = top_abs.min(h - 16.0 - self.sheet_h).max(TOPBAR + 8.0) + sy;
+        (sx, card_top, sw_, self.sheet_h.max(120.0))
+    }
+
+    /// The other satellites step aside along the orbit, out of the way of the open card (and of the small planets): where each should go.
+    fn update_shifts(&mut self) {
+        if !self.open {
+            self.sat_shift_target = [0.0; 6];
+            return;
+        }
+        let sy = -self.scroll;
+        let (cx0, cy0, cw0, ch0) = self.card_geom(sy);
+        let card = (cx0 - 10.0, cy0 - 10.0, cw0 + 20.0, ch0 + 20.0);
+        let (icx, icy, rx, ry) = self.orbit_geom();
+        let active = self.page.min(5) as usize;
+        let (px, py) = self.sat_pos(active as u8, sy);
+        let mut placed = vec![(px - 6.0, py - 6.0, SAT_W + 12.0, SAT_H + 12.0)];
+        for (kx, ky, wk, _) in self.kid_layout(sy, false) {
+            placed.push((kx - wk / 2.0 - 4.0, ky - 17.0, wk + 8.0, 34.0));
+        }
+        let box_at = |a: f32| (icx + rx * a.cos() - SAT_W / 2.0 - 6.0, icy + sy + ry * a.sin() - SAT_H / 2.0 - 6.0, SAT_W + 12.0, SAT_H + 12.0);
+        let inter = |a: &(f32, f32, f32, f32), b: &(f32, f32, f32, f32)| a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
+        let mut target = [0.0f32; 6];
+        let mut movers = Vec::new();
+        for i in 0..6 {
+            if i == active {
+                continue;
+            }
+            let a0 = self.orbit + (210.0 + 60.0 * i as f32).to_radians();
+            if inter(&box_at(a0), &card) {
+                movers.push(i);
+            } else {
+                placed.push(box_at(a0));
+            }
+        }
+        for i in movers {
+            let a0 = self.orbit + (210.0 + 60.0 * i as f32).to_radians();
+            let mut best = None;
+            'search: for step in 1..=30 {
+                for sign in [1.0f32, -1.0] {
+                    let d = sign * step as f32 * 3.0f32.to_radians();
+                    let b = box_at(a0 + d);
+                    if !inter(&b, &card) && placed.iter().all(|p| !inter(&b, p)) {
+                        best = Some(d);
+                        break 'search;
+                    }
+                }
+            }
+            match best {
+                Some(d) => {
+                    target[i] = d;
+                    placed.push(box_at(a0 + d));
+                }
+                None => placed.push(box_at(a0)),
+            }
+        }
+        self.sat_shift_target = target;
+    }
+
     /// Where the open satellite's small planets are (centre x, centre y, width, how far out they are): on an arc round it, away from the island.
-    fn kid_layout(&mut self, sy: f32) -> Vec<(f32, f32, f32, f32)> {
+    fn kid_layout(&mut self, sy: f32, anim: bool) -> Vec<(f32, f32, f32, f32)> {
         let g = groups(self.page);
         if !self.open || g.len() < 2 {
             return Vec::new();
@@ -1728,7 +1882,7 @@ impl Panel {
         for (i, (x, y, wk)) in pos.into_iter().enumerate() {
             let x = x.clamp(wk / 2.0 + 8.0, self.w - wk / 2.0 - 8.0);
             let y = y.clamp(lo_y, hi_y);
-            let q = ((self.page_anim - 0.04 - 0.06 * i as f32) / 0.45).clamp(0.0, 1.0);
+            let q = if anim { ((self.page_anim - 0.04 - 0.06 * i as f32) / 0.45).clamp(0.0, 1.0) } else { 1.0 };
             let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
             out.push((ccx + (x - ccx) * e, ccy + (y - ccy) * e, wk, q));
         }
@@ -1749,7 +1903,7 @@ impl Panel {
         if arrive > 0.0 {
             for page in 0..6u8 {
                 let col = mix(pal.text, self.cat_color(page), 0.5);
-                let a0 = self.orbit + (210.0 + 60.0 * page as f32).to_radians();
+                let a0 = self.orbit + (210.0 + 60.0 * page as f32).to_radians() + self.sat_shift[page as usize];
                 for bucket in 0..4 {
                     let mut pb = PathBuilder::new();
                     let f = 1.0 - (bucket as f32 * 6.0 + 3.0) / 24.0;
@@ -1759,7 +1913,7 @@ impl Panel {
                         pb.push_circle((ocx + orx * a.cos()) * s, (ocy + sy + ory * a.sin()) * s, (0.7 + 1.7 * f) * s);
                     }
                     let mut paint = Paint::default();
-                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.5 * f * f * arrive) as u8);
+                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.5 * f * f * arrive * (1.0 - 0.6 * self.open_k)) as u8);
                     paint.anti_alias = true;
                     if let Some(p) = pb.finish() {
                         pm.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
@@ -1775,7 +1929,7 @@ impl Panel {
             paint.set_color_rgba8(col[0], col[1], col[2], 110);
             paint.anti_alias = true;
             let st = Stroke { width: 1.3 * s, ..Default::default() };
-            for (kx, ky, _, q) in self.kid_layout(sy) {
+            for (kx, ky, _, q) in self.kid_layout(sy, true) {
                 let mut pb = PathBuilder::new();
                 pb.move_to((px + SAT_W / 2.0) * s, (py + SAT_H / 2.0) * s);
                 pb.line_to(kx * s, ky * s);
@@ -1804,7 +1958,7 @@ impl Panel {
                 MaxMode::Normal => "Plain",
             }
             .to_string(),
-            4 => format!("{} - {} %", THEMES[(s.theme as usize).min(THEMES.len() - 1)].name, s.scale_pct),
+            4 => format!("Size {} %", s.scale_pct),
             _ => if self.ready { "Update ready".to_string() } else { format!("v{}", crate::version::VERSION) },
         }
     }
@@ -1876,7 +2030,11 @@ impl Panel {
             }
             if let Some((kk, small)) = self.sat_cache[page as usize].take() {
                 let (px, py) = ((x - M) * s, (y - M) * s);
-                blit_over(pm, &small, px.round() as i32, py.round() as i32);
+                if self.open_k > 0.01 {
+                    blit_alpha(pm, &small, px.round() as i32, py.round() as i32, 1.0 - 0.5 * self.open_k);
+                } else {
+                    blit_over(pm, &small, px.round() as i32, py.round() as i32);
+                }
                 self.sat_cache[page as usize] = Some((kk, small));
             }
             let hot = Hot { id, x, y, w: SAT_W, h: SAT_H };
@@ -1888,7 +2046,7 @@ impl Panel {
         // the small planets of the open satellite
         let col = self.cat_color(self.page.min(5));
         let gr = groups(self.page);
-        for (i, (kx, ky, wk, q)) in self.kid_layout(sy).into_iter().enumerate() {
+        for (i, (kx, ky, wk, q)) in self.kid_layout(sy, true).into_iter().enumerate() {
             let id = Id::Group(i as u8);
             let sel = self.group as usize == i;
             let hov = self.hover == Some(id);
