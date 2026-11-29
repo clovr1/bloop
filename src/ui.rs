@@ -329,6 +329,9 @@ pub struct Ui {
     queue: VecDeque<Notif>,
     /// the notification list of the home view (newest first)
     log: Vec<LogEntry>,
+    /// the list is being cleared: when it started and how many rows are going; and when the empty view appeared (it fades in)
+    clear_anim: Option<(f32, usize)>,
+    empty_since: f32,
     dnd: bool,
     /// the notification being pushed is a test: it is shown whatever Do Not Disturb says
     test_note: bool,
@@ -543,6 +546,8 @@ impl Ui {
             card: None,
             queue: VecDeque::new(),
             log: Vec::new(),
+            clear_anim: None,
+            empty_since: -100.0,
             dnd: false,
             test_note: false,
             sys_last: Vec::new(),
@@ -876,8 +881,25 @@ impl Ui {
     }
 
     pub fn clear_log(&mut self) {
-        self.log.clear();
-        self.retarget();
+        if self.log.is_empty() || self.clear_anim.is_some() {
+            return;
+        }
+        // seen on screen: the rows swipe out one after another; otherwise the list is simply emptied
+        if self.open && self.mode() == Mode::Open && !self.media.active {
+            self.clear_anim = Some((self.t, self.log.len()));
+            self.sound(Sound::Skip);
+        } else {
+            self.log.clear();
+            self.retarget();
+        }
+    }
+
+    /// How far a row has gone (0 there .. 1 gone) while the list is being cleared: the first row leaves first, each a little after the one before.
+    fn clear_progress(&self, row: usize) -> f32 {
+        match self.clear_anim {
+            Some((start, _)) => clamp01((self.t - start - row as f32 * 0.09) / 0.38),
+            None => 0.0,
+        }
     }
 
     /// The sounds to play since the last call.
@@ -1331,6 +1353,17 @@ impl Ui {
     pub fn tick(&mut self, dt: f32) -> Need {
         self.t += dt * self.speed;
         self.t_real += dt;
+        if let Some((start, count)) = self.clear_anim {
+            let total = 0.34 + 0.09 * count.min(3).saturating_sub(1) as f32;
+            if self.t - start >= total {
+                // the rows that were there are gone (a message that came meanwhile stays)
+                let keep = self.log.len().saturating_sub(count);
+                self.log.truncate(keep);
+                self.clear_anim = None;
+                self.empty_since = self.t;
+                self.retarget();
+            }
+        }
         let (over_pill, over_bubble) = match self.cursor {
             Some((cx, cy)) if !self.is_hidden() => {
                 let (x, y) = (cx / self.scale, cy / self.scale);
@@ -1468,6 +1501,9 @@ impl Ui {
         let over = self.cursor.is_some();
         let delay = (over && !self.open && !self.open_block) || (!over && self.open);
         if springs || delay {
+            return Need::Fast;
+        }
+        if self.clear_anim.is_some() {
             return Need::Fast;
         }
         // a game is in front: nothing moves of its own accord (a message still gets its time)
@@ -1742,6 +1778,9 @@ impl Ui {
         if self.mode() == Mode::Open && !self.media.active {
             if self.w.x > 340.0 {
                 let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
+                if self.clear_anim.is_some() {
+                    return Hit::Pill;
+                }
                 if ry < 46.0 && rx > r.2 - 100.0 && !self.log.is_empty() {
                     return Hit::HomeClear;
                 }
@@ -2330,6 +2369,10 @@ impl Ui {
         let _ = h;
         let rows = self.log.len().min(3);
         if rows == 0 {
+            // the empty view comes in softly after the rows have gone
+            let k = smooth((self.t - self.empty_since) / 0.45);
+            let a = a * k;
+            let y0 = y0 + (1.0 - k) * 8.0;
             let t = "All quiet";
             let tw = self.fonts.measure(Weight::Semibold, t, 15.5 * s);
             self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + 52.0) * s, 15.5 * s, WHITE, a);
@@ -2344,11 +2387,19 @@ impl Ui {
         self.fonts.draw(&mut self.pm, Weight::Regular, &date, (x0 + 22.0) * s, (y0 + 32.0) * s, 13.0 * s, GRAY, a);
         let clear_hover = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::HomeClear)).unwrap_or(false);
         let cw = self.fonts.measure(Weight::Regular, "Clear", 12.5 * s);
-        self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if clear_hover { WHITE } else { GRAY }, a);
+        // while the list leaves, the word "Clear" fades with it
+        let clear_a = a * (1.0 - self.clear_progress(0));
+        self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if clear_hover { WHITE } else { GRAY }, clear_a);
         let hov_row = self.cursor.and_then(|(cx, cy)| if let Hit::HomeRow(i) = self.hit(cx, cy) { Some(i) } else { None });
         for i in 0..rows {
+            // a row being cleared swipes to the right, faster and faster, and fades; the island's edge cuts it off
+            let gone = self.clear_progress(i);
+            let (x0, a) = (x0 + 150.0 * gone * gone * gone, a * (1.0 - smooth((gone - 0.1) / 0.9)));
+            if a <= 0.004 {
+                continue;
+            }
             let top = y0 + 50.0 + 44.0 * i as f32;
-            if hov_row == Some(i) {
+            if hov_row == Some(i) && self.clear_anim.is_none() {
                 gfx::fill_rrect(&mut self.pm, (x0 + 10.0) * s, top * s, (w - 20.0) * s, 42.0 * s, [14.0 * s; 4], [28, 28, 30], a);
             }
             let (name, title, body, icon, at) = {
