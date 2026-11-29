@@ -116,7 +116,57 @@ fn in_use(kind: &str) -> Option<String> {
     }
 }
 
+/// The program that is recording sound right now, found through Core Audio: an ACTIVE session on a microphone. This sees programs that use the
+/// microphone the ordinary way (Discord, Teams, a browser ...) at the moment they do, whatever the privacy list in the registry says.
+/// `None`: Core Audio could not be asked; `Some(None)`: nobody is recording.
+fn mic_by_session() -> Option<Option<String>> {
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{eCapture, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    unsafe {
+        let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let devs = e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE).ok()?;
+        let n = devs.GetCount().ok()?;
+        let me = std::process::id();
+        for i in 0..n {
+            let Ok(dev) = devs.Item(i) else { continue };
+            let Ok(mgr) = dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+            let Ok(list) = mgr.GetSessionEnumerator() else { continue };
+            for k in 0..list.GetCount().unwrap_or(0) {
+                let Ok(ctl) = list.GetSession(k) else { continue };
+                if ctl.GetState().map(|s| s != AudioSessionStateActive).unwrap_or(true) {
+                    continue;
+                }
+                let Ok(c2) = ctl.cast::<IAudioSessionControl2>() else { continue };
+                let pid = c2.GetProcessId().unwrap_or(0);
+                if pid == 0 || pid == me {
+                    continue;
+                }
+                let stem = crate::volume::process_stem(pid);
+                if stem.is_empty() {
+                    continue;
+                }
+                let mut c = stem.chars();
+                let name = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or(stem);
+                return Some(Some(name));
+            }
+        }
+        Some(None)
+    }
+}
+
+/// Who is using the microphone: Core Audio first; the registry list only when Core Audio cannot be asked.
+fn mic_now() -> Option<String> {
+    match mic_by_session() {
+        Some(v) => v,
+        None => in_use("microphone"),
+    }
+}
+
 fn privacy_loop(hwnd: isize, shared: Arc<Shared>) {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+    }
     let mut last: Option<(Option<String>, Option<String>)> = None;
     loop {
         if !PRIVACY_ON.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
@@ -124,8 +174,9 @@ fn privacy_loop(hwnd: isize, shared: Arc<Shared>) {
             std::thread::sleep(Duration::from_secs(4));
             continue;
         }
-        let cur = (in_use("microphone"), in_use("webcam"));
+        let cur = (mic_now(), in_use("webcam"));
         if last.as_ref() != Some(&cur) {
+            crate::win::log(&format!("privacy: microphone {:?}, camera {:?}", cur.0, cur.1));
             post(hwnd, &shared, SysMsg::Privacy { mic: cur.0.clone(), cam: cur.1.clone(), first: last.is_none() });
             last = Some(cur);
         }

@@ -21,7 +21,7 @@ pub fn stem_of(app: &str) -> String {
     tail.trim_end_matches(".exe").to_string()
 }
 
-fn process_stem(pid: u32) -> String {
+pub(crate) fn process_stem(pid: u32) -> String {
     unsafe {
         let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
         let mut buf = [0u16; 520];

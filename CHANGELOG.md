@@ -13,7 +13,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   they look around by themselves again. The face blinks, smiles for a moment after a notification and nods off after a minute and a half of
   quiet (a moving mouse wakes it). Settings → Look.
 - **Microphone and camera dot:** a small dot beside the island (orange: microphone, green: camera) while a program uses them, and a pill with
-  the program's name when one starts. It reads the list Windows keeps for its own privacy settings. Settings → Notifications.
+  the program's name when one starts. The microphone is read from Windows' own audio sessions (an active recording session: Discord, Teams, a
+  browser ...), the camera from the list Windows keeps for its own privacy settings. Settings → Notifications.
 - **Out of the way of full-screen games:** while the island is tucked away (a full-screen app or game is in front), its window is now really
   hidden instead of being drawn empty. A window that is only drawn empty still sits on top of everything, and Windows has to compose it with the game
   on every frame, which can slow the game down (in full-screen and in borderless mode alike). The window comes back when the game is gone, or

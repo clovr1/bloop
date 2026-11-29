@@ -65,7 +65,7 @@ No accounts, no tracking. Bloop talks to the internet in two cases only:
 * **lrclib.net**: the title, artist and length of the song, only when you switch lyrics on.
 * **github.com**: asking whether a newer version exists (switch it off in Settings → Updates).
 
-Everything else stays on your PC. The microphone / camera dot reads the list Windows itself keeps of which program used them, and the
+Everything else stays on your PC. The microphone / camera dot asks Windows which program is recording (its audio sessions) and reads the list it keeps of who used the camera, and the
 download pill only looks at file names and sizes in your Downloads folder.
 
 ## Build from source
