@@ -21,6 +21,9 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   when a message arrives.
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
+- **A new settings window, the stage:** the live island sits big in the middle of the window, on a field of faint dots, and the six pages are
+  capsules on both sides of it (an icon, the name, a line of what is set; the chosen one fills with its colour). Pick one and its settings
+  appear under the island, which answers at once. The island is drawn bigger when the window is wide.
 - **Alt+Tab no longer wakes the notch:** while the Alt+Tab switcher, Task View or the Start menu is in front, the island keeps looking the way it did
   (the notch stays a notch, the pill stays hidden) instead of swelling into a pill for a moment because the maximized window lost the focus.
 - **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop

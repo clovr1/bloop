@@ -5,7 +5,7 @@ use crate::gfx::{fill_rrect, Fonts, Weight};
 use crate::settings::{MaxMode, Settings};
 use crate::lyrics::{parse_lrc, Found};
 use crate::ui::{ArtData, Env, Hit, MediaInfo, Need, NotifData, Ui};
-use tiny_skia::{Color, GradientStop, LinearGradient, Mask, Paint, PathBuilder, Pixmap, Point, SpreadMode, Transform};
+use tiny_skia::{Color, GradientStop, LinearGradient, Mask, Paint, PathBuilder, Pixmap, Point, SpreadMode, Stroke, StrokeDash, Transform};
 
 /// width of the list of pages (logical pixels)
 const SIDE: f32 = 224.0;
@@ -204,6 +204,9 @@ pub struct Panel {
     /// how "chosen" each dock button is (they swell and bounce)
     dock_k: [f32; 6],
     bg_cache: Option<((u32, u32, u8, u8), Pixmap)>,
+    /// the dots, rings and lines of the stage (made once per size and colours), and the scale the live island is drawn at
+    decor: Option<((u32, u32, [u8; 3], [u8; 3]), Pixmap)>,
+    preview_sc: f32,
 }
 
 /// A ripple that spreads from where a row or button was pressed.
@@ -214,9 +217,20 @@ struct Ripple {
     rect: (f32, f32, f32, f32),
 }
 
-/// height of the bar at the top, and where the page's controls start
+/// height of the bar at the top
 const TOPBAR: f32 = 56.0;
-const ITEMS_TOP: f32 = 480.0;
+/// The stage: the live island in the middle, the pages as satellites on both sides of it (logical pixels, window at the top).
+const STAGE_Y: f32 = 62.0;
+const STAGE_H: f32 = 300.0;
+/// the width of the column each side that belongs to the satellites
+const SIDE_COL: f32 = 188.0;
+const SAT_W: f32 = 160.0;
+const SAT_H: f32 = 56.0;
+const SAT_Y: [f32; 3] = [88.0, 174.0, 260.0];
+/// the little buttons under the stage, the line that explains what the mouse is over, and where the page's controls start
+const CHIPS_Y: f32 = 372.0;
+const HINT_Y: f32 = 424.0;
+const ITEMS_TOP: f32 = 452.0;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -358,6 +372,8 @@ impl Panel {
             shown: Vec::new(),
             dock_k: [0.0; 6],
             bg_cache: None,
+            decor: None,
+            preview_sc: 0.0,
         };
         p.pal_theme = p.s.theme;
         p.status = format!("Updates come from github.com/{}", p.s.update_repo);
@@ -383,9 +399,19 @@ impl Panel {
         self.shown.clear();
     }
 
+    /// How much bigger than life the island on the stage is: as big as the space between the satellites allows.
+    fn stage_k(&self) -> f32 {
+        ((self.w - 2.0 * SIDE_COL) / 400.0).clamp(0.85, 1.3)
+    }
+
+    fn preview_scale(&self) -> f32 {
+        self.scale * self.stage_k() * self.s.scale_pct as f32 / 100.0
+    }
+
     fn start_preview(&mut self) {
         self.preview_pct = self.s.scale_pct;
-        self.preview.set_scale(self.scale * self.s.scale_pct as f32 / 100.0);
+        self.preview_sc = self.preview_scale();
+        self.preview.set_scale(self.preview_sc);
         self.preview.set_settings(&self.s);
         self.preview.set_art(Some(sample_art()));
         self.preview.set_media(MediaInfo { active: true, title: "Midnight Drive".into(), artist: "The Islanders".into(), playing: true, pos: 52.0, dur: 214.0 });
@@ -393,9 +419,11 @@ impl Panel {
 
     fn sync_preview(&mut self) {
         self.stage_force = true;
-        if self.preview_pct != self.s.scale_pct {
-            self.preview_pct = self.s.scale_pct;
-            self.preview.set_scale(self.scale * self.s.scale_pct as f32 / 100.0);
+        self.preview_pct = self.s.scale_pct;
+        let sc = self.preview_scale();
+        if (sc - self.preview_sc).abs() > 0.0005 {
+            self.preview_sc = sc;
+            self.preview.set_scale(sc);
         }
         self.preview.set_settings(&self.s);
         self.preview.set_env(Env { maximized: self.demo_max, fullscreen: self.demo_fs, ..Env::default() });
@@ -460,6 +488,13 @@ impl Panel {
             self.pm = pm;
             self.w = w_px as f32 / self.scale;
             self.h = h_px as f32 / self.scale;
+            let sc = self.preview_scale();
+            if (sc - self.preview_sc).abs() > 0.0005 {
+                self.preview_sc = sc;
+                self.preview.set_scale(sc);
+                self.stage_valid = false;
+                self.stage_force = true;
+            }
         }
     }
 
@@ -751,13 +786,11 @@ impl Panel {
         self.draw_logo(&mut pm, false);
         rects.push((0, 0, ((SIDE * s).ceil() as i32).min(pw), ((84.0 * s).ceil() as i32).min(ph)));
         if self.stage_force {
-            let (x, y, w, h) = self.stage;
-            let bg = self.pal().page_bg;
-            rr(&mut pm, s, x - 2.0, y - 2.0, w + 4.0, h + 4.0, 0.0, bg, 1.0);
-            self.draw_stage(&mut pm, x, y, w, h);
-            let rx = ((x - 2.0) * s).floor().max(0.0) as i32;
-            let ry = ((y - 2.0) * s).floor().max(0.0) as i32;
-            rects.push((rx, ry, (((w + 4.0) * s).ceil() as i32).min(pw - rx).max(1), (((h + 4.0) * s).ceil() as i32).min(ph - ry).max(1)));
+            let sy = -self.scroll;
+            self.draw_zone(&mut pm, sy, true);
+            let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32;
+            let hh = (((STAGE_H + 8.0) * s).ceil() as i32).min(ph - y0).max(1);
+            rects.push((0, y0, pw, hh));
         }
         self.pm = pm;
         // (what was sent now counts as shown - only the columns that were really sent)
@@ -1154,10 +1187,10 @@ impl Panel {
             }
         }
 
-        // the live island
-        let sw = (w - 64.0).min(760.0);
-        self.draw_stage(&mut pm, (w - sw) / 2.0, 62.0 + sy, sw, 232.0);
+        // the stage: the live island in the middle, the pages as satellites on both sides of it
+        self.draw_zone(&mut pm, sy, false);
         // the little buttons that make it show things
+        let sw = (w - 64.0).min(760.0);
         let mut bx = (w - sw) / 2.0;
         for (id, label, on) in [(Id::DemoNotif, "Notification", false), (Id::DemoStatus, "Status pill", false), (Id::DemoMax, "Maximized", self.demo_max), (Id::DemoFs, "Full-screen", self.demo_fs)] {
             let tw = self.fonts.measure(Weight::Semibold, label, 12.5 * s) / s;
@@ -1166,34 +1199,10 @@ impl Panel {
             let down = hov && self.down == Some(id);
             let base = if on { acc } else { CARD };
             let col = if down { mix(base, [0, 0, 0], 0.25) } else if hov { mix(base, [255, 255, 255], 0.14) } else { base };
-            rr(&mut pm, s, bx, 300.0 + sy, bw, 28.0, 14.0, col, 1.0);
-            self.text_mid(&mut pm, Weight::Semibold, label, bx + 13.0, 314.0 + sy, 12.5, if on { on_acc } else { TEXT });
-            self.hot.push(Hot { id, x: bx, y: 300.0 + sy, w: bw, h: 28.0 });
+            rr(&mut pm, s, bx, CHIPS_Y + sy, bw, 28.0, 14.0, col, 1.0);
+            self.text_mid(&mut pm, Weight::Semibold, label, bx + 13.0, CHIPS_Y + 14.0 + sy, 12.5, if on { on_acc } else { TEXT });
+            self.hot.push(Hot { id, x: bx, y: CHIPS_Y + sy, w: bw, h: 28.0 });
             bx += bw + 8.0;
-        }
-
-        // the dock: one round button per page; the chosen one is big and in the page's colour
-        let n = PAGES.len() as f32;
-        let (dgap, dd) = (30.0, 58.0);
-        let total_w = n * dd + (n - 1.0) * dgap;
-        let dx0 = (w - total_w) / 2.0;
-        for (i, name) in PAGES.iter().enumerate() {
-            let id = Id::Nav(i as u8);
-            let col = self.cat_color(i as u8);
-            let k = self.dock_k[i];
-            let hov = self.hover == Some(id);
-            let d = dd * (1.0 + 0.2 * k + if hov { 0.06 } else { 0.0 });
-            let cx = dx0 + i as f32 * (dd + dgap) + dd / 2.0;
-            let cy = 388.0 - 6.0 * k + sy;
-            let (fill, fg) = (mix(CARD, col, k), mix(DIM, if col[0] as f32 * 0.299 + col[1] as f32 * 0.587 + col[2] as f32 * 0.114 > 150.0 { [20, 20, 26] } else { [255, 255, 255] }, k));
-            if k > 0.05 {
-                rr(&mut pm, s, cx - d / 2.0 - 5.0, cy - d / 2.0 - 5.0, d + 10.0, d + 10.0, d / 2.0 + 5.0, col, 0.18 * k);
-            }
-            rr(&mut pm, s, cx - d / 2.0, cy - d / 2.0, d, d, d / 2.0, fill, 1.0);
-            self.draw_glyph(&mut pm, i, cx, cy, d * 0.62, fg, fill);
-            let lw = self.fonts.measure(Weight::Semibold, name, 12.5 * s) / s;
-            self.text_mid(&mut pm, if k > 0.5 { Weight::Semibold } else { Weight::Regular }, name, cx - lw / 2.0, 436.0 + sy, 12.5, if k > 0.5 { TEXT } else { DIM });
-            self.hot.push(Hot { id, x: cx - dd / 2.0 - 6.0, y: 388.0 + sy - dd / 2.0 - 10.0, w: dd + 12.0, h: dd + 40.0 });
         }
         // what the thing under the mouse does
         let hint = match self.hover {
@@ -1203,7 +1212,7 @@ impl Panel {
         let hint = if hint.is_empty() { SUBTITLES[self.page as usize].to_string() } else { hint };
         let hint = self.fonts.fit(Weight::Regular, &hint, 13.5 * s, (cw - 20.0) * s);
         let hw = self.fonts.measure(Weight::Regular, &hint, 13.5 * s) / s;
-        self.text_mid(&mut pm, Weight::Regular, &hint, w / 2.0 - hw / 2.0, 462.0 + sy, 13.5, DIM);
+        self.text_mid(&mut pm, Weight::Regular, &hint, w / 2.0 - hw / 2.0, HINT_Y + sy, 13.5, DIM);
         let _ = (h, EDGE);
 
         // the bar at the top never scrolls: it covers what went under it
@@ -1235,6 +1244,134 @@ impl Panel {
 
         self.pm = pm;
         &self.pm
+    }
+
+    /// The stage: dots, rings and lines, the pages as satellites, and the live island over it all. `restore`: put the window's background back
+    /// under it first (when only the stage is drawn again).
+    fn draw_zone(&mut self, pm: &mut Pixmap, sy: f32, restore: bool) {
+        let s = self.scale;
+        if restore {
+            let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as u32;
+            let y1 = ((STAGE_Y + STAGE_H + 4.0 + sy) * s).ceil().max(0.0) as u32;
+            self.restore_bg(pm, y0.min(pm.height()), y1);
+        }
+        self.ensure_decor(pm.width());
+        if let Some((k, d)) = self.decor.take() {
+            blit_over(pm, &d, 0, ((STAGE_Y + sy) * s).round() as i32);
+            self.decor = Some((k, d));
+        }
+        self.draw_satellites(pm, sy);
+        let w = self.w;
+        self.draw_stage(pm, SIDE_COL, STAGE_Y + sy, w - 2.0 * SIDE_COL, STAGE_H);
+    }
+
+    /// The faint dots, two dashed rings round the island and a dashed line from it to each satellite (made once for a size and colours).
+    fn ensure_decor(&mut self, pw: u32) {
+        let s = self.scale;
+        let pal = self.pal();
+        let key = (pw, (STAGE_H * s).ceil() as u32, pal.text, pal.dim);
+        if self.decor.as_ref().map(|(k, _)| *k == key).unwrap_or(false) {
+            return;
+        }
+        let Some(mut d) = Pixmap::new(key.0.max(1), key.1.max(1)) else { return };
+        let w = self.w;
+        let mut gy = 12.0;
+        while gy < STAGE_H {
+            let mut gx = 13.0;
+            while gx < w {
+                rr(&mut d, s, gx - 1.0, gy - 1.0, 2.0, 2.0, 1.0, pal.text, 0.10);
+                gx += 26.0;
+            }
+            gy += 26.0;
+        }
+        // (the pill's middle, where the lines meet)
+        let (cx, cy) = (w / 2.0, (crate::ui::TOP + 20.0) * (self.preview_sc / s));
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(pal.text[0], pal.text[1], pal.text[2], 38);
+        paint.anti_alias = true;
+        let stroke = Stroke { width: 1.2 * s, dash: StrokeDash::new(vec![5.0 * s, 6.0 * s], 0.0), ..Default::default() };
+        for r in [215.0, 305.0] {
+            let mut pb = PathBuilder::new();
+            pb.push_circle(cx * s, cy * s, r * s);
+            if let Some(p) = pb.finish() {
+                d.stroke_path(&p, &paint, &stroke, Transform::identity(), None);
+            }
+        }
+        let mut pb = PathBuilder::new();
+        for (left, row) in [(true, 0), (true, 1), (true, 2), (false, 0), (false, 1), (false, 2)] {
+            let ax = if left { 24.0 + SAT_W } else { w - 24.0 - SAT_W };
+            let ay = SAT_Y[row] - STAGE_Y + SAT_H / 2.0;
+            pb.move_to(cx * s, cy * s);
+            pb.line_to(ax * s, ay * s);
+        }
+        if let Some(p) = pb.finish() {
+            d.stroke_path(&p, &paint, &stroke, Transform::identity(), None);
+        }
+        // a line for the empty space under the resting pill
+        let t = "Pick a page. The island answers.";
+        let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
+        self.fonts.draw(&mut d, Weight::Regular, t, (w / 2.0) * s - tw / 2.0, 262.0 * s, 12.5 * s, pal.dim, 0.75);
+        self.decor = Some((key, d));
+    }
+
+    /// What a page's satellite says under its name.
+    fn sat_caption(&self, page: u8) -> String {
+        let s = &self.s;
+        match page {
+            0 => if self.autostart { "Autostart on" } else { "Autostart off" }.to_string(),
+            1 => format!("{} - {}", if s.show_music_pill { "Pill on" } else { "Pill off" }, if s.lyrics_anim == 1 { "Karaoke" } else { "Smooth" }),
+            2 => {
+                let on = [s.notifications, s.use_bubble, s.hide_windows_popups, s.status_pills, s.device_pills, s.privacy_dots, s.download_pill, s.copied_pill, s.dnd_quiet].iter().filter(|b| **b).count();
+                format!("{on} of 9 on")
+            }
+            3 => match s.maximized {
+                MaxMode::Notch => "Slim notch",
+                MaxMode::Hide => "Hidden",
+                MaxMode::Normal => "Plain",
+            }
+            .to_string(),
+            4 => format!("{} - {} %", THEMES[(s.theme as usize).min(5)].name, s.scale_pct),
+            _ => if self.ready { "Update ready".to_string() } else { format!("v{}", crate::version::VERSION) },
+        }
+    }
+
+    /// The six pages as capsules on both sides of the island: an icon, the name, a line of what is set. The chosen one is filled with its colour.
+    #[allow(non_snake_case, unused_variables)]
+    fn draw_satellites(&mut self, pm: &mut Pixmap, sy: f32) {
+        let s = self.scale;
+        let pal = self.pal();
+        let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
+        let w = self.w;
+        let lum = |c: [u8; 3]| c[0] as f32 * 0.299 + c[1] as f32 * 0.587 + c[2] as f32 * 0.114;
+        for (page, left, row) in [(0u8, true, 0usize), (1, true, 1), (2, true, 2), (3, false, 0), (4, false, 1), (5, false, 2)] {
+            let id = Id::Nav(page);
+            let col = self.cat_color(page);
+            let k = self.dock_k[page as usize];
+            let hov = self.hover == Some(id);
+            let on_col: [u8; 3] = if lum(col) > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
+            let x = if left { 24.0 } else { w - 24.0 - SAT_W };
+            let y = SAT_Y[row] + sy - 3.0 * k - if hov { 2.0 } else { 0.0 };
+            let base = if hov { CARD_HOVER } else { CARD };
+            if k > 0.05 {
+                rr(pm, s, x - 5.0, y - 5.0, SAT_W + 10.0, SAT_H + 10.0, 23.0, col, 0.16 * k);
+            }
+            rr(pm, s, x - 1.0, y - 1.0, SAT_W + 2.0, SAT_H + 2.0, 19.0, mix(EDGE, col, k), 1.0);
+            rr(pm, s, x, y, SAT_W, SAT_H, 18.0, mix(base, col, k * 0.92), 1.0);
+            // the icon, in a round badge
+            let (cx, cy) = (x + 28.0, y + SAT_H / 2.0);
+            let badge = mix(mix(CARD, col, 0.22), on_col, k * 0.14);
+            rr(pm, s, cx - 16.0, cy - 16.0, 32.0, 32.0, 16.0, badge, 1.0);
+            self.draw_glyph(pm, page as usize, cx, cy, 20.0, mix(col, on_col, k), badge);
+            let name_col = mix(TEXT, on_col, k);
+            let cap_col = mix(DIM, on_col, k * 0.75);
+            let tw = SAT_W - 52.0 - 8.0;
+            let name = self.fonts.fit(Weight::Semibold, PAGES[page as usize], 13.5 * s, tw * s);
+            self.text_mid(pm, Weight::Semibold, &name, x + 52.0, y + 21.0, 13.5, name_col);
+            let cap = self.sat_caption(page);
+            let cap = self.fonts.fit(Weight::Regular, &cap, 11.5 * s, tw * s);
+            self.text_mid(pm, Weight::Regular, &cap, x + 52.0, y + 39.0, 11.5, cap_col);
+            self.hot.push(Hot { id, x, y: y + 3.0 * k, w: SAT_W, h: SAT_H });
+        }
     }
 
     /// An arc of a circle, from `a0` to `a1` degrees (0 = right, going clockwise on the screen), with round ends.
@@ -1357,28 +1494,9 @@ impl Panel {
         self.stage = (x, y, w, h);
         let (pw, ph) = ((w * s).round().max(1.0) as u32, (h * s).round().max(1.0) as u32);
         if self.stage_pm.as_ref().map(|p| (p.width(), p.height())) != Some((pw, ph)) {
-            // (re)build: the wallpaper, the corner mask, the picture itself
-            let mut bg = Pixmap::new(pw, ph).unwrap();
-            let rect = crate::gfx::rrect(0.0, 0.0, pw as f32, ph as f32, [10.0 * s; 4]);
-            if let Some(path) = &rect {
-                let mut paint = Paint::default();
-                paint.shader = LinearGradient::new(
-                    Point::from_xy(0.0, 0.0),
-                    Point::from_xy(0.0, ph as f32),
-                    vec![GradientStop::new(0.0, tiny_skia::Color::from_rgba8(30, 33, 48, 255)), GradientStop::new(1.0, tiny_skia::Color::from_rgba8(9, 9, 13, 255))],
-                    SpreadMode::Pad,
-                    Transform::identity(),
-                )
-                .unwrap_or(tiny_skia::Shader::SolidColor(tiny_skia::Color::BLACK));
-                paint.anti_alias = true;
-                bg.fill_path(path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
-            }
-            let mut mask = Mask::new(pw, ph);
-            if let (Some(m), Some(path)) = (mask.as_mut(), &rect) {
-                m.fill_path(path, tiny_skia::FillRule::Winding, true, Transform::identity());
-            }
-            self.stage_bg = Some(bg);
-            self.stage_mask = mask;
+            // (re)build: a transparent picture for the island, to be put over the window's own background
+            self.stage_bg = Pixmap::new(pw, ph);
+            self.stage_mask = None;
             self.stage_pm = Pixmap::new(pw, ph);
             self.stage_valid = false;
         }
@@ -1411,27 +1529,6 @@ impl Panel {
             let t = "Hidden while a full-screen app is open (move the mouse to the top edge to peek)";
             let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
             self.fonts.draw(&mut st, Weight::Regular, t, (pw as f32) / 2.0 - tw / 2.0, ph as f32 / 2.0, 12.5 * s, [150, 150, 160], 1.0);
-        }
-        let hint = "Live preview - hover the island, press its buttons, click a long notification to unfold it";
-        self.fonts.draw(&mut st, Weight::Regular, hint, 14.0 * s, (h - 12.0) * s, 11.5 * s, [120, 122, 134], 1.0);
-        // the rounded corners: only the four corner squares need the mask
-        if let Some(m) = &self.stage_mask {
-            let cr = ((10.0 * s).ceil() as u32 + 2).min(pw / 2).min(ph / 2);
-            let md = m.data();
-            let sd = st.data_mut();
-            for (cx0, cy0) in [(0, 0), (pw - cr, 0), (0, ph - cr), (pw - cr, ph - cr)] {
-                for yy in cy0..cy0 + cr {
-                    for xx in cx0..cx0 + cr {
-                        let i = (yy * pw + xx) as usize;
-                        let a = md[i] as u32;
-                        if a < 255 {
-                            for k in 0..4 {
-                                sd[i * 4 + k] = ((sd[i * 4 + k] as u32 * a + 127) / 255) as u8;
-                            }
-                        }
-                    }
-                }
-            }
         }
         blit_over(pm, &st, (x * s).round() as i32, (y * s).round() as i32);
         self.stage_pm = Some(st);

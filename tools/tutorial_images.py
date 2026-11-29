@@ -225,26 +225,25 @@ def step3():
 # ------------------------------------------------------------ 4. settings
 def step4():
     src = Image.open(f"{IMG}/settings-general.png").convert("RGBA")
-    crop = src.crop((70, 340, 910, 640))
-    sc = 1.19
+    crop = src.crop((0, 50, 980, 590))
+    sc = 0.95
     crop = crop.resize((int(crop.width * sc), int(crop.height * sc)), Image.LANCZOS)
     canvas = wallpaper(W, H).convert("RGBA")
-    ox, oy = (W - crop.width) // 2, 140
+    ox, oy = (W - crop.width) // 2, 92
     shadowed(canvas, (ox - 6, oy - 6, ox + crop.width + 6, oy + crop.height + 6), 20, (0, 0, 0, 255), blur=16, offset=(0, 12), alpha=140)
     canvas.alpha_composite(crop, (ox, oy))
     d = ImageDraw.Draw(canvas)
-    # highlight the "Start with Windows" card: it sits at (109,480)-(485,547) in the original picture
+    # highlight the "Start with Windows" card: it sits at (109,452)-(485,519) in the original picture
     def tr(x, y):
-        return ((x - 70) * sc + ox, (y - 340) * sc + oy)
-    x0, y0 = tr(105, 476)
-    x1, y1 = tr(490, 551)
+        return ((x - 0) * sc + ox, (y - 50) * sc + oy)
+    x0, y0 = tr(105, 448)
+    x1, y1 = tr(490, 523)
     ring(d, (x0, y0, x1, y1), 22)
     badge(d, int(x0), int(y0), 1)
-    d.text((44, 50), "Open Settings (click the tray icon), then:", font=font("Semibold", 26), fill=(255, 255, 255))
-    d.rounded_rectangle((int(x1) + 40, int(y0) + 10, int(x1) + 40 + 330, int(y0) + 66), 24, fill=(0, 0, 0, 150))
+    d.text((44, 38), "Open Settings (click the tray icon), pick General, then:", font=font("Semibold", 26), fill=(255, 255, 255))
+    d.rounded_rectangle((int(x1) + 40, int(y0) + 10, int(x1) + 40 + 330, int(y0) + 66), 24, fill=(0, 0, 0, 255))
     d.text((int(x1) + 62, int(y0) + 22), "Starts Bloop with Windows", font=font("Semibold", 21), fill=(255, 255, 255))
     d.line((x1 + 4, (y0 + y1) / 2, x1 + 40, (y0 + y1) / 2), fill=ORANGE, width=4)
-    d.text((44, 560), "To quit or remove Bloop: Quit Bloop (same page), then delete the file.", font=font("Regular", 21), fill=(230, 230, 240))
     return canvas.convert("RGB")
 
 
