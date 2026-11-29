@@ -207,6 +207,9 @@ pub struct Panel {
     /// the dots, rings and lines of the stage (made once per size and colours), and the scale the live island is drawn at
     decor: Option<((u32, u32, [u8; 3], [u8; 3]), Pixmap)>,
     preview_sc: f32,
+    /// the page just chosen and when (a ring spreads from its satellite), and how far the mouse has lifted each satellite (0..1)
+    pulse: (u8, f32),
+    sat_hov: [f32; 6],
 }
 
 /// A ripple that spreads from where a row or button was pressed.
@@ -229,8 +232,10 @@ const SAT_H: f32 = 56.0;
 const SAT_Y: [f32; 3] = [88.0, 174.0, 260.0];
 /// the little buttons under the stage, the line that explains what the mouse is over, and where the page's controls start
 const CHIPS_Y: f32 = 372.0;
-const HINT_Y: f32 = 424.0;
-const ITEMS_TOP: f32 = 452.0;
+const HINT_Y: f32 = 436.0;
+/// the sheet that holds the page's settings floats up from here
+const SHEET_Y: f32 = 404.0;
+const ITEMS_TOP: f32 = 464.0;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -356,7 +361,7 @@ impl Panel {
             stage_bg: None,
             stage_mask: None,
             t_anim: 0.0,
-            page_anim: 1.0,
+            page_anim: 0.0,
             nav_y: 84.0,
             pal_theme: 0,
             pal_prev: None,
@@ -374,6 +379,8 @@ impl Panel {
             bg_cache: None,
             decor: None,
             preview_sc: 0.0,
+            pulse: (0, -10.0),
+            sat_hov: [0.0; 6],
         };
         p.pal_theme = p.s.theme;
         p.status = format!("Updates come from github.com/{}", p.s.update_repo);
@@ -548,6 +555,7 @@ impl Panel {
         self.needs_full = true;
         if self.page != page {
             self.page_anim = 0.0;
+            self.pulse = (page.min(PAGES.len() as u8 - 1), self.t_anim);
         }
         self.page = page.min(PAGES.len() as u8 - 1);
         self.scroll = 0.0;
@@ -673,8 +681,15 @@ impl Panel {
                 self.dock_k[i] = target;
             }
         }
-        if self.page_anim < 0.8 {
+        if self.page_anim < 0.8 || self.t_anim < 1.4 || self.t_anim - self.pulse.1 < 0.8 {
             moving = true;
+        }
+        for i in 0..6 {
+            let target = if self.hover == Some(Id::Nav(i as u8)) { 1.0 } else { 0.0 };
+            self.sat_hov[i] += (target - self.sat_hov[i]) * (1.0 - (-dt * 14.0).exp());
+            if (target - self.sat_hov[i]).abs() < 0.002 {
+                self.sat_hov[i] = target;
+            }
         }
         // the wheel scrolls smoothly: the page eases towards where it was told to go
         let ds = self.scroll_to - self.scroll;
@@ -721,7 +736,7 @@ impl Panel {
         if self.anim.iter().any(|a| (a.2 - a.1).abs() > 0.001) {
             return Some(16);
         }
-        if (self.scroll_to - self.scroll).abs() > 0.3 || self.page_anim < 0.8 || self.pal_k < 1.0 || !self.ripples.is_empty() || self.burst >= 0.0 || (0..6).any(|i| (self.dock_k[i] - if self.page as usize == i { 1.0 } else { 0.0 }).abs() > 0.004) {
+        if (self.scroll_to - self.scroll).abs() > 0.3 || self.page_anim < 0.8 || self.t_anim < 1.4 || self.pal_k < 1.0 || !self.ripples.is_empty() || self.burst >= 0.0 || (0..6).any(|i| (self.dock_k[i] - if self.page as usize == i { 1.0 } else { 0.0 }).abs() > 0.004) {
             return Some(16);
         }
         match self.preview.need() {
@@ -785,7 +800,7 @@ impl Panel {
         // the logo
         self.draw_logo(&mut pm, false);
         rects.push((0, 0, ((SIDE * s).ceil() as i32).min(pw), ((84.0 * s).ceil() as i32).min(ph)));
-        if self.stage_force {
+        {
             let sy = -self.scroll;
             self.draw_zone(&mut pm, sy, true);
             let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32;
@@ -1050,9 +1065,23 @@ impl Panel {
         let ml = (w - cw) / 2.0;
         let items_top = ITEMS_TOP;
         let sy = -self.scroll;
+        // (the settings rise with the sheet when the window opens)
+        let rise = 1.0 - (1.0 - ((self.t_anim - 0.15) / 0.8).clamp(0.0, 1.0)).powi(3);
+        // the sheet: a soft, translucent panel (with a little handle) that the settings lie on; it reaches below the window, like a sheet drawn up
+        {
+            let (sx, sw_) = (ml - 24.0, cw + 48.0);
+            let sh_y = SHEET_Y + sy + (1.0 - rise) * 80.0;
+            let sh_h = (self.max_scroll + h - SHEET_Y + 80.0).max(h - SHEET_Y + 80.0);
+            for (grow, a) in [(14.0, 0.05f32), (8.0, 0.07), (3.0, 0.09)] {
+                rr(&mut pm, s, sx - grow, sh_y - grow, sw_ + 2.0 * grow, sh_h + grow, 34.0 + grow, [0, 0, 0], a);
+            }
+            rr(&mut pm, s, sx - 1.0, sh_y - 1.0, sw_ + 2.0, sh_h + 1.0, 35.0, EDGE, 0.7);
+            rr(&mut pm, s, sx, sh_y, sw_, sh_h, 34.0, mix(pal.win_bg, CARD, 0.35), 0.82);
+            rr(&mut pm, s, w / 2.0 - 22.0, sh_y + 7.0, 44.0, 4.0, 2.0, TEXT, 0.22);
+        }
         let pieces = self.pieces(&rows);
         let mut x = ml;
-        let mut y = items_top + sy;
+        let mut y = items_top + sy + (1.0 - rise) * 80.0;
         let mut line_h = 0.0f32;
         let gap = 12.0;
         for (i, pc) in pieces.iter().enumerate() {
@@ -1260,6 +1289,7 @@ impl Panel {
             blit_over(pm, &d, 0, ((STAGE_Y + sy) * s).round() as i32);
             self.decor = Some((k, d));
         }
+        self.draw_links(pm, sy);
         self.draw_satellites(pm, sy);
         let w = self.w;
         self.draw_stage(pm, SIDE_COL, STAGE_Y + sy, w - 2.0 * SIDE_COL, STAGE_H);
@@ -1284,34 +1314,73 @@ impl Panel {
             }
             gy += 26.0;
         }
-        // (the pill's middle, where the lines meet)
-        let (cx, cy) = (w / 2.0, (crate::ui::TOP + 20.0) * (self.preview_sc / s));
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(pal.text[0], pal.text[1], pal.text[2], 38);
-        paint.anti_alias = true;
-        let stroke = Stroke { width: 1.2 * s, dash: StrokeDash::new(vec![5.0 * s, 6.0 * s], 0.0), ..Default::default() };
-        for r in [215.0, 305.0] {
-            let mut pb = PathBuilder::new();
-            pb.push_circle(cx * s, cy * s, r * s);
-            if let Some(p) = pb.finish() {
-                d.stroke_path(&p, &paint, &stroke, Transform::identity(), None);
-            }
-        }
-        let mut pb = PathBuilder::new();
-        for (left, row) in [(true, 0), (true, 1), (true, 2), (false, 0), (false, 1), (false, 2)] {
-            let ax = if left { 24.0 + SAT_W } else { w - 24.0 - SAT_W };
-            let ay = SAT_Y[row] - STAGE_Y + SAT_H / 2.0;
-            pb.move_to(cx * s, cy * s);
-            pb.line_to(ax * s, ay * s);
-        }
-        if let Some(p) = pb.finish() {
-            d.stroke_path(&p, &paint, &stroke, Transform::identity(), None);
-        }
         // a line for the empty space under the resting pill
         let t = "Pick a page. The island answers.";
         let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
         self.fonts.draw(&mut d, Weight::Regular, t, (w / 2.0) * s - tw / 2.0, 262.0 * s, 12.5 * s, pal.dim, 0.75);
         self.decor = Some((key, d));
+    }
+
+    /// How far the island is lifted now (logical px): it floats up and down very slowly.
+    fn island_bob(&self) -> f32 {
+        (self.t_anim * 1.25).sin() * 2.2
+    }
+
+    /// Where a page's satellite is now: its place on the side, plus a slow drift (each one on its own beat), so they float.
+    fn sat_pos(&self, page: u8, sy: f32) -> (f32, f32) {
+        let (left, row) = match page {
+            0 => (true, 0),
+            1 => (true, 1),
+            2 => (true, 2),
+            3 => (false, 0),
+            4 => (false, 1),
+            _ => (false, 2),
+        };
+        let (t, i) = (self.t_anim, page as f32);
+        let x = (if left { 24.0 } else { self.w - 24.0 - SAT_W }) + (t * 0.55 + i * 2.1).sin() * 3.0;
+        let y = SAT_Y[row] + sy + (t * 0.9 + i * 1.3).sin() * 4.0;
+        // arriving: from the middle of the island (they are drawn behind it) out to their places
+        let q = ((t - 0.08 - 0.07 * i) / 0.65).clamp(0.0, 1.0);
+        let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
+        let (cx, cy) = (self.w / 2.0 - SAT_W / 2.0, STAGE_Y + sy + (crate::ui::TOP + 20.0) * (self.preview_sc / self.scale) - SAT_H / 2.0);
+        (cx + (x - cx) * e, cy + (y - cy) * e)
+    }
+
+    /// Two rings round the island that breathe, and a dashed line from it to each satellite; the dashes run towards the island.
+    /// (Drawn into a picture of just the stage's rows and then put over the window, so nothing can spill below the stage.)
+    fn draw_links(&mut self, pm: &mut Pixmap, sy: f32) {
+        let s = self.scale;
+        let pal = self.pal();
+        let w = self.w;
+        let t = self.t_anim;
+        let top = STAGE_Y - 4.0 + sy;
+        let Some(mut zp) = Pixmap::new(pm.width().max(1), ((STAGE_H + 8.0) * s).ceil().max(1.0) as u32) else { return };
+        let (cx, cy) = (w / 2.0, STAGE_Y + sy + (crate::ui::TOP + 20.0) * (self.preview_sc / s) + self.island_bob());
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(pal.text[0], pal.text[1], pal.text[2], 40);
+        paint.anti_alias = true;
+        let tf = Transform::from_translate(0.0, -top * s);
+        let stroke = Stroke { width: 1.2 * s, dash: StrokeDash::new(vec![5.0 * s, 6.0 * s], (t * 16.0 * s) % (11.0 * s)), ..Default::default() };
+        let ring = Stroke { width: 1.2 * s, dash: StrokeDash::new(vec![5.0 * s, 6.0 * s], 0.0), ..Default::default() };
+        for (r, ph) in [(215.0f32, 0.0f32), (305.0, 1.7)] {
+            let r = r + (t * 0.8 + ph).sin() * 4.0;
+            let mut pb = PathBuilder::new();
+            pb.push_circle(cx * s, cy * s, r * s);
+            if let Some(p) = pb.finish() {
+                zp.stroke_path(&p, &paint, &ring, tf, None);
+            }
+        }
+        let mut pb = PathBuilder::new();
+        for page in 0..6u8 {
+            let (x, y) = self.sat_pos(page, sy);
+            let ax = if page < 3 { x + SAT_W } else { x };
+            pb.move_to(cx * s, cy * s);
+            pb.line_to(ax * s, (y + SAT_H / 2.0) * s);
+        }
+        if let Some(p) = pb.finish() {
+            zp.stroke_path(&p, &paint, &stroke, tf, None);
+        }
+        blit_over(pm, &zp, 0, (top * s).round() as i32);
     }
 
     /// What a page's satellite says under its name.
@@ -1348,9 +1417,20 @@ impl Panel {
             let col = self.cat_color(page);
             let k = self.dock_k[page as usize];
             let hov = self.hover == Some(id);
+            let lift_k = self.sat_hov[page as usize];
             let on_col: [u8; 3] = if lum(col) > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
-            let x = if left { 24.0 } else { w - 24.0 - SAT_W };
-            let y = SAT_Y[row] + sy - 3.0 * k - if hov { 2.0 } else { 0.0 };
+            let (x, y0) = self.sat_pos(page, sy);
+            let y = y0 - 3.0 * k - 3.0 * lift_k;
+            // a ring that spreads from the satellite that was just chosen
+            let age = (self.t_anim - self.pulse.1) / 0.7;
+            if self.pulse.0 == page && (0.0..1.0).contains(&age) {
+                let g = 4.0 + 22.0 * (1.0 - (1.0 - age).powi(3));
+                rr(pm, s, x - g, y - g, SAT_W + 2.0 * g, SAT_H + 2.0 * g, 18.0 + g, col, 0.34 * (1.0 - age));
+            }
+            // a soft shadow under it, so it hovers
+            for (grow, drop, a) in [(7.0, 10.0, 0.05f32), (4.0, 7.0, 0.07), (1.5, 4.0, 0.09)] {
+                rr(pm, s, x - grow, y + drop - grow * 0.4, SAT_W + 2.0 * grow, SAT_H + 2.0 * grow * 0.6, 18.0 + grow, [0, 0, 0], a);
+            }
             let base = if hov { CARD_HOVER } else { CARD };
             if k > 0.05 {
                 rr(pm, s, x - 5.0, y - 5.0, SAT_W + 10.0, SAT_H + 10.0, 23.0, col, 0.16 * k);
@@ -1370,7 +1450,7 @@ impl Panel {
             let cap = self.sat_caption(page);
             let cap = self.fonts.fit(Weight::Regular, &cap, 11.5 * s, tw * s);
             self.text_mid(pm, Weight::Regular, &cap, x + 52.0, y + 39.0, 11.5, cap_col);
-            self.hot.push(Hot { id, x, y: y + 3.0 * k, w: SAT_W, h: SAT_H });
+            self.hot.push(Hot { id, x, y, w: SAT_W, h: SAT_H });
         }
     }
 
@@ -1503,7 +1583,9 @@ impl Panel {
         if !self.stage_force && self.stage_valid {
             // nothing changed in the live island: the picture from last time is simply put in place again
             if let Some(st) = self.stage_pm.take() {
-                blit_over(pm, &st, (x * s).round() as i32, (y * s).round() as i32);
+                let bob = self.island_bob();
+                self.canvas_at = (self.canvas_at.0, y * s + (bob * s).round());
+                blit_over(pm, &st, (x * s).round() as i32, ((y + bob) * s).round() as i32);
                 self.stage_pm = Some(st);
                 return;
             }
@@ -1524,13 +1606,14 @@ impl Panel {
         let island = self.preview.render();
         let ox = ((pw as f32 - island.width() as f32) / 2.0).round();
         blit_over(&mut st, island, ox as i32, 0);
-        self.canvas_at = (x * s + ox, y * s);
+        let bob = self.island_bob();
+        self.canvas_at = (x * s + ox, y * s + (bob * s).round());
         if self.preview.is_hidden() {
             let t = "Hidden while a full-screen app is open (move the mouse to the top edge to peek)";
             let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
             self.fonts.draw(&mut st, Weight::Regular, t, (pw as f32) / 2.0 - tw / 2.0, ph as f32 / 2.0, 12.5 * s, [150, 150, 160], 1.0);
         }
-        blit_over(pm, &st, (x * s).round() as i32, (y * s).round() as i32);
+        blit_over(pm, &st, (x * s).round() as i32, ((y + bob) * s).round() as i32);
         self.stage_pm = Some(st);
     }
 
