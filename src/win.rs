@@ -68,6 +68,29 @@ fn foreground_program() -> String {
     }
 }
 
+/// Is the window in front only a passing part of Windows (the Alt+Tab switcher, Task View, the Start menu ...)? While it is, the
+/// island keeps looking the way it did: it must not swell up into a pill just because the window that is maximized lost the focus for a moment.
+fn transient_foreground() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 96];
+        let n = GetClassNameW(fg, &mut buf) as usize;
+        let class = String::from_utf16_lossy(&buf[..n]);
+        matches!(
+            class.as_str(),
+            "MultitaskingViewFrame"
+                | "XamlExplorerHostIslandWindow"
+                | "TaskSwitcherWnd"
+                | "TaskSwitcherOverlayWnd"
+                | "ForegroundStaging"
+                | "Windows.UI.Core.CoreWindow"
+        )
+    }
+}
+
 const TIMER_ID: usize = 1;
 /// what the rest of the screen is doing (full screen / maximized window): checked about once a second
 const TIMER_ENV: usize = 2;
@@ -312,6 +335,8 @@ impl App {
         self.update_clock();
         self.refresh_volume();
         let mut env = self.ui.env();
+        // while the Alt+Tab switcher (or the like) is in front, what the screen was doing stays as it was
+        let hold = transient_foreground();
         unsafe {
             // A full-screen app: Windows says "exclusive full screen" (a game), or the window in front covers the whole screen without a title bar
             // (a video, F11 in the browser, a borderless game). Windows' other "busy" flags are not enough on their own: a live wallpaper or a
@@ -347,17 +372,21 @@ impl App {
                 let class = String::from_utf16_lossy(&buf[..n]);
                 mx = !matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd");
             }
-            env.fullscreen = fs;
-            env.maximized = mx;
-            // a game: a full-screen app, or a big window that has taken the mouse (the pointer is hidden)
-            let mut ci = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
-            let hidden = GetCursorInfo(&mut ci).is_ok() && ci.flags.0 & CURSOR_SHOWING.0 == 0;
-            env.game = self.settings.pause_in_games && (fs || (hidden && (mx || covers)));
+            if !hold {
+                env.fullscreen = fs;
+                env.maximized = mx;
+                // a game: a full-screen app, or a big window that has taken the mouse (the pointer is hidden)
+                let mut ci = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+                let hidden = GetCursorInfo(&mut ci).is_ok() && ci.flags.0 & CURSOR_SHOWING.0 == 0;
+                env.game = self.settings.pause_in_games && (fs || (hidden && (mx || covers)));
+            }
         }
         // is the window in front the music app that is playing? (then its own window shows the song: the island stays empty)
         let app = self.shared.app.lock().map(|g| g.clone()).unwrap_or_default();
         let prog = foreground_program();
-        env.player_front = !prog.is_empty() && PLAYERS.iter().any(|p| app.contains(p) && prog.contains(p));
+        if !hold {
+            env.player_front = !prog.is_empty() && PLAYERS.iter().any(|p| app.contains(p) && prog.contains(p));
+        }
         let concealed = env.fullscreen || env.maximized;
         if !concealed {
             env.peek = false;

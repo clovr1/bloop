@@ -21,6 +21,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   when a message arrives.
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
+- **Alt+Tab no longer wakes the notch:** while the Alt+Tab switcher, Task View or the Start menu is in front, the island keeps looking the way it did
+  (the notch stays a notch, the pill stays hidden) instead of swelling into a pill for a moment because the maximized window lost the focus.
 - **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop
   pauses its animations, its sounds and its watching, lets go of the audio device it keeps awake, and takes almost nothing; a message still
   gets its time. The face's eyes also get the display's full frame rate only for the first moments of a movement, then 30 frames a second.
