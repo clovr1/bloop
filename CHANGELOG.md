@@ -14,6 +14,10 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   quiet (a moving mouse wakes it). Settings → Look.
 - **Microphone and camera dot:** a small dot beside the island (orange: microphone, green: camera) while a program uses them, and a pill with
   the program's name when one starts. It reads the list Windows keeps for its own privacy settings. Settings → Notifications.
+- **Out of the way of full-screen games:** while the island is tucked away (a full-screen app or game is in front), its window is now really
+  hidden instead of being drawn empty. A window that is only drawn empty still sits on top of everything, and Windows has to compose it with the game
+  on every frame, which can slow the game down (in full-screen and in borderless mode alike). The window comes back when the game is gone, or
+  when a message arrives.
 - **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop
   pauses its animations, its sounds and its watching, lets go of the audio device it keeps awake, and takes almost nothing; a message still
   gets its time. The face's eyes also get the display's full frame rate only for the first moments of a movement, then 30 frames a second.

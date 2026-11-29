@@ -97,6 +97,8 @@ struct App {
     hwnd: HWND,
     /// a game is in front (and "Calm while gaming" is on): everything that runs of its own accord is paused
     in_game: bool,
+    /// the window itself is hidden (not just drawn empty): while the island is tucked away it must not sit on top of a full-screen game
+    window_hidden: bool,
     ui: Ui,
     mem_dc: HDC,
     bits: *mut u8,
@@ -151,6 +153,18 @@ impl App {
             for s in snd {
                 crate::sound::play(s, self.settings.volume);
             }
+        }
+        // A window that is drawn empty is still a window on top of everything: Windows has to compose it with a full-screen game on every frame
+        // (the game cannot be shown directly any more), which costs the game speed. So while the island is tucked away the window is really hidden.
+        let hidden = self.ui.is_hidden();
+        if hidden != self.window_hidden {
+            unsafe {
+                let _ = ShowWindow(self.hwnd, if hidden { SW_HIDE } else { SW_SHOWNOACTIVATE });
+            }
+            self.window_hidden = hidden;
+        }
+        if hidden {
+            return;
         }
         let pm = self.ui.render();
         unsafe {
@@ -358,7 +372,8 @@ impl App {
         if env != self.ui.env() {
             self.ui.set_env(env);
             unsafe {
-                if concealed {
+                // (no peeking at the top edge while a game is in front: the mouse is busy there and the window must stay out of the game's way)
+                if concealed && !env.game {
                     SetTimer(self.hwnd, TIMER_PEEK, 100, None);
                 } else {
                     let _ = KillTimer(self.hwnd, TIMER_PEEK);
@@ -1262,7 +1277,7 @@ pub fn run() {
         crate::watch::PRIVACY_ON.store(settings.privacy_dots, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(settings.download_pill, Ordering::Relaxed);
         APP.with(|a| {
-            *a.borrow_mut() = Some(App { hwnd, in_game: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
+            *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
         });
         with_app(|a| a.present());
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
