@@ -25,9 +25,9 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   capsules on both sides of it (an icon, the name, a line of what is set; the chosen one fills with its colour). Pick one and its settings
   appear under the island, which answers at once. The island is drawn bigger when the window is wide.
   Everything floats: the capsules drift slowly (each on its own beat) on soft shadows, the island rises and sinks a little, the dashed lines run
-  towards the island and the rings round it breathe, and the settings lie on a translucent sheet drawn up from the bottom. When the window opens the
-  capsules fly out from behind the island one after another with a little overshoot, and the sheet rises; choosing a page sends a ring out from
-  its capsule.
+  towards the island and the rings round it breathe, and a page's settings are a floating card that grows out of the capsule you pressed (with the page's name and a cross; press the capsule again,
+  the cross or the empty space to put it away). When the window opens the capsules fly out from behind the island one after another with a little
+  overshoot; choosing a page sends a ring out from its capsule.
 - **Alt+Tab no longer wakes the notch:** while the Alt+Tab switcher, Task View or the Start menu is in front, the island keeps looking the way it did
   (the notch stays a notch, the pill stays hidden) instead of swelling into a pill for a moment because the maximized window lost the focus.
 - **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop

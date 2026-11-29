@@ -83,6 +83,8 @@ pub enum Id {
     Theme(u8),
     LyrAnim(u8),
     Logo,
+    /// the little cross of the card that holds a page's settings
+    Close,
 }
 
 /// What the panel asks its window to do.
@@ -210,6 +212,10 @@ pub struct Panel {
     /// the page just chosen and when (a ring spreads from its satellite), and how far the mouse has lifted each satellite (0..1)
     pulse: (u8, f32),
     sat_hov: [f32; 6],
+    /// is the card with a page's settings open, how tall it was last time, and where it is (logical)
+    open: bool,
+    sheet_h: f32,
+    card_rect: (f32, f32, f32, f32),
 }
 
 /// A ripple that spreads from where a row or button was pressed.
@@ -232,10 +238,9 @@ const SAT_H: f32 = 56.0;
 const SAT_Y: [f32; 3] = [88.0, 174.0, 260.0];
 /// the little buttons under the stage, the line that explains what the mouse is over, and where the page's controls start
 const CHIPS_Y: f32 = 372.0;
-const HINT_Y: f32 = 436.0;
-/// the sheet that holds the page's settings floats up from here
-const SHEET_Y: f32 = 404.0;
-const ITEMS_TOP: f32 = 464.0;
+/// the card that holds the page's settings floats here, under the stage
+const CARD_Y: f32 = 410.0;
+const ITEMS_TOP: f32 = 488.0;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -381,6 +386,9 @@ impl Panel {
             preview_sc: 0.0,
             pulse: (0, -10.0),
             sat_hov: [0.0; 6],
+            open: true,
+            sheet_h: 260.0,
+            card_rect: (0.0, 0.0, 0.0, 0.0),
         };
         p.pal_theme = p.s.theme;
         p.status = format!("Updates come from github.com/{}", p.s.update_repo);
@@ -551,12 +559,23 @@ impl Panel {
         self.sync_preview();
     }
 
+    /// Put the card with the page's settings away (the page stays chosen: pressing its capsule again brings the card back).
+    pub fn close_card(&mut self) {
+        if self.open {
+            self.open = false;
+            self.needs_full = true;
+            self.scroll = 0.0;
+            self.scroll_to = 0.0;
+        }
+    }
+
     pub fn set_page(&mut self, page: u8) {
         self.needs_full = true;
-        if self.page != page {
+        if self.page != page || !self.open {
             self.page_anim = 0.0;
             self.pulse = (page.min(PAGES.len() as u8 - 1), self.t_anim);
         }
+        self.open = true;
         self.page = page.min(PAGES.len() as u8 - 1);
         self.scroll = 0.0;
         self.scroll_to = 0.0;
@@ -672,7 +691,7 @@ impl Panel {
         self.t_anim += dt;
         self.page_anim += dt;
         for i in 0..6 {
-            let target = if self.page as usize == i { 1.0 } else { 0.0 };
+            let target = if self.open && self.page as usize == i { 1.0 } else { 0.0 };
             let d = target - self.dock_k[i];
             if d.abs() > 0.004 {
                 self.dock_k[i] += d * (1.0 - (-dt * 14.0).exp());
@@ -736,7 +755,7 @@ impl Panel {
         if self.anim.iter().any(|a| (a.2 - a.1).abs() > 0.001) {
             return Some(16);
         }
-        if (self.scroll_to - self.scroll).abs() > 0.3 || self.page_anim < 0.8 || self.t_anim < 1.4 || self.pal_k < 1.0 || !self.ripples.is_empty() || self.burst >= 0.0 || (0..6).any(|i| (self.dock_k[i] - if self.page as usize == i { 1.0 } else { 0.0 }).abs() > 0.004) {
+        if (self.scroll_to - self.scroll).abs() > 0.3 || self.page_anim < 0.8 || self.t_anim < 1.4 || self.pal_k < 1.0 || !self.ripples.is_empty() || self.burst >= 0.0 || (0..6).any(|i| (self.dock_k[i] - if self.open && self.page as usize == i { 1.0 } else { 0.0 }).abs() > 0.004) {
             return Some(16);
         }
         match self.preview.need() {
@@ -1066,22 +1085,52 @@ impl Panel {
         let items_top = ITEMS_TOP;
         let sy = -self.scroll;
         // (the settings rise with the sheet when the window opens)
-        let rise = 1.0 - (1.0 - ((self.t_anim - 0.15) / 0.8).clamp(0.0, 1.0)).powi(3);
-        // the sheet: a soft, translucent panel (with a little handle) that the settings lie on; it reaches below the window, like a sheet drawn up
-        {
+        let rise = 1.0 - (1.0 - (self.page_anim / 0.38).clamp(0.0, 1.0)).powi(3);
+        // the words and the settings come after the card has grown
+        let fade = ((self.page_anim - 0.26) / 0.22).clamp(0.0, 1.0);
+        // the card: a soft, translucent panel that floats under the stage and is as tall as the page's settings; it has the page's name and a cross
+        let open = self.open;
+        let bob = 0.0f32; // (the card stays still: only the stage is drawn again every picture)
+        let card_top = CARD_Y + sy + bob;
+        if open {
             let (sx, sw_) = (ml - 24.0, cw + 48.0);
-            let sh_y = SHEET_Y + sy + (1.0 - rise) * 80.0;
-            let sh_h = (self.max_scroll + h - SHEET_Y + 80.0).max(h - SHEET_Y + 80.0);
-            for (grow, a) in [(14.0, 0.05f32), (8.0, 0.07), (3.0, 0.09)] {
-                rr(&mut pm, s, sx - grow, sh_y - grow, sw_ + 2.0 * grow, sh_h + grow, 34.0 + grow, [0, 0, 0], a);
+            let sh_h = self.sheet_h.max(120.0);
+            self.card_rect = (sx, card_top, sw_, sh_h);
+            // it grows out of the capsule that was pressed
+            let (px, py) = self.sat_pos(self.page.min(5), sy);
+            let (gx, gy, gw, gh) = (px + (sx - px) * rise, py + (card_top - py) * rise, SAT_W + (sw_ - SAT_W) * rise, SAT_H + (sh_h - SAT_H) * rise);
+            let rad = 18.0 + 12.0 * rise;
+            for (grow, a) in [(16.0, 0.05f32), (9.0, 0.07), (4.0, 0.10)] {
+                rr(&mut pm, s, gx - grow, gy - grow + 6.0, gw + 2.0 * grow, gh + 2.0 * grow, rad + grow, [0, 0, 0], a * rise);
             }
-            rr(&mut pm, s, sx - 1.0, sh_y - 1.0, sw_ + 2.0, sh_h + 1.0, 35.0, EDGE, 0.7);
-            rr(&mut pm, s, sx, sh_y, sw_, sh_h, 34.0, mix(pal.win_bg, CARD, 0.35), 0.82);
-            rr(&mut pm, s, w / 2.0 - 22.0, sh_y + 7.0, 44.0, 4.0, 2.0, TEXT, 0.22);
+            rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
+            let tint = mix(mix(pal.win_bg, CARD, 0.4), self.cat_color(self.page.min(5)), 0.5 * (1.0 - rise));
+            rr(&mut pm, s, gx, gy, gw, gh, rad, tint, 0.55 + 0.31 * rise);
+            let name = PAGES[self.page as usize];
+            if fade > 0.0 {
+                self.fonts.draw(&mut pm, Weight::Bold, name, ml * s, (card_top + 34.0) * s, 20.0 * s, TEXT, fade);
+            }
+            // the cross
+            let (cx_, cy_) = (sx + sw_ - 34.0, card_top + 28.0);
+            let hov = self.hover == Some(Id::Close);
+            if fade >= 1.0 {
+            rr(&mut pm, s, cx_ - 15.0, cy_ - 15.0, 30.0, 30.0, 15.0, if hov { mix(CARD, TEXT, 0.18) } else { mix(CARD, TEXT, 0.07) }, 1.0);
+            self.text_mid(&mut pm, Weight::Regular, "\u{00d7}", cx_ - 5.5, cy_ - 1.0, 20.0, if hov { TEXT } else { DIM });
+            }
+            self.hot.push(Hot { id: Id::Close, x: cx_ - 17.0, y: cy_ - 17.0, w: 34.0, h: 34.0 });
+        } else {
+            self.card_rect = (0.0, 0.0, 0.0, 0.0);
         }
-        let pieces = self.pieces(&rows);
+        let pieces = if open { self.pieces(&rows) } else { Vec::new() };
         let mut x = ml;
-        let mut y = items_top + sy + (1.0 - rise) * 80.0;
+        let mut y = ITEMS_TOP + sy + (1.0 - fade) * 14.0 + bob;
+        // while the card is still growing the settings are drawn on their own layer, which fades in
+        let mut under = None;
+        if open && fade < 1.0 {
+            if let Some(layer) = Pixmap::new(pm.width(), pm.height()) {
+                under = Some(std::mem::replace(&mut pm, layer));
+            }
+        }
         let mut line_h = 0.0f32;
         let gap = 12.0;
         for (i, pc) in pieces.iter().enumerate() {
@@ -1105,7 +1154,7 @@ impl Panel {
                 x = ml;
                 line_h = 0.0;
             }
-            let k = ((self.page_anim - 0.035 * i as f32) / 0.32).clamp(0.0, 1.0);
+            let k = ((self.page_anim - 0.26 - 0.02 * i as f32) / 0.3).clamp(0.0, 1.0);
             let off = 22.0 * (1.0 - k).powi(3);
             let oy = y + off;
             match pc {
@@ -1197,8 +1246,16 @@ impl Panel {
             x += iw + gap;
             line_h = line_h.max(ih);
         }
+        if let Some(base) = under.take() {
+            let layer = std::mem::replace(&mut pm, base);
+            let paint = tiny_skia::PixmapPaint { opacity: fade, ..Default::default() };
+            pm.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
+        }
+        if open {
+            self.sheet_h = (y + line_h) - card_top + 28.0;
+        }
         let total = y + line_h + self.scroll + 40.0;
-        self.max_scroll = (total - h).max(0.0);
+        self.max_scroll = if open { (total - h).max(0.0) } else { 0.0 };
         self.scroll = self.scroll.min(self.max_scroll);
         self.scroll_to = self.scroll_to.min(self.max_scroll);
 
@@ -1233,15 +1290,16 @@ impl Panel {
             self.hot.push(Hot { id, x: bx, y: CHIPS_Y + sy, w: bw, h: 28.0 });
             bx += bw + 8.0;
         }
-        // what the thing under the mouse does
-        let hint = match self.hover {
-            Some(id) => self.hint_for(&rows, id),
-            None => String::new(),
-        };
-        let hint = if hint.is_empty() { SUBTITLES[self.page as usize].to_string() } else { hint };
-        let hint = self.fonts.fit(Weight::Regular, &hint, 13.5 * s, (cw - 20.0) * s);
-        let hw = self.fonts.measure(Weight::Regular, &hint, 13.5 * s) / s;
-        self.text_mid(&mut pm, Weight::Regular, &hint, w / 2.0 - hw / 2.0, HINT_Y + sy, 13.5, DIM);
+        // what the thing under the mouse does (under the page's name on the card)
+        if open && fade > 0.5 {
+            let hint = match self.hover {
+                Some(id) if id != Id::Close => self.hint_for(&rows, id),
+                _ => String::new(),
+            };
+            let hint = if hint.is_empty() { SUBTITLES[self.page as usize].to_string() } else { hint };
+            let hint = self.fonts.fit(Weight::Regular, &hint, 13.5 * s, (cw - 70.0) * s);
+            self.text_mid(&mut pm, Weight::Regular, &hint, ml, card_top + 60.0, 13.5, DIM);
+        }
         let _ = (h, EDGE);
 
         // the bar at the top never scrolls: it covers what went under it
@@ -1687,7 +1745,7 @@ impl Panel {
         self.hover = id;
         self.down = id;
         if let Some(i) = id {
-            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard) {
+            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close) {
                 if let Some(r) = self.hot.iter().find(|r| r.id == i) {
                     let rect = (r.x, r.y, r.w, r.h);
                     self.ripples.push(Ripple { x: x / self.scale, y: y / self.scale, t0: self.t_anim, rect });
@@ -1698,11 +1756,27 @@ impl Panel {
             if let Some((px, py)) = self.in_stage(x, y) {
                 self.preview.mouse_down(px, py);
                 self.preview_down = true;
+            } else if self.open {
+                // a press on the empty window beside or under the card puts the card away
+                let (lx, ly) = (x / self.scale, y / self.scale);
+                let (cx0, cy0, cw0, ch0) = self.card_rect;
+                if ly > CHIPS_Y + 34.0 && !(lx >= cx0 && lx <= cx0 + cw0 && ly >= cy0 && ly <= cy0 + ch0) {
+                    self.close_card();
+                }
             }
         }
         match id {
             Some(Id::Nav(n)) => {
-                self.set_page(n);
+                if self.open && self.page == n {
+                    self.close_card();
+                } else {
+                    self.set_page(n);
+                }
+                self.down = None;
+                None
+            }
+            Some(Id::Close) => {
+                self.close_card();
                 self.down = None;
                 None
             }
