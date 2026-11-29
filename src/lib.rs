@@ -2,6 +2,7 @@ pub mod anim;
 pub mod brands;
 pub mod deviceicons;
 pub mod gfx;
+pub mod glyphs;
 pub mod lyrics;
 pub mod panel;
 pub mod settings;

@@ -28,13 +28,14 @@ pub struct Palette {
     pub light: bool,
 }
 
-pub const THEMES: [Palette; 6] = [
+pub const THEMES: [Palette; 7] = [
     Palette { name: "Midnight", win_bg: [32, 32, 32], page_bg: [39, 39, 39], card: [49, 49, 49], card_hover: [55, 55, 55], edge: [64, 64, 64], text: [255, 255, 255], dim: [166, 166, 166], accent: [96, 205, 255], on_accent: [0, 0, 0], nav_on: [55, 55, 55], nav_hover: [45, 45, 45], light: false },
     Palette { name: "Aurora", win_bg: [14, 27, 30], page_bg: [18, 34, 37], card: [25, 47, 50], card_hover: [31, 56, 60], edge: [42, 73, 77], text: [235, 255, 250], dim: [138, 176, 172], accent: [52, 226, 168], on_accent: [0, 28, 20], nav_on: [28, 52, 56], nav_hover: [22, 42, 46], light: false },
     Palette { name: "Sunset", win_bg: [33, 24, 26], page_bg: [41, 30, 32], card: [55, 40, 42], card_hover: [64, 47, 49], edge: [82, 60, 62], text: [255, 244, 238], dim: [188, 156, 148], accent: [255, 140, 82], on_accent: [40, 14, 0], nav_on: [62, 45, 47], nav_hover: [50, 36, 38], light: false },
     Palette { name: "Grape", win_bg: [26, 22, 38], page_bg: [32, 27, 47], card: [43, 36, 63], card_hover: [51, 43, 74], edge: [68, 59, 98], text: [246, 242, 255], dim: [164, 154, 196], accent: [182, 140, 255], on_accent: [24, 8, 52], nav_on: [50, 42, 74], nav_hover: [39, 33, 57], light: false },
     Palette { name: "Rose", win_bg: [34, 22, 30], page_bg: [43, 28, 38], card: [58, 38, 51], card_hover: [68, 45, 60], edge: [88, 60, 78], text: [255, 240, 247], dim: [190, 152, 172], accent: [255, 112, 166], on_accent: [48, 4, 26], nav_on: [66, 44, 58], nav_hover: [52, 34, 46], light: false },
     Palette { name: "Daylight", win_bg: [236, 238, 242], page_bg: [246, 247, 250], card: [255, 255, 255], card_hover: [240, 243, 250], edge: [218, 222, 232], text: [24, 28, 38], dim: [100, 108, 124], accent: [0, 103, 224], on_accent: [255, 255, 255], nav_on: [255, 255, 255], nav_hover: [226, 230, 238], light: true },
+    Palette { name: "Cream", win_bg: [240, 232, 214], page_bg: [247, 241, 227], card: [252, 248, 238], card_hover: [246, 238, 222], edge: [224, 213, 188], text: [27, 26, 23], dim: [120, 112, 94], accent: [255, 106, 26], on_accent: [26, 14, 6], nav_on: [252, 248, 238], nav_hover: [232, 222, 200], light: true },
 ];
 
 pub const PAGES: [&str; 6] = ["General", "Music", "Notifications", "Windows", "Look", "Updates"];
@@ -85,6 +86,8 @@ pub enum Id {
     Logo,
     /// the little cross of the card that holds a page's settings
     Close,
+    /// a small planet round a page's capsule: one group of the page's settings
+    Group(u8),
 }
 
 /// What the panel asks its window to do.
@@ -98,6 +101,48 @@ pub enum Act {
     Test,
     Quit,
     InstallFile,
+}
+
+/// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
+fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
+    match page {
+        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
+        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
+        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
+        4 => &[("Theme", &[Id::Theme(0)]), ("Sound", &[Id::Sounds, Id::Volume]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
+        _ => &[],
+    }
+}
+
+/// The same thing, whatever its number (the three radio options are one row, the themes one row).
+fn same_kind(a: Id, b: Id) -> bool {
+    std::mem::discriminant(&a) == std::mem::discriminant(&b)
+}
+
+/// The name under a switch's round button and the picture on it.
+fn icon_for(id: Id) -> (&'static str, u8) {
+    match id {
+        Id::Autostart => ("Startup", 0),
+        Id::Pill => ("Music pill", 1),
+        Id::PlayerFront => ("Hide", 2),
+        Id::Lyrics => ("Lyrics", 3),
+        Id::PlayerVolume => ("Volume", 4),
+        Id::Eq => ("Equalizer", 5),
+        Id::Notif => ("Island", 6),
+        Id::Bubble => ("Bubble", 7),
+        Id::HidePopups => ("Only Bloop", 8),
+        Id::StatusPills => ("Status", 9),
+        Id::DevicePills => ("Bluetooth", 10),
+        Id::PrivacyDots => ("Mic dot", 11),
+        Id::DownloadPill => ("Download", 12),
+        Id::CopiedPill => ("Copied", 13),
+        Id::DndQuiet => ("DND", 14),
+        Id::FsHide => ("Full-screen", 15),
+        Id::GameCalm => ("Gaming", 16),
+        Id::Sounds => ("Sounds", 17),
+        Id::Mascot => ("Face", 18),
+        _ => ("Auto check", 19),
+    }
 }
 
 enum Row {
@@ -220,6 +265,11 @@ pub struct Panel {
     card_hot: (usize, usize),
     /// the card's pixels in the rows of the stage (drawn over the island again every picture without drawing the whole window)
     card_strip: Option<(i32, Pixmap)>,
+    /// how far round the satellites have gone (radians), and how fast they go now (0 = still, 1 = their slow pace)
+    orbit: f32,
+    orbit_v: f32,
+    /// which group of the page's settings is open
+    group: u8,
 }
 
 /// A ripple that spreads from where a row or button was pressed.
@@ -234,15 +284,13 @@ struct Ripple {
 const TOPBAR: f32 = 56.0;
 /// The stage: the live island in the middle, the pages as satellites on both sides of it (logical pixels, window at the top).
 const STAGE_Y: f32 = 62.0;
-const STAGE_H: f32 = 300.0;
-/// the width of the column each side that belongs to the satellites
+const STAGE_H: f32 = 480.0;
+/// the width of the column each side that the island leaves free
 const SIDE_COL: f32 = 188.0;
 const SAT_W: f32 = 160.0;
 const SAT_H: f32 = 56.0;
-const SAT_Y: [f32; 3] = [88.0, 174.0, 260.0];
-/// the little buttons under the stage, the line that explains what the mouse is over, and where the page's controls start
-const CHIPS_Y: f32 = 372.0;
-/// the card that holds the page's settings floats here, under the stage
+/// the little buttons under the stage
+const CHIPS_Y: f32 = 552.0;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -252,6 +300,8 @@ enum Piece {
     Action { id: Id, label: String, style: u8 },
     Dial { id: Id, label: String, v: f32, lo: f32, hi: f32, val: String, unit: String },
     Orb(u8, &'static str, bool),
+    /// a switch as a round button: id, name, picture, on
+    Icon { id: Id, label: &'static str, glyph: u8, on: bool },
 }
 
 const SUBTITLES: [&str; 6] = [
@@ -388,11 +438,14 @@ impl Panel {
             preview_sc: 0.0,
             pulse: (0, -10.0),
             sat_hov: [0.0; 6],
-            open: true,
+            open: false,
             sheet_h: 260.0,
             card_rect: (0.0, 0.0, 0.0, 0.0),
             card_hot: (0, 0),
             card_strip: None,
+            orbit: 0.0,
+            orbit_v: 1.0,
+            group: 0,
         };
         p.pal_theme = p.s.theme;
         p.status = format!("Updates come from github.com/{}", p.s.update_repo);
@@ -580,6 +633,9 @@ impl Panel {
             self.pulse = (page.min(PAGES.len() as u8 - 1), self.t_anim);
         }
         self.open = true;
+        if self.page != page.min(PAGES.len() as u8 - 1) {
+            self.group = 0;
+        }
         self.page = page.min(PAGES.len() as u8 - 1);
         self.scroll = 0.0;
         self.scroll_to = 0.0;
@@ -706,6 +762,17 @@ impl Panel {
         }
         if self.page_anim < 0.8 || self.t_anim < 1.4 || self.t_anim - self.pulse.1 < 0.8 {
             moving = true;
+        }
+        {
+            let calm = self.open || matches!(self.hover, Some(Id::Nav(_))) || self.drag.is_some();
+            let target = if calm { 0.0 } else { 1.0 };
+            self.orbit_v += (target - self.orbit_v) * (1.0 - (-dt * if calm { 9.0 } else { 2.0 }).exp());
+            if self.open {
+                self.orbit_v = 0.0;
+            }
+            if self.t_anim > 0.9 {
+                self.orbit += dt * 0.055 * self.orbit_v;
+            }
         }
         for i in 0..6 {
             let target = if self.hover == Some(Id::Nav(i as u8)) { 1.0 } else { 0.0 };
@@ -1053,7 +1120,7 @@ impl Panel {
                 }
                 Row::Themes(_) => {
                     if let Id::Theme(n) = id {
-                        return format!("Theme {}: the colours of this window (the island itself stays black)", THEMES[(n as usize).min(5)].name);
+                        return format!("Theme {}: the colours of this window (the island itself stays black)", THEMES[(n as usize).min(THEMES.len() - 1)].name);
                     }
                 }
                 _ => {}
@@ -1087,7 +1154,7 @@ impl Panel {
         let rows = self.rows();
 
         // ---- the settings of the page: switches as chips, sliders as dials, themes as orbs ----
-        let cw = 340.0f32.min(w - 72.0);
+        let cw = 248.0f32.min(w - 72.0);
         let sy = -self.scroll;
         // (the settings rise with the sheet when the window opens)
         let rise = 1.0 - (1.0 - (self.page_anim / 0.38).clamp(0.0, 1.0)).powi(3);
@@ -1120,11 +1187,16 @@ impl Panel {
                 card_base = Some(std::mem::replace(&mut pm, layer));
             }
         }
-        let sw_ = cw + 48.0;
-        let row = (self.page.min(5) % 3) as usize;
-        let sx = if self.page.min(5) < 3 { 24.0 + SAT_W + 14.0 } else { w - 24.0 - SAT_W - 14.0 - sw_ }.clamp(12.0, (w - 12.0 - sw_).max(12.0));
-        let ml = sx + 24.0;
-        let card_top = (SAT_Y[row] - 6.0).min(h - 16.0 - self.sheet_h).max(TOPBAR + 8.0) + sy + bob;
+        let sw_ = cw + 36.0;
+        let (px0, py0) = self.sat_pos(self.page.min(5), sy);
+        let (icx, icy, _, _) = self.orbit_geom();
+        let (ccx, ccy) = (px0 + SAT_W / 2.0, py0 - sy + SAT_H / 2.0);
+        // the card goes where the satellite's small planets are not: on the island's side of it (a satellite straight above or below the island: beside it)
+        let central = (ccx - icx).abs() < 80.0;
+        let sx = if central { ccx + SAT_W / 2.0 + 12.0 } else if ccx > icx { ccx + 60.0 - sw_ } else { ccx - 60.0 }.clamp(12.0, (w - 12.0 - sw_).max(12.0));
+        let ml = sx + 18.0;
+        let top_abs = if central { ccy - 24.0 } else if ccy < icy { ccy + SAT_H / 2.0 + 14.0 } else { ccy - SAT_H / 2.0 - 14.0 - self.sheet_h };
+        let card_top = top_abs.min(h - 16.0 - self.sheet_h).max(TOPBAR + 8.0) + sy + bob;
         if open {
             let sh_h = self.sheet_h.max(120.0);
             self.card_rect = (sx, card_top, sw_, sh_h);
@@ -1138,25 +1210,27 @@ impl Panel {
             rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
             let tint = mix(mix(pal.win_bg, CARD, 0.4), self.cat_color(self.page.min(5)), 0.5 * (1.0 - rise));
             rr(&mut pm, s, gx, gy, gw, gh, rad, tint, 0.6 + 0.37 * rise);
-            let name = PAGES[self.page as usize];
+            let gr = groups(self.page);
+            let name = if gr.len() > 1 { gr[(self.group as usize).min(gr.len() - 1)].0 } else { PAGES[self.page as usize] };
             if fade > 0.0 {
-                self.fonts.draw(&mut pm, Weight::Bold, name, ml * s, (card_top + 34.0) * s, 20.0 * s, TEXT, fade);
+                self.fonts.draw(&mut pm, Weight::Bold, name, ml * s, (card_top + 30.0) * s, 18.0 * s, TEXT, fade);
             }
             // the cross
-            let (cx_, cy_) = (sx + sw_ - 34.0, card_top + 28.0);
+            let (cx_, cy_) = (sx + sw_ - 28.0, card_top + 24.0);
             let hov = self.hover == Some(Id::Close);
             if fade >= 1.0 {
-            rr(&mut pm, s, cx_ - 15.0, cy_ - 15.0, 30.0, 30.0, 15.0, if hov { mix(CARD, TEXT, 0.18) } else { mix(CARD, TEXT, 0.07) }, 1.0);
-            self.text_mid(&mut pm, Weight::Regular, "\u{00d7}", cx_ - 5.5, cy_ - 1.0, 20.0, if hov { TEXT } else { DIM });
+            rr(&mut pm, s, cx_ - 13.0, cy_ - 13.0, 26.0, 26.0, 13.0, if hov { mix(CARD, TEXT, 0.18) } else { mix(CARD, TEXT, 0.07) }, 1.0);
+            self.text_mid(&mut pm, Weight::Regular, "\u{00d7}", cx_ - 5.0, cy_ - 1.0, 18.0, if hov { TEXT } else { DIM });
             }
             self.card_hot.0 = self.hot.len();
-            self.hot.push(Hot { id: Id::Close, x: cx_ - 17.0, y: cy_ - 17.0, w: 34.0, h: 34.0 });
+            self.hot.push(Hot { id: Id::Close, x: cx_ - 15.0, y: cy_ - 15.0, w: 30.0, h: 30.0 });
         } else {
             self.card_rect = (0.0, 0.0, 0.0, 0.0);
         }
         let pieces = if open { self.pieces(&rows) } else { Vec::new() };
         let mut x = ml;
-        let mut y = card_top + 80.0 + (1.0 - fade) * 14.0;
+        let mut y = card_top + 48.0 + (1.0 - fade) * 14.0;
+        let mut card_end = card_top;
         // while the card is still growing the settings are drawn on their own layer, which fades in
         let mut under = None;
         if open && fade < 1.0 {
@@ -1165,20 +1239,22 @@ impl Panel {
             }
         }
         let mut line_h = 0.0f32;
-        let gap = 12.0;
+        let gap = 8.0;
         for (i, pc) in pieces.iter().enumerate() {
             let (iw, ih, newline) = match pc {
-                Piece::Heading(_) | Piece::Text(_) => (cw, 26.0, true),
-                Piece::Chip { .. } => (if cw >= 560.0 { (cw - 12.0) / 2.0 } else { cw }, 66.0, false),
-                Piece::Action { label, .. } => (self.fonts.measure(Weight::Semibold, label, 14.5 * s) / s + 44.0, 42.0, false),
-                Piece::Dial { .. } => (if cw >= 560.0 { (cw - 12.0) / 2.0 } else { cw }, 66.0, false),
-                Piece::Orb(..) => (78.0, 86.0, false),
+                Piece::Heading(_) | Piece::Text(_) => (cw, 22.0, true),
+                Piece::Chip { .. } => (cw, 40.0, false),
+                Piece::Action { label, .. } => (self.fonts.measure(Weight::Semibold, label, 13.0 * s) / s + 32.0, 34.0, false),
+                Piece::Dial { .. } => (cw, 46.0, false),
+                Piece::Orb(..) => (54.0, 62.0, false),
+                Piece::Icon { .. } => (56.0, 64.0, false),
             };
             // a new line when it does not fit, for headings, and when the kind of thing changes (switches / dials / orbs)
             let group = |pc: &Piece| match pc {
                 Piece::Chip { .. } | Piece::Dial { .. } => 0,
                 Piece::Action { .. } => 1,
                 Piece::Orb(..) => 2,
+                Piece::Icon { .. } => 4,
                 _ => 3,
             };
             let changed = i > 0 && group(&pieces[i - 1]) != group(pc);
@@ -1192,11 +1268,11 @@ impl Panel {
             let oy = y + off;
             match pc {
                 Piece::Heading(t) => {
-                    self.fonts.draw(&mut pm, Weight::Semibold, &t.to_uppercase(), x * s, (oy + 17.0) * s, 11.5 * s, DIM, 1.0);
+                    self.fonts.draw(&mut pm, Weight::Semibold, &t.to_uppercase(), x * s, (oy + 15.0) * s, 10.5 * s, DIM, 1.0);
                 }
                 Piece::Text(t) => {
-                    let t = self.fonts.fit(Weight::Regular, t, 13.5 * s, iw * s);
-                    self.fonts.draw(&mut pm, Weight::Regular, &t, x * s, (oy + 17.0) * s, 13.5 * s, DIM, 1.0);
+                    let t = self.fonts.fit(Weight::Regular, t, 12.0 * s, iw * s);
+                    self.fonts.draw(&mut pm, Weight::Regular, &t, x * s, (oy + 15.0) * s, 12.0 * s, DIM, 1.0);
                 }
                 Piece::Chip { id, label, desc, on, radio } => {
                     // a card: the name and what it does on the left, a switch (or a round choice dot) on the right
@@ -1204,25 +1280,24 @@ impl Panel {
                     let e = t * t * (3.0 - 2.0 * t);
                     let hov = self.hover == Some(*id);
                     let base = if hov { CARD_HOVER } else { CARD };
-                    rr(&mut pm, s, x - 1.0, oy - 1.0, iw + 2.0, ih + 2.0, 15.0, mix(EDGE, acc, e * 0.7), 1.0);
-                    rr(&mut pm, s, x, oy, iw, ih, 14.0, base, 1.0);
-                    let tw = iw - 14.0 - 74.0;
-                    let l = self.fonts.fit(Weight::Semibold, label, 14.0 * s, tw * s);
-                    self.text_mid(&mut pm, Weight::Semibold, &l, x + 14.0, oy + 24.0, 14.0, TEXT);
-                    let d = self.fonts.fit(Weight::Regular, desc, 11.5 * s, tw * s);
-                    self.text_mid(&mut pm, Weight::Regular, &d, x + 14.0, oy + 45.0, 11.5, DIM);
+                    let _ = desc;
+                    rr(&mut pm, s, x - 1.0, oy - 1.0, iw + 2.0, ih + 2.0, 13.0, mix(EDGE, acc, e * 0.7), 1.0);
+                    rr(&mut pm, s, x, oy, iw, ih, 12.0, base, 1.0);
+                    let tw = iw - 14.0 - 56.0;
+                    let l = self.fonts.fit(Weight::Semibold, label, 13.0 * s, tw * s);
+                    self.text_mid(&mut pm, Weight::Semibold, &l, x + 12.0, oy + ih / 2.0, 13.0, TEXT);
                     if *radio {
-                        let (rx, ry) = (x + iw - 14.0 - 22.0, oy + ih / 2.0 - 11.0);
-                        rr(&mut pm, s, rx, ry, 22.0, 22.0, 11.0, mix(EDGE, acc, e), 1.0);
-                        rr(&mut pm, s, rx + 2.0, ry + 2.0, 18.0, 18.0, 9.0, base, 1.0);
-                        rr(&mut pm, s, rx + 6.0, ry + 6.0, 10.0, 10.0, 5.0, acc, e);
+                        let (rx, ry) = (x + iw - 12.0 - 18.0, oy + ih / 2.0 - 9.0);
+                        rr(&mut pm, s, rx, ry, 18.0, 18.0, 9.0, mix(EDGE, acc, e), 1.0);
+                        rr(&mut pm, s, rx + 2.0, ry + 2.0, 14.0, 14.0, 7.0, base, 1.0);
+                        rr(&mut pm, s, rx + 5.0, ry + 5.0, 8.0, 8.0, 4.0, acc, e);
                     } else {
-                        let (sw_, sh_) = (46.0, 26.0);
-                        let (sx, sy) = (x + iw - 14.0 - sw_, oy + ih / 2.0 - sh_ / 2.0);
+                        let (sw_, sh_) = (38.0, 22.0);
+                        let (sx, sy) = (x + iw - 12.0 - sw_, oy + ih / 2.0 - sh_ / 2.0);
                         rr(&mut pm, s, sx, sy, sw_, sh_, sh_ / 2.0, mix([88, 88, 102], acc, e), 1.0);
                         // the knob stretches while it travels, like a drop of water
-                        let kd = 20.0;
-                        let stretch = (std::f32::consts::PI * t).sin() * 9.0;
+                        let kd = 16.0;
+                        let stretch = (std::f32::consts::PI * t).sin() * 7.0;
                         let kx = sx + 3.0 + e * (sw_ - 6.0 - kd) - stretch * e;
                         rr(&mut pm, s, kx, sy + 3.0, kd + stretch, kd, kd / 2.0, [255, 255, 255], 1.0);
                     }
@@ -1239,7 +1314,7 @@ impl Panel {
                     rr(&mut pm, s, bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0, bh / 2.0 + 1.0, if *style == 2 { [255, 105, 97] } else { EDGE }, if *style == 1 { 0.0 } else { 1.0 });
                     rr(&mut pm, s, bx, by, bw, bh, bh / 2.0, col, 1.0);
                     let tc = if *style == 1 { on_acc } else if *style == 2 { [255, 120, 110] } else { TEXT };
-                    self.text_mid(&mut pm, Weight::Semibold, label, bx + 22.0, by + bh / 2.0, 14.5, tc);
+                    self.text_mid(&mut pm, Weight::Semibold, label, bx + 16.0, by + bh / 2.0, 13.0, tc);
                     self.hot.push(Hot { id: *id, x, y: oy, w: iw, h: ih });
                 }
                 Piece::Dial { id, label, v, lo, hi, val, unit } => {
@@ -1250,43 +1325,62 @@ impl Panel {
                     let (bx, by, bw, bh) = (x, oy, iw, ih);
                     rr(&mut pm, s, bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0, 13.0, if held { acc } else { EDGE }, 1.0);
                     rr(&mut pm, s, bx, by, bw, bh, 12.0, if hov || held { CARD_HOVER } else { CARD }, 1.0);
-                    let fw = (bw * frac).max(24.0).min(bw);
-                    rr(&mut pm, s, bx, by, fw, bh, 12.0, mix(if hov || held { CARD_HOVER } else { CARD }, acc, 0.5), 1.0);
-                    // the handle at the end of the fill
-                    rr(&mut pm, s, bx + fw - 11.0, by + 11.0, 5.0, bh - 22.0, 2.5, acc, 1.0);
-                    self.text_mid(&mut pm, Weight::Semibold, label, bx + 16.0, by + bh / 2.0, 14.5, TEXT);
+                    self.text_mid(&mut pm, Weight::Semibold, label, bx + 12.0, by + 14.0, 13.0, TEXT);
                     let vt = if unit.is_empty() { val.clone() } else { format!("{val} {unit}") };
-                    let vw = self.fonts.measure(Weight::Bold, &vt, 16.0 * s) / s;
-                    self.text_mid(&mut pm, Weight::Bold, &vt, bx + bw - 16.0 - vw, by + bh / 2.0, 16.0, TEXT);
+                    let vw = self.fonts.measure(Weight::Bold, &vt, 13.0 * s) / s;
+                    self.text_mid(&mut pm, Weight::Bold, &vt, bx + bw - 12.0 - vw, by + 14.0, 13.0, TEXT);
+                    // the level: a thin track with a round handle
+                    let (tx0, tw, ty) = (bx + 14.0, bw - 28.0, by + bh - 13.0);
+                    rr(&mut pm, s, tx0, ty - 2.0, tw, 4.0, 2.0, mix(EDGE, TEXT, 0.12), 1.0);
+                    rr(&mut pm, s, tx0, ty - 2.0, (tw * frac).max(4.0), 4.0, 2.0, acc, 1.0);
+                    let hr = if held { 7.5 } else { 6.5 };
+                    rr(&mut pm, s, tx0 + tw * frac - hr - 1.5, ty - hr - 1.5, 2.0 * hr + 3.0, 2.0 * hr + 3.0, hr + 1.5, if hov || held { CARD_HOVER } else { CARD }, 1.0);
+                    rr(&mut pm, s, tx0 + tw * frac - hr, ty - hr, 2.0 * hr, 2.0 * hr, hr, acc, 1.0);
                     self.hot.push(Hot { id: *id, x: bx, y: by, w: bw, h: bh });
                 }
+                Piece::Icon { id, label, glyph, on } => {
+                    let t = self.want(*id, if *on { 1.0 } else { 0.0 });
+                    let e = t * t * (3.0 - 2.0 * t);
+                    let hov = self.hover == Some(*id);
+                    let (icx, icy, r) = (x + iw / 2.0, oy + 22.0, if hov { 22.0 } else { 20.0 });
+                    let off = mix(CARD, TEXT, if hov { 0.16 } else { 0.08 });
+                    let fill = mix(off, acc, e);
+                    rr(&mut pm, s, icx - r - 1.0, icy - r - 1.0, 2.0 * r + 2.0, 2.0 * r + 2.0, r + 1.0, mix(EDGE, acc, e), 1.0);
+                    rr(&mut pm, s, icx - r, icy - r, 2.0 * r, 2.0 * r, r, fill, 1.0);
+                    crate::glyphs::draw(&mut pm, *glyph, icx * s, icy * s, 24.0 * s, mix(DIM, on_acc, e), fill);
+                    let lab = self.fonts.fit(Weight::Regular, label, 9.5 * s, (iw + 6.0) * s);
+                    let lw = self.fonts.measure(Weight::Regular, &lab, 9.5 * s) / s;
+                    self.text_mid(&mut pm, Weight::Regular, &lab, icx - lw / 2.0, oy + 54.0, 9.5, if *on { TEXT } else { DIM });
+                    self.hot.push(Hot { id: *id, x: x - 2.0, y: oy - 2.0, w: iw + 4.0, h: ih });
+                }
                 Piece::Orb(n, name, chosen) => {
-                    let t = &THEMES[(*n as usize).min(5)];
+                    let t = &THEMES[(*n as usize).min(THEMES.len() - 1)];
                     let id = Id::Theme(*n);
                     let hov = self.hover == Some(id);
-                    let (ocx, ocy, r) = (x + iw / 2.0, oy + 28.0, if hov { 26.0 } else { 24.0 });
+                    let (ocx, ocy, r) = (x + iw / 2.0, oy + 20.0, if hov { 19.0 } else { 17.0 });
                     if *chosen {
-                        rr(&mut pm, s, ocx - r - 4.0, ocy - r - 4.0, 2.0 * (r + 4.0), 2.0 * (r + 4.0), r + 4.0, acc, 1.0);
+                        rr(&mut pm, s, ocx - r - 3.0, ocy - r - 3.0, 2.0 * (r + 3.0), 2.0 * (r + 3.0), r + 3.0, acc, 1.0);
                     }
                     rr(&mut pm, s, ocx - r, ocy - r, 2.0 * r, 2.0 * r, r, t.win_bg, 1.0);
-                    rr(&mut pm, s, ocx - r + 5.0, ocy - r + 5.0, 2.0 * r - 10.0, 2.0 * r - 10.0, r - 5.0, t.card, 1.0);
-                    rr(&mut pm, s, ocx - 8.0, ocy - 8.0, 16.0, 16.0, 8.0, t.accent, 1.0);
-                    let nw = self.fonts.measure(Weight::Regular, name, 12.0 * s) / s;
-                    self.text_mid(&mut pm, Weight::Regular, name, ocx - nw / 2.0, oy + 68.0, 12.0, if *chosen { TEXT } else { DIM });
-                    self.hot.push(Hot { id, x: ocx - 30.0, y: oy - 2.0, w: 60.0, h: 80.0 });
+                    rr(&mut pm, s, ocx - r + 4.0, ocy - r + 4.0, 2.0 * r - 8.0, 2.0 * r - 8.0, r - 4.0, t.card, 1.0);
+                    rr(&mut pm, s, ocx - 6.0, ocy - 6.0, 12.0, 12.0, 6.0, t.accent, 1.0);
+                    let nw = self.fonts.measure(Weight::Regular, name, 10.5 * s) / s;
+                    self.text_mid(&mut pm, Weight::Regular, name, ocx - nw / 2.0, oy + 52.0, 10.5, if *chosen { TEXT } else { DIM });
+                    self.hot.push(Hot { id, x: ocx - 26.0, y: oy - 2.0, w: 52.0, h: 62.0 });
                 }
             }
             x += iw + gap;
             line_h = line_h.max(ih);
         }
         self.card_hot.1 = self.hot.len();
+        card_end = card_end.max(y + line_h);
         if let Some(base) = under.take() {
             let layer = std::mem::replace(&mut pm, base);
             let paint = tiny_skia::PixmapPaint { opacity: fade, ..Default::default() };
             pm.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
         }
         if open {
-            let measured = (y + line_h) - card_top + 28.0;
+            let measured = (y + line_h) - card_top + 34.0;
             if (measured - self.sheet_h).abs() > 0.5 {
                 // (the card was drawn as tall as the last page: once more, with the right height)
                 self.sheet_h = measured;
@@ -1318,9 +1412,9 @@ impl Panel {
                 Some(id) if id != Id::Close => self.hint_for(&rows, id),
                 _ => String::new(),
             };
-            let hint = if hint.is_empty() { SUBTITLES[self.page as usize].to_string() } else { hint };
-            let hint = self.fonts.fit(Weight::Regular, &hint, 13.5 * s, (cw - 56.0) * s);
-            self.text_mid(&mut pm, Weight::Regular, &hint, ml, card_top + 60.0, 13.5, DIM);
+            let hint = if hint.is_empty() { "Point at a button to see what it does".to_string() } else { hint.splitn(2, ": ").last().unwrap_or("").to_string() };
+            let hint = self.fonts.fit(Weight::Regular, &hint, 11.0 * s, (cw - 6.0) * s);
+            self.text_mid(&mut pm, Weight::Regular, &hint, ml, card_end + 14.0, 11.0, DIM);
         }
         self.card_strip = None;
         if let Some(base) = card_base.take() {
@@ -1358,6 +1452,7 @@ impl Panel {
                 rr(&mut pm, s, bx, 12.0, bw, 32.0, 16.0, col, 1.0);
                 self.text_mid(&mut pm, Weight::Semibold, label, bx + 18.0, 28.0, 14.0, if primary { on_acc } else { TEXT });
                 self.hot.insert(0, Hot { id, x: bx, y: 12.0, w: bw, h: 32.0 });
+                self.card_hot = (self.card_hot.0 + 1, self.card_hot.1 + 1);
                 bx -= 10.0;
             }
             let msg = "Unsaved changes";
@@ -1388,7 +1483,10 @@ impl Panel {
         self.draw_links(pm, sy);
         self.draw_satellites(pm, sy);
         let w = self.w;
-        self.draw_stage(pm, SIDE_COL, STAGE_Y + sy, w - 2.0 * SIDE_COL, STAGE_H);
+        // the island: its resting pill in the very middle of the orbit (its picture starts a little higher)
+        let off = (crate::ui::TOP + 20.0) * (self.preview_sc / s);
+        let top = self.orbit_geom().1 - off;
+        self.draw_stage(pm, SIDE_COL, top + sy, w - 2.0 * SIDE_COL, (STAGE_Y + STAGE_H - top).max(60.0));
     }
 
     /// The faint dots, two dashed rings round the island and a dashed line from it to each satellite (made once for a size and colours).
@@ -1413,7 +1511,7 @@ impl Panel {
         // a line for the empty space under the resting pill
         let t = "Pick a page. The island answers.";
         let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
-        self.fonts.draw(&mut d, Weight::Regular, t, (w / 2.0) * s - tw / 2.0, 262.0 * s, 12.5 * s, pal.dim, 0.75);
+        self.fonts.draw(&mut d, Weight::Regular, t, (w / 2.0) * s - tw / 2.0, (self.orbit_geom().1 - STAGE_Y + 58.0) * s, 12.5 * s, pal.dim, 0.75);
         self.decor = Some((key, d));
     }
 
@@ -1422,24 +1520,62 @@ impl Panel {
         (self.t_anim * 1.25).sin() * 2.2
     }
 
-    /// Where a page's satellite is now: its place on the side, plus a slow drift (each one on its own beat), so they float.
+    /// The middle of the island and the size of the orbit the satellites go round on (logical px, without the scroll).
+    fn orbit_geom(&self) -> (f32, f32, f32, f32) {
+        let rx = (self.w / 2.0 - SAT_W / 2.0 - 12.0).min(400.0).max(120.0);
+        (self.w / 2.0, STAGE_Y + 215.0, rx, 176.0)
+    }
+
+    /// Where a page's satellite is now (its top left corner): on the orbit, six of them evenly round the island.
     fn sat_pos(&self, page: u8, sy: f32) -> (f32, f32) {
-        let (left, row) = match page {
-            0 => (true, 0),
-            1 => (true, 1),
-            2 => (true, 2),
-            3 => (false, 0),
-            4 => (false, 1),
-            _ => (false, 2),
-        };
-        let (t, i) = (self.t_anim, page as f32);
-        let x = (if left { 24.0 } else { self.w - 24.0 - SAT_W }) + (t * 0.55 + i * 2.1).sin() * 3.0;
-        let y = SAT_Y[row] + sy + (t * 0.9 + i * 1.3).sin() * 4.0;
+        let (cx, cy, rx, ry) = self.orbit_geom();
+        let i = page as f32;
+        let a = self.orbit + (210.0 + 60.0 * i).to_radians();
+        let (x, y) = (cx + rx * a.cos() - SAT_W / 2.0, cy + sy + ry * a.sin() - SAT_H / 2.0);
         // arriving: from the middle of the island (they are drawn behind it) out to their places
-        let q = ((t - 0.08 - 0.07 * i) / 0.65).clamp(0.0, 1.0);
+        let q = ((self.t_anim - 0.08 - 0.07 * i) / 0.65).clamp(0.0, 1.0);
         let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
-        let (cx, cy) = (self.w / 2.0 - SAT_W / 2.0, STAGE_Y + sy + (crate::ui::TOP + 20.0) * (self.preview_sc / self.scale) - SAT_H / 2.0);
-        (cx + (x - cx) * e, cy + (y - cy) * e)
+        let (mx, my) = (cx - SAT_W / 2.0, cy + sy - SAT_H / 2.0);
+        (mx + (x - mx) * e, my + (y - my) * e)
+    }
+
+    /// Where the open satellite's small planets are (centre x, centre y, width, how far out they are): on an arc round it, away from the island.
+    fn kid_layout(&mut self, sy: f32) -> Vec<(f32, f32, f32, f32)> {
+        let g = groups(self.page);
+        if !self.open || g.len() < 2 {
+            return Vec::new();
+        }
+        let s = self.scale;
+        let (px, py) = self.sat_pos(self.page.min(5), sy);
+        let (ccx, ccy) = (px + SAT_W / 2.0, py + SAT_H / 2.0);
+        let (icx, icy, _, _) = self.orbit_geom();
+        let mut base = (ccy - sy - icy).atan2(ccx - icx);
+        let half = std::f32::consts::FRAC_PI_2;
+        if (ccx - icx).abs() < 80.0 {
+            // straight above or below the island: the small planets go on the side of it that is free
+            base = if ccy - sy < icy { half } else { -half };
+        } else {
+            let room = if ccx > icx { self.w - (ccx + SAT_W / 2.0) } else { ccx - SAT_W / 2.0 };
+            if room < 110.0 {
+                base = if base.sin() < 0.0 { -half } else { half };
+            }
+        }
+        let n = g.len();
+        let mut out = Vec::new();
+        for i in 0..n {
+            let a = base + (i as f32 - (n as f32 - 1.0) / 2.0) * 50.0f32.to_radians();
+            let wk = self.fonts.measure(Weight::Semibold, g[i].0, 11.5 * s) / s + 26.0;
+            let (c, sn) = (a.cos(), a.sin());
+            // far enough out to clear the satellite's box, whatever the direction
+            let t = if c.abs() < 0.001 { f32::MAX } else { (SAT_W / 2.0) / c.abs() }.min(if sn.abs() < 0.001 { f32::MAX } else { (SAT_H / 2.0) / sn.abs() });
+            let r = t + 14.0 + (wk / 2.0) * c.abs() + 13.0 * sn.abs();
+            let x = (ccx + r * c).clamp(wk / 2.0 + 8.0, self.w - wk / 2.0 - 8.0);
+            let y = (ccy + r * sn).clamp(STAGE_Y + sy + 16.0, STAGE_Y + STAGE_H + sy - 16.0);
+            let q = ((self.page_anim - 0.04 - 0.06 * i as f32) / 0.45).clamp(0.0, 1.0);
+            let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
+            out.push((ccx + (x - ccx) * e, ccy + (y - ccy) * e, wk, q));
+        }
+        out
     }
 
     /// Two rings round the island that breathe, and a dashed line from it to each satellite; the dashes run towards the island.
@@ -1451,30 +1587,48 @@ impl Panel {
         let t = self.t_anim;
         let top = STAGE_Y - 4.0 + sy;
         let Some(mut zp) = Pixmap::new(pm.width().max(1), ((STAGE_H + 8.0) * s).ceil().max(1.0) as u32) else { return };
-        let (cx, cy) = (w / 2.0, STAGE_Y + sy + (crate::ui::TOP + 20.0) * (self.preview_sc / s) + self.island_bob());
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(pal.text[0], pal.text[1], pal.text[2], 40);
-        paint.anti_alias = true;
+        let (ocx, ocy, orx, ory) = self.orbit_geom();
+        let _ = (w, t);
         let tf = Transform::from_translate(0.0, -top * s);
-        let stroke = Stroke { width: 1.2 * s, dash: StrokeDash::new(vec![5.0 * s, 6.0 * s], (t * 16.0 * s) % (11.0 * s)), ..Default::default() };
-        let ring = Stroke { width: 1.2 * s, dash: StrokeDash::new(vec![5.0 * s, 6.0 * s], 0.0), ..Default::default() };
-        for (r, ph) in [(215.0f32, 0.0f32), (305.0, 1.7)] {
-            let r = r + (t * 0.8 + ph).sin() * 4.0;
-            let mut pb = PathBuilder::new();
-            pb.push_circle(cx * s, cy * s, r * s);
-            if let Some(p) = pb.finish() {
-                zp.stroke_path(&p, &paint, &ring, tf, None);
+        // each satellite pulls a tail behind it, like a comet: little dots that grow smaller and fainter
+        let arrive = ((self.t_anim - 0.5) / 0.6).clamp(0.0, 1.0);
+        if arrive > 0.0 {
+            for page in 0..6u8 {
+                let col = mix(pal.text, self.cat_color(page), 0.5);
+                let a0 = self.orbit + (210.0 + 60.0 * page as f32).to_radians();
+                for k in 6..36 {
+                    let a = a0 - k as f32 * 2.0f32.to_radians();
+                    let (x, y) = (ocx + orx * a.cos(), ocy + sy + ory * a.sin());
+                    let f = 1.0 - (k - 6) as f32 / 30.0;
+                    let mut paint = Paint::default();
+                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.5 * f * f * arrive) as u8);
+                    paint.anti_alias = true;
+                    let mut pb = PathBuilder::new();
+                    pb.push_circle(x * s, y * s, (0.7 + 1.7 * f) * s);
+                    if let Some(p) = pb.finish() {
+                        zp.fill_path(&p, &paint, tiny_skia::FillRule::Winding, tf, None);
+                    }
+                }
             }
         }
-        let mut pb = PathBuilder::new();
-        for page in 0..6u8 {
-            let (x, y) = self.sat_pos(page, sy);
-            let ax = if page < 3 { x + SAT_W } else { x };
-            pb.move_to(cx * s, cy * s);
-            pb.line_to(ax * s, (y + SAT_H / 2.0) * s);
-        }
-        if let Some(p) = pb.finish() {
-            zp.stroke_path(&p, &paint, &stroke, tf, None);
+        // a line from the open satellite to each of its small planets
+        if self.open {
+            let (px, py) = self.sat_pos(self.page.min(5), sy);
+            let col = self.cat_color(self.page.min(5));
+            let mut paint = Paint::default();
+            paint.set_color_rgba8(col[0], col[1], col[2], 110);
+            paint.anti_alias = true;
+            let st = Stroke { width: 1.3 * s, ..Default::default() };
+            for (kx, ky, _, q) in self.kid_layout(sy) {
+                let mut pb = PathBuilder::new();
+                pb.move_to((px + SAT_W / 2.0) * s, (py + SAT_H / 2.0) * s);
+                pb.line_to(kx * s, ky * s);
+                if let Some(p) = pb.finish() {
+                    let mut pt = paint.clone();
+                    pt.set_color_rgba8(col[0], col[1], col[2], (110.0 * q) as u8);
+                    zp.stroke_path(&p, &pt, &st, tf, None);
+                }
+            }
         }
         blit_over(pm, &zp, 0, (top * s).round() as i32);
     }
@@ -1495,7 +1649,7 @@ impl Panel {
                 MaxMode::Normal => "Plain",
             }
             .to_string(),
-            4 => format!("{} - {} %", THEMES[(s.theme as usize).min(5)].name, s.scale_pct),
+            4 => format!("{} - {} %", THEMES[(s.theme as usize).min(THEMES.len() - 1)].name, s.scale_pct),
             _ => if self.ready { "Update ready".to_string() } else { format!("v{}", crate::version::VERSION) },
         }
     }
@@ -1506,9 +1660,8 @@ impl Panel {
         let s = self.scale;
         let pal = self.pal();
         let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
-        let w = self.w;
         let lum = |c: [u8; 3]| c[0] as f32 * 0.299 + c[1] as f32 * 0.587 + c[2] as f32 * 0.114;
-        for (page, left, row) in [(0u8, true, 0usize), (1, true, 1), (2, true, 2), (3, false, 0), (4, false, 1), (5, false, 2)] {
+        for page in 0..6u8 {
             let id = Id::Nav(page);
             let col = self.cat_color(page);
             let k = self.dock_k[page as usize];
@@ -1546,7 +1699,38 @@ impl Panel {
             let cap = self.sat_caption(page);
             let cap = self.fonts.fit(Weight::Regular, &cap, 11.5 * s, tw * s);
             self.text_mid(pm, Weight::Regular, &cap, x + 52.0, y + 39.0, 11.5, cap_col);
-            self.hot.push(Hot { id, x, y, w: SAT_W, h: SAT_H });
+            let hot = Hot { id, x, y, w: SAT_W, h: SAT_H };
+            match self.hot.iter_mut().find(|r| r.id == id) {
+                Some(r) => *r = hot,
+                None => self.hot.push(hot),
+            }
+        }
+        // the small planets of the open satellite
+        let col = self.cat_color(self.page.min(5));
+        let gr = groups(self.page);
+        for (i, (kx, ky, wk, q)) in self.kid_layout(sy).into_iter().enumerate() {
+            let id = Id::Group(i as u8);
+            let sel = self.group as usize == i;
+            let hov = self.hover == Some(id);
+            let k = (0.25 + 0.75 * q).min(1.0);
+            let (bw, bh) = (wk * k, 26.0 * k);
+            let (bx, by) = (kx - bw / 2.0, ky - bh / 2.0);
+            for (grow, drop, a) in [(4.0, 5.0, 0.07f32), (1.5, 3.0, 0.1)] {
+                rr(pm, s, bx - grow, by + drop - grow * 0.4, bw + 2.0 * grow, bh + 2.0 * grow * 0.6, bh / 2.0 + grow, [0, 0, 0], a * q);
+            }
+            let base = mix(CARD, TEXT, if hov { 0.14 } else { 0.05 });
+            rr(pm, s, bx - 1.4, by - 1.4, bw + 2.8, bh + 2.8, bh / 2.0 + 1.4, if sel { col } else { EDGE }, q);
+            rr(pm, s, bx, by, bw, bh, bh / 2.0, if sel { mix(base, col, 0.3) } else { base }, q);
+            if q > 0.55 {
+                let name = gr[i].0;
+                let nw = self.fonts.measure(Weight::Semibold, name, 11.5 * s) / s;
+                self.text_mid(pm, Weight::Semibold, name, kx - nw / 2.0, ky, 11.5, if sel { TEXT } else { DIM });
+            }
+            let hot = Hot { id, x: bx, y: by, w: bw, h: bh };
+            match self.hot.iter_mut().find(|r| r.id == id) {
+                Some(r) => *r = hot,
+                None => self.hot.push(hot),
+            }
         }
     }
 
@@ -1605,15 +1789,61 @@ impl Panel {
     }
 
     /// The rows of a page as the pieces the page is made of: chips, dials, orbs and buttons.
+    /// Is this row in the group that is open (a page without groups shows all of its rows)?
+    fn in_group(&self, r: &Row) -> bool {
+        let g = groups(self.page);
+        if g.len() < 2 {
+            return true;
+        }
+        let id = match r {
+            Row::Toggle(i, ..) | Row::Slider(i, ..) | Row::Button(i, ..) => *i,
+            Row::Radio(..) => Id::MaxOpt(0),
+            Row::LyrAnims(_) => Id::LyrAnim(0),
+            Row::Themes(_) => Id::Theme(0),
+        };
+        g[(self.group as usize).min(g.len() - 1)].1.iter().any(|i| same_kind(*i, id))
+    }
+
+    /// Bring up the page and group that hold a control (so it can be pressed), if it is not on show.
+    fn reveal(&mut self, id: Id) -> bool {
+        for page in 0..6u8 {
+            let g = groups(page);
+            for (gi, (_, ids)) in g.iter().enumerate() {
+                if ids.iter().any(|i| same_kind(*i, id)) {
+                    self.set_page(page);
+                    self.group = gi as u8;
+                    self.page_anim = 1.0;
+                    return true;
+                }
+            }
+            if g.is_empty() {
+                let keep = self.page;
+                self.page = page;
+                let has = self.rows().iter().any(|r| match r {
+                    Row::Toggle(i, ..) | Row::Slider(i, ..) | Row::Button(i, ..) => *i == id,
+                    _ => false,
+                });
+                self.page = keep;
+                if has {
+                    self.set_page(page);
+                    self.page_anim = 1.0;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     fn pieces(&self, rows: &[Row]) -> Vec<Piece> {
         let mut out = Vec::new();
         for r in rows {
+            if !self.in_group(r) {
+                continue;
+            }
             match r {
-                Row::Toggle(id, title, desc, on) => {
-                    if *id == Id::FsHide {
-                        out.push(Piece::Heading("Full-screen apps".into()));
-                    }
-                    out.push(Piece::Chip { id: *id, label: title.to_string(), desc: Self::short_desc(*id).map(|d| d.to_string()).unwrap_or_else(|| desc.to_string()), on: *on, radio: false });
+                Row::Toggle(id, _, _, on) => {
+                    let (label, glyph) = icon_for(*id);
+                    out.push(Piece::Icon { id: *id, label, glyph, on: *on });
                 }
                 Row::Slider(id, title, _, v, lo, hi, text) => {
                     let (val, unit) = match text.split_once(' ') {
@@ -1637,7 +1867,9 @@ impl Panel {
                     }
                 }
                 Row::Themes(chosen) => {
-                    out.push(Piece::Heading("Theme".into()));
+                    if groups(self.page).len() < 2 {
+                        out.push(Piece::Heading("Theme".into()));
+                    }
                     for (i, t) in THEMES.iter().enumerate() {
                         out.push(Piece::Orb(i as u8, t.name, *chosen as usize == i));
                     }
@@ -1792,7 +2024,7 @@ impl Panel {
         self.hover = id;
         self.down = id;
         if let Some(i) = id {
-            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close) {
+            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close | Id::Group(_)) {
                 if let Some(r) = self.hot.iter().find(|r| r.id == i) {
                     let rect = (r.x, r.y, r.w, r.h);
                     self.ripples.push(Ripple { x: x / self.scale, y: y / self.scale, t0: self.t_anim, rect });
@@ -1824,6 +2056,19 @@ impl Panel {
             }
             Some(Id::Close) => {
                 self.close_card();
+                self.down = None;
+                None
+            }
+            Some(Id::Group(n)) => {
+                if self.group != n {
+                    self.group = n;
+                    // (the card stays; what is in it fades in again)
+                    self.page_anim = self.page_anim.min(0.26);
+                    self.pulse = (self.page, self.t_anim);
+                    self.needs_full = true;
+                    self.scroll = 0.0;
+                    self.scroll_to = 0.0;
+                }
                 self.down = None;
                 None
             }
@@ -1898,7 +2143,7 @@ impl Panel {
                 if s.theme == n {
                     return None;
                 }
-                s.theme = n.min(5);
+                s.theme = n.min(THEMES.len() as u8 - 1);
             }
             Id::LyrAnim(n) => {
                 if s.lyrics_anim == n {
@@ -2003,6 +2248,10 @@ impl Panel {
     /// The middle of a control, in window pixels (for tests and tools).
     pub fn center_of(&mut self, id: Id) -> Option<(f32, f32)> {
         self.render();
+        if !self.hot.iter().any(|r| r.id == id) && self.reveal(id) {
+            self.render();
+            self.render();
+        }
         let r = self.hot.iter().find(|r| r.id == id)?;
         Some(((r.x + r.w / 2.0) * self.scale, (r.y + r.h / 2.0) * self.scale))
     }
@@ -2010,6 +2259,10 @@ impl Panel {
     /// Press the control `id` as if it was clicked (used by the preview tool and tests).
     pub fn press(&mut self, id: Id) -> Option<Act> {
         self.render();
+        if !self.hot.iter().any(|r| r.id == id) && self.reveal(id) {
+            self.render();
+            self.render();
+        }
         let r = self.hot.iter().find(|r| r.id == id)?;
         let (x, y) = ((r.x + r.w / 2.0) * self.scale, (r.y + r.h / 2.0) * self.scale);
         let _ = self.mouse_move(x, y);

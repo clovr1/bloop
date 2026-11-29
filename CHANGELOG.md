@@ -21,13 +21,14 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   when a message arrives.
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
-- **A new settings window, the stage:** the live island sits big in the middle of the window, on a field of faint dots, and the six pages are
-  capsules on both sides of it (an icon, the name, a line of what is set; the chosen one fills with its colour). Pick one and its settings
-  appear under the island, which answers at once. The island is drawn bigger when the window is wide.
-  Everything floats: the capsules drift slowly (each on its own beat) on soft shadows, the island rises and sinks a little, the dashed lines run
-  towards the island and the rings round it breathe, and a page's settings are a small floating card beside the capsule you pressed that grows out of it (over the island's edge; it has the page's name and a cross; press the capsule again,
-  the cross or the empty space to put it away). When the window opens the capsules fly out from behind the island one after another with a little
-  overshoot; choosing a page sends a ring out from its capsule.
+- **A new settings window, the solar system:** the live island sits in the middle of the window and the six pages go round it, slowly, as capsules
+  (an icon, the name, a line of what is set), each pulling a faint comet tail of dots behind it. They stop when the mouse is on one. Press a capsule
+  and its settings come out of it: a few small planets (a page's groups: *Cards, Pills, Privacy* ...) on an arc round the capsule, and a small
+  floating card for the open group, with a round button for each switch (the picture on it, its name under it; lit = on), and a thin slider
+  or the colours where the group has them. Point at a button to read what it does. Press the capsule again, the cross or the empty window to put
+  the card away. A page with few settings (General, Updates) shows its card at once. When the window opens the capsules fly out from behind the island one after
+  another with a little overshoot.
+- **A seventh theme, Cream:** cream and ink with an orange accent (the brand colours); the island itself stays black.
 - **Alt+Tab no longer wakes the notch:** while the Alt+Tab switcher, Task View or the Start menu is in front, the island keeps looking the way it did
   (the notch stays a notch, the pill stays hidden) instead of swelling into a pill for a moment because the maximized window lost the focus.
 - **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop

@@ -165,7 +165,7 @@ impl Settings {
         self.card_secs = self.card_secs.clamp(2, 20);
         self.scale_pct = self.scale_pct.clamp(80, 140);
         self.speed_pct = self.speed_pct.clamp(50, 200);
-        self.theme = self.theme.min(5);
+        self.theme = self.theme.min(6);
         self.volume = self.volume.min(100);
         self.lyrics_shift = self.lyrics_shift.min(60);
         // 0 smooth, 1 karaoke (older files had four styles: karaoke was 3, the others become smooth)
