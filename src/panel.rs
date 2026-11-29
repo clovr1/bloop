@@ -216,6 +216,10 @@ pub struct Panel {
     open: bool,
     sheet_h: f32,
     card_rect: (f32, f32, f32, f32),
+    /// which of the hot regions belong to the card (they win over what lies under it)
+    card_hot: (usize, usize),
+    /// the card's pixels in the rows of the stage (drawn over the island again every picture without drawing the whole window)
+    card_strip: Option<(i32, Pixmap)>,
 }
 
 /// A ripple that spreads from where a row or button was pressed.
@@ -239,8 +243,6 @@ const SAT_Y: [f32; 3] = [88.0, 174.0, 260.0];
 /// the little buttons under the stage, the line that explains what the mouse is over, and where the page's controls start
 const CHIPS_Y: f32 = 372.0;
 /// the card that holds the page's settings floats here, under the stage
-const CARD_Y: f32 = 410.0;
-const ITEMS_TOP: f32 = 488.0;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -389,6 +391,8 @@ impl Panel {
             open: true,
             sheet_h: 260.0,
             card_rect: (0.0, 0.0, 0.0, 0.0),
+            card_hot: (0, 0),
+            card_strip: None,
         };
         p.pal_theme = p.s.theme;
         p.status = format!("Updates come from github.com/{}", p.s.update_repo);
@@ -822,6 +826,9 @@ impl Panel {
         {
             let sy = -self.scroll;
             self.draw_zone(&mut pm, sy, true);
+            if let Some((sy0, strip)) = &self.card_strip {
+                blit_over(&mut pm, strip, 0, *sy0);
+            }
             let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32;
             let hh = (((STAGE_H + 8.0) * s).ceil() as i32).min(ph - y0).max(1);
             rects.push((0, y0, pw, hh));
@@ -1080,20 +1087,45 @@ impl Panel {
         let rows = self.rows();
 
         // ---- the settings of the page: switches as chips, sliders as dials, themes as orbs ----
-        let cw = (w - 64.0).min(760.0);
-        let ml = (w - cw) / 2.0;
-        let items_top = ITEMS_TOP;
+        let cw = 340.0f32.min(w - 72.0);
         let sy = -self.scroll;
         // (the settings rise with the sheet when the window opens)
         let rise = 1.0 - (1.0 - (self.page_anim / 0.38).clamp(0.0, 1.0)).powi(3);
         // the words and the settings come after the card has grown
         let fade = ((self.page_anim - 0.26) / 0.22).clamp(0.0, 1.0);
+        // the stage: the live island in the middle, the pages as satellites on both sides of it
+        self.draw_zone(&mut pm, sy, false);
+        // the little buttons that make it show things
+        let sw = (w - 64.0).min(760.0);
+        let mut bx = (w - sw) / 2.0;
+        for (id, label, on) in [(Id::DemoNotif, "Notification", false), (Id::DemoStatus, "Status pill", false), (Id::DemoMax, "Maximized", self.demo_max), (Id::DemoFs, "Full-screen", self.demo_fs)] {
+            let tw = self.fonts.measure(Weight::Semibold, label, 12.5 * s) / s;
+            let bw = tw + 26.0;
+            let hov = self.hover == Some(id);
+            let down = hov && self.down == Some(id);
+            let base = if on { acc } else { CARD };
+            let col = if down { mix(base, [0, 0, 0], 0.25) } else if hov { mix(base, [255, 255, 255], 0.14) } else { base };
+            rr(&mut pm, s, bx, CHIPS_Y + sy, bw, 28.0, 14.0, col, 1.0);
+            self.text_mid(&mut pm, Weight::Semibold, label, bx + 13.0, CHIPS_Y + 14.0 + sy, 12.5, if on { on_acc } else { TEXT });
+            self.hot.push(Hot { id, x: bx, y: CHIPS_Y + sy, w: bw, h: 28.0 });
+            bx += bw + 8.0;
+        }
         // the card: a soft, translucent panel that floats under the stage and is as tall as the page's settings; it has the page's name and a cross
         let open = self.open;
         let bob = 0.0f32; // (the card stays still: only the stage is drawn again every picture)
-        let card_top = CARD_Y + sy + bob;
+        // the card is drawn on a layer of its own, so that its part over the stage can be put back over the moving island
+        let mut card_base = None;
         if open {
-            let (sx, sw_) = (ml - 24.0, cw + 48.0);
+            if let Some(layer) = Pixmap::new(pm.width(), pm.height()) {
+                card_base = Some(std::mem::replace(&mut pm, layer));
+            }
+        }
+        let sw_ = cw + 48.0;
+        let row = (self.page.min(5) % 3) as usize;
+        let sx = if self.page.min(5) < 3 { 24.0 + SAT_W + 14.0 } else { w - 24.0 - SAT_W - 14.0 - sw_ }.clamp(12.0, (w - 12.0 - sw_).max(12.0));
+        let ml = sx + 24.0;
+        let card_top = (SAT_Y[row] - 6.0).min(h - 16.0 - self.sheet_h).max(TOPBAR + 8.0) + sy + bob;
+        if open {
             let sh_h = self.sheet_h.max(120.0);
             self.card_rect = (sx, card_top, sw_, sh_h);
             // it grows out of the capsule that was pressed
@@ -1101,11 +1133,11 @@ impl Panel {
             let (gx, gy, gw, gh) = (px + (sx - px) * rise, py + (card_top - py) * rise, SAT_W + (sw_ - SAT_W) * rise, SAT_H + (sh_h - SAT_H) * rise);
             let rad = 18.0 + 12.0 * rise;
             for (grow, a) in [(16.0, 0.05f32), (9.0, 0.07), (4.0, 0.10)] {
-                rr(&mut pm, s, gx - grow, gy - grow + 6.0, gw + 2.0 * grow, gh + 2.0 * grow, rad + grow, [0, 0, 0], a * rise);
+                rr(&mut pm, s, gx - grow, gy - grow + 6.0, gw + 2.0 * grow, gh + 2.0 * grow, rad + grow, [0, 0, 0], a * rise * if pal.win_bg[0] as f32 * 0.299 + pal.win_bg[1] as f32 * 0.587 + pal.win_bg[2] as f32 * 0.114 > 150.0 { 0.45 } else { 1.0 });
             }
             rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
             let tint = mix(mix(pal.win_bg, CARD, 0.4), self.cat_color(self.page.min(5)), 0.5 * (1.0 - rise));
-            rr(&mut pm, s, gx, gy, gw, gh, rad, tint, 0.55 + 0.31 * rise);
+            rr(&mut pm, s, gx, gy, gw, gh, rad, tint, 0.6 + 0.37 * rise);
             let name = PAGES[self.page as usize];
             if fade > 0.0 {
                 self.fonts.draw(&mut pm, Weight::Bold, name, ml * s, (card_top + 34.0) * s, 20.0 * s, TEXT, fade);
@@ -1117,13 +1149,14 @@ impl Panel {
             rr(&mut pm, s, cx_ - 15.0, cy_ - 15.0, 30.0, 30.0, 15.0, if hov { mix(CARD, TEXT, 0.18) } else { mix(CARD, TEXT, 0.07) }, 1.0);
             self.text_mid(&mut pm, Weight::Regular, "\u{00d7}", cx_ - 5.5, cy_ - 1.0, 20.0, if hov { TEXT } else { DIM });
             }
+            self.card_hot.0 = self.hot.len();
             self.hot.push(Hot { id: Id::Close, x: cx_ - 17.0, y: cy_ - 17.0, w: 34.0, h: 34.0 });
         } else {
             self.card_rect = (0.0, 0.0, 0.0, 0.0);
         }
         let pieces = if open { self.pieces(&rows) } else { Vec::new() };
         let mut x = ml;
-        let mut y = ITEMS_TOP + sy + (1.0 - fade) * 14.0 + bob;
+        let mut y = card_top + 80.0 + (1.0 - fade) * 14.0;
         // while the card is still growing the settings are drawn on their own layer, which fades in
         let mut under = None;
         if open && fade < 1.0 {
@@ -1246,13 +1279,19 @@ impl Panel {
             x += iw + gap;
             line_h = line_h.max(ih);
         }
+        self.card_hot.1 = self.hot.len();
         if let Some(base) = under.take() {
             let layer = std::mem::replace(&mut pm, base);
             let paint = tiny_skia::PixmapPaint { opacity: fade, ..Default::default() };
             pm.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
         }
         if open {
-            self.sheet_h = (y + line_h) - card_top + 28.0;
+            let measured = (y + line_h) - card_top + 28.0;
+            if (measured - self.sheet_h).abs() > 0.5 {
+                // (the card was drawn as tall as the last page: once more, with the right height)
+                self.sheet_h = measured;
+                self.needs_full = true;
+            }
         }
         let total = y + line_h + self.scroll + 40.0;
         self.max_scroll = if open { (total - h).max(0.0) } else { 0.0 };
@@ -1273,23 +1312,6 @@ impl Panel {
             }
         }
 
-        // the stage: the live island in the middle, the pages as satellites on both sides of it
-        self.draw_zone(&mut pm, sy, false);
-        // the little buttons that make it show things
-        let sw = (w - 64.0).min(760.0);
-        let mut bx = (w - sw) / 2.0;
-        for (id, label, on) in [(Id::DemoNotif, "Notification", false), (Id::DemoStatus, "Status pill", false), (Id::DemoMax, "Maximized", self.demo_max), (Id::DemoFs, "Full-screen", self.demo_fs)] {
-            let tw = self.fonts.measure(Weight::Semibold, label, 12.5 * s) / s;
-            let bw = tw + 26.0;
-            let hov = self.hover == Some(id);
-            let down = hov && self.down == Some(id);
-            let base = if on { acc } else { CARD };
-            let col = if down { mix(base, [0, 0, 0], 0.25) } else if hov { mix(base, [255, 255, 255], 0.14) } else { base };
-            rr(&mut pm, s, bx, CHIPS_Y + sy, bw, 28.0, 14.0, col, 1.0);
-            self.text_mid(&mut pm, Weight::Semibold, label, bx + 13.0, CHIPS_Y + 14.0 + sy, 12.5, if on { on_acc } else { TEXT });
-            self.hot.push(Hot { id, x: bx, y: CHIPS_Y + sy, w: bw, h: 28.0 });
-            bx += bw + 8.0;
-        }
         // what the thing under the mouse does (under the page's name on the card)
         if open && fade > 0.5 {
             let hint = match self.hover {
@@ -1297,8 +1319,24 @@ impl Panel {
                 _ => String::new(),
             };
             let hint = if hint.is_empty() { SUBTITLES[self.page as usize].to_string() } else { hint };
-            let hint = self.fonts.fit(Weight::Regular, &hint, 13.5 * s, (cw - 70.0) * s);
+            let hint = self.fonts.fit(Weight::Regular, &hint, 13.5 * s, (cw - 56.0) * s);
             self.text_mid(&mut pm, Weight::Regular, &hint, ml, card_top + 60.0, 13.5, DIM);
+        }
+        self.card_strip = None;
+        if let Some(base) = card_base.take() {
+            let layer = std::mem::replace(&mut pm, base);
+            pm.draw_pixmap(0, 0, layer.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
+            let ph_i = ph as i32;
+            let y0 = (((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32).min(ph_i);
+            let hh = (((STAGE_H + 8.0) * s).ceil() as i32).min(ph_i - y0).max(0);
+            if hh > 0 {
+                if let Some(mut strip) = Pixmap::new(pw, hh as u32) {
+                    let stride = pw as usize * 4;
+                    let src = &layer.data()[y0 as usize * stride..(y0 + hh) as usize * stride];
+                    strip.data_mut().copy_from_slice(src);
+                    self.card_strip = Some((y0, strip));
+                }
+            }
         }
         let _ = (h, EDGE);
 
@@ -1679,6 +1717,11 @@ impl Panel {
 
     fn hit_at(&self, x: f32, y: f32) -> Option<Id> {
         let (x, y) = (x / self.scale, y / self.scale);
+        let (cx0, cy0, cw0, ch0) = self.card_rect;
+        if self.open && x >= cx0 && x <= cx0 + cw0 && y >= cy0 && y <= cy0 + ch0 {
+            let (a, b) = self.card_hot;
+            return self.hot.get(a..b.min(self.hot.len())).and_then(|h| h.iter().find(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h).map(|r| r.id));
+        }
         self.hot.iter().find(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h).map(|r| r.id)
     }
 
@@ -1699,6 +1742,10 @@ impl Panel {
     fn in_stage(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         let (sx, sy, sw, sh) = self.stage;
         let k = self.scale;
+        let (cx0, cy0, cw0, ch0) = self.card_rect;
+        if self.open && x >= cx0 * k && x <= (cx0 + cw0) * k && y >= cy0 * k && y <= (cy0 + ch0) * k {
+            return None;
+        }
         if x >= sx * k && x <= (sx + sw) * k && y >= sy * k && y <= (sy + sh) * k {
             Some((x - self.canvas_at.0, y - self.canvas_at.1))
         } else {
@@ -1760,7 +1807,7 @@ impl Panel {
                 // a press on the empty window beside or under the card puts the card away
                 let (lx, ly) = (x / self.scale, y / self.scale);
                 let (cx0, cy0, cw0, ch0) = self.card_rect;
-                if ly > CHIPS_Y + 34.0 && !(lx >= cx0 && lx <= cx0 + cw0 && ly >= cy0 && ly <= cy0 + ch0) {
+                if !(lx >= cx0 && lx <= cx0 + cw0 && ly >= cy0 && ly <= cy0 + ch0) {
                     self.close_card();
                 }
             }

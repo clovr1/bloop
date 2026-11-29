@@ -16,7 +16,7 @@ fn main() {
     let mut p = Panel::new(1.0, Settings::default(), true, (780, 640));
     p.set_page(2);
     run(&mut p, 1.5);
-    p.render().save_png(format!("{out}/stage_small.png")).unwrap();
+    { p.render(); p.render() }.save_png(format!("{out}/stage_small.png")).unwrap();
     // the island opened by the mouse (the player over the satellites' column)
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     p.set_page(4);
@@ -24,14 +24,14 @@ fn main() {
     p.render();
     p.mouse_move(490.0, 100.0);
     run(&mut p, 1.6);
-    p.render().save_png(format!("{out}/stage_open.png")).unwrap();
+    { p.render(); p.render() }.save_png(format!("{out}/stage_open.png")).unwrap();
     // the light theme, the updates page
     let mut s = Settings::default();
     s.theme = 5;
     let mut p = Panel::new(1.0, s, true, (980, 810));
     p.set_page(5);
     run(&mut p, 1.5);
-    p.render().save_png(format!("{out}/stage_light.png")).unwrap();
+    { p.render(); p.render() }.save_png(format!("{out}/stage_light.png")).unwrap();
     // the window opening: the satellites fly out from behind the island, the sheet rises
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     p.set_page(1);
