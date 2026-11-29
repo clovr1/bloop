@@ -28,7 +28,14 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   or the colours where the group has them. Point at a button to read what it does. Press the capsule again, the cross or the empty window to put
   the card away. A page with few settings (General, Updates) shows its card at once. When the window opens the capsules fly out from behind the island one after
   another with a little overshoot.
-- **A seventh theme, Cream:** cream and ink with an orange accent (the brand colours); the island itself stays black.
+- **A seventh theme, Cream:** a warm dark brown with cream text and an orange accent (the brand colours); the island itself stays black.
+- **The island shows what you just changed:** switch on *Status pills*, *Copied pill*, *Download pill*, *Microphone and camera dot* or *Bluetooth
+  device pills* and the live island shows that pill at once; change a *Notifications* setting (or how long a card stays) and it shows a notification;
+  pick a *maximized window* option or switch on *Hide for full-screen apps* and it pretends for a few seconds; switch on *Pill face* and the face
+  shows; switch on *Sound effects* (or let go of the volume) and it plays a sound.
+- **Smoother settings window:** the satellites' pictures are kept instead of being drawn again every picture, the comet tails and the dots are
+  cheaper, the card is drawn on a small layer, and the window draws 30 pictures a second while it just sits there (60 while you use it). Opening
+  a card takes about half as long. The small planets of a satellite no longer land on top of each other.
 - **Alt+Tab no longer wakes the notch:** while the Alt+Tab switcher, Task View or the Start menu is in front, the island keeps looking the way it did
   (the notch stays a notch, the pill stays hidden) instead of swelling into a pill for a moment because the maximized window lost the focus.
 - **Calm while gaming:** while a game or another full-screen app is in front (or a big window that has taken the mouse, its pointer hidden), Bloop

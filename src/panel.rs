@@ -35,7 +35,7 @@ pub const THEMES: [Palette; 7] = [
     Palette { name: "Grape", win_bg: [26, 22, 38], page_bg: [32, 27, 47], card: [43, 36, 63], card_hover: [51, 43, 74], edge: [68, 59, 98], text: [246, 242, 255], dim: [164, 154, 196], accent: [182, 140, 255], on_accent: [24, 8, 52], nav_on: [50, 42, 74], nav_hover: [39, 33, 57], light: false },
     Palette { name: "Rose", win_bg: [34, 22, 30], page_bg: [43, 28, 38], card: [58, 38, 51], card_hover: [68, 45, 60], edge: [88, 60, 78], text: [255, 240, 247], dim: [190, 152, 172], accent: [255, 112, 166], on_accent: [48, 4, 26], nav_on: [66, 44, 58], nav_hover: [52, 34, 46], light: false },
     Palette { name: "Daylight", win_bg: [236, 238, 242], page_bg: [246, 247, 250], card: [255, 255, 255], card_hover: [240, 243, 250], edge: [218, 222, 232], text: [24, 28, 38], dim: [100, 108, 124], accent: [0, 103, 224], on_accent: [255, 255, 255], nav_on: [255, 255, 255], nav_hover: [226, 230, 238], light: true },
-    Palette { name: "Cream", win_bg: [240, 232, 214], page_bg: [247, 241, 227], card: [252, 248, 238], card_hover: [246, 238, 222], edge: [224, 213, 188], text: [27, 26, 23], dim: [120, 112, 94], accent: [255, 106, 26], on_accent: [26, 14, 6], nav_on: [252, 248, 238], nav_hover: [232, 222, 200], light: true },
+    Palette { name: "Cream", win_bg: [30, 27, 23], page_bg: [37, 33, 28], card: [50, 45, 38], card_hover: [60, 54, 46], edge: [78, 70, 58], text: [246, 238, 220], dim: [172, 162, 140], accent: [255, 106, 26], on_accent: [26, 14, 6], nav_on: [58, 52, 44], nav_hover: [46, 41, 35], light: false },
 ];
 
 pub const PAGES: [&str; 6] = ["General", "Music", "Notifications", "Windows", "Look", "Updates"];
@@ -209,6 +209,10 @@ pub struct Panel {
     preview: Ui,
     demo_max: bool,
     demo_fs: bool,
+    /// a short demonstration that is running in the live island (what, until when) after a setting was changed
+    demo_until: Option<(u8, f32)>,
+    /// when the mouse or wheel was last used (the window draws 60 pictures a second only while it is being used, 30 while it just sits there)
+    last_input: f32,
     preview_pct: u32,
     /// where the preview stage is (logical) and where the island's own picture starts inside the window (physical)
     stage: (f32, f32, f32, f32),
@@ -252,7 +256,6 @@ pub struct Panel {
     dock_k: [f32; 6],
     bg_cache: Option<((u32, u32, u8, u8), Pixmap)>,
     /// the dots, rings and lines of the stage (made once per size and colours), and the scale the live island is drawn at
-    decor: Option<((u32, u32, [u8; 3], [u8; 3]), Pixmap)>,
     preview_sc: f32,
     /// the page just chosen and when (a ring spreads from its satellite), and how far the mouse has lifted each satellite (0..1)
     pulse: (u8, f32),
@@ -264,7 +267,11 @@ pub struct Panel {
     /// which of the hot regions belong to the card (they win over what lies under it)
     card_hot: (usize, usize),
     /// the card's pixels in the rows of the stage (drawn over the island again every picture without drawing the whole window)
-    card_strip: Option<(i32, Pixmap)>,
+    card_strip: Option<(i32, i32, Pixmap)>,
+    /// the satellites' pictures, kept while nothing about them changes
+    /// pictures kept for the card's layers (made once, then only the part that was drawn on is wiped)
+    layers: Vec<(Pixmap, (i32, i32, i32, i32))>,
+    sat_cache: [Option<((u8, u8, u32, u8, bool, String, u32), Pixmap)>; 6],
     /// how far round the satellites have gone (radians), and how fast they go now (0 = still, 1 = their slow pace)
     orbit: f32,
     orbit_v: f32,
@@ -339,6 +346,34 @@ fn rr(pm: &mut Pixmap, s: f32, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: [u8;
 
 /// Put `src` (premultiplied) over `dst` at (dx, dy): transparent pixels are skipped, solid ones copied, the rest blended.
 /// (A plain loop: much faster than the general drawing routine for big pictures.)
+/// Put the part `r` (x, y, w, h in pixels) of a layer over a picture, with some opacity (only that part is blended, pixel by pixel; empty pixels are skipped).
+fn composite_region(dst: &mut Pixmap, layer: &Pixmap, r: (i32, i32, i32, i32), opacity: f32) {
+    let (x0, y0) = (r.0.max(0), r.1.max(0));
+    let (x1, y1) = ((r.0 + r.2).min(layer.width() as i32).min(dst.width() as i32), (r.1 + r.3).min(layer.height() as i32).min(dst.height() as i32));
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let q = (opacity.clamp(0.0, 1.0) * 256.0) as u32;
+    let stride = layer.width() as usize * 4;
+    let src = layer.data();
+    let dd = dst.data_mut();
+    for y in y0 as usize..y1 as usize {
+        let row = y * stride;
+        for x in x0 as usize..x1 as usize {
+            let o = row + x * 4;
+            let sa = src[o + 3] as u32;
+            if sa == 0 {
+                continue;
+            }
+            let sa = (sa * q) >> 8;
+            let inv = 255 - sa;
+            for c in 0..4 {
+                dd[o + c] = (((src[o + c] as u32 * q) >> 8) + (dd[o + c] as u32 * inv + 127) / 255).min(255) as u8;
+            }
+        }
+    }
+}
+
 fn blit_over(dst: &mut Pixmap, src: &Pixmap, dx: i32, dy: i32) {
     let (dw, dh) = (dst.width() as i32, dst.height() as i32);
     let (sw, sh) = (src.width() as i32, src.height() as i32);
@@ -405,6 +440,8 @@ impl Panel {
             preview: Ui::new(scale),
             demo_max: false,
             demo_fs: false,
+            demo_until: None,
+            last_input: -10.0,
             preview_pct: 100,
             stage: (0.0, 0.0, 0.0, 0.0),
             canvas_at: (0.0, 0.0),
@@ -434,7 +471,6 @@ impl Panel {
             shown: Vec::new(),
             dock_k: [0.0; 6],
             bg_cache: None,
-            decor: None,
             preview_sc: 0.0,
             pulse: (0, -10.0),
             sat_hov: [0.0; 6],
@@ -443,6 +479,8 @@ impl Panel {
             card_rect: (0.0, 0.0, 0.0, 0.0),
             card_hot: (0, 0),
             card_strip: None,
+            layers: Vec::new(),
+            sat_cache: [None, None, None, None, None, None],
             orbit: 0.0,
             orbit_v: 1.0,
             group: 0,
@@ -539,6 +577,43 @@ impl Panel {
         }
     }
 
+    /// After a setting was changed: the live island shows, briefly, what that setting does (a notification, a pill, a notch ...).
+    fn demo_for(&mut self, id: Id) {
+        use crate::ui::{Sound, StatusData};
+        let s = self.s.clone();
+        let until = self.t_anim;
+        match id {
+            Id::Notif if s.notifications => self.demo_notification(),
+            Id::Bubble | Id::HidePopups | Id::DndQuiet | Id::CardSecs => self.demo_notification(),
+            Id::StatusPills if s.status_pills => self.preview.push_status(StatusData::Sys { key: "wifi".into(), on: true }),
+            Id::DevicePills if s.device_pills => self.preview.push_status(StatusData::Device { name: "AirPods Pro".into(), kind: crate::deviceicons::Kind::Earbuds, connected: true }),
+            Id::PrivacyDots if s.privacy_dots => self.preview.push_status(StatusData::Privacy { kind: "microphone".into(), app: "Chrome".into() }),
+            Id::DownloadPill if s.download_pill => self.preview.push_status(StatusData::Download { name: "Bloop.exe".into(), bytes: 2_400_000, done: false }),
+            Id::CopiedPill if s.copied_pill => self.preview.push_status(StatusData::Copied { kind: "Text".into() }),
+            Id::MaxOpt(_) => {
+                self.demo_max = true;
+                self.demo_fs = false;
+                self.demo_until = Some((1, until + 3.0));
+                self.sync_preview();
+            }
+            Id::FsHide if s.fullscreen_hide => {
+                self.demo_fs = true;
+                self.demo_max = false;
+                self.demo_until = Some((2, until + 2.6));
+                self.sync_preview();
+            }
+            Id::Mascot if s.mascot => {
+                // a moment without music, so the little face shows
+                if self.preview.is_playing() {
+                    self.preview.toggle_playing_locally();
+                }
+                self.demo_until = Some((3, until + 3.4));
+            }
+            Id::Sounds | Id::Volume if s.sounds => self.preview.play_sound(Sound::Notify),
+            _ => {}
+        }
+    }
+
     fn demo_notification(&mut self) {
         let who = [
             ("Alex", "Are we still on for tonight?"),
@@ -549,6 +624,31 @@ impl Panel {
         let (name, text) = who[self.notif_n % who.len()];
         self.preview.forget_recent();
         self.preview.push_notification(NotifData { app: "Messages".into(), aumid: String::new(), title: name.into(), body: text.into(), icon: None });
+    }
+
+    /// A transparent layer the size of the window, to draw the card on: one kept from before when there is one (wiped where it was drawn on).
+    fn take_layer(&mut self, w: u32, h: u32, region: (i32, i32, i32, i32)) -> Option<Pixmap> {
+        if let Some(i) = self.layers.iter().position(|(p, _)| p.width() == w && p.height() == h) {
+            let (mut p, old) = self.layers.swap_remove(i);
+            let (x0, y0) = (old.0.min(region.0).max(0), old.1.min(region.1).max(0));
+            let (x1, y1) = ((old.0 + old.2).max(region.0 + region.2).min(w as i32), (old.1 + old.3).max(region.1 + region.3).min(h as i32));
+            if x1 > x0 && y1 > y0 {
+                let stride = w as usize * 4;
+                let data = p.data_mut();
+                for row in y0 as usize..y1 as usize {
+                    data[row * stride + x0 as usize * 4..row * stride + x1 as usize * 4].fill(0);
+                }
+            }
+            return Some(p);
+        }
+        self.layers.clear();
+        Pixmap::new(w, h)
+    }
+
+    fn give_layer(&mut self, p: Pixmap, region: (i32, i32, i32, i32)) {
+        if self.layers.len() < 3 {
+            self.layers.push((p, region));
+        }
     }
 
     /// The window changed size.
@@ -750,6 +850,21 @@ impl Panel {
         // the little animations of the window itself
         self.t_anim += dt;
         self.page_anim += dt;
+        if let Some((kind, until)) = self.demo_until {
+            if self.t_anim >= until {
+                self.demo_until = None;
+                match kind {
+                    1 => self.demo_max = false,
+                    2 => self.demo_fs = false,
+                    _ => {
+                        if !self.preview.is_playing() {
+                            self.preview.toggle_playing_locally();
+                        }
+                    }
+                }
+                self.sync_preview();
+            }
+        }
         for i in 0..6 {
             let target = if self.open && self.page as usize == i { 1.0 } else { 0.0 };
             let d = target - self.dock_k[i];
@@ -830,7 +945,8 @@ impl Panel {
             return Some(16);
         }
         match self.preview.need() {
-            Need::Fast => Some(16),
+            Need::Fast if self.t_anim - self.last_input < 1.5 || self.demo_until.is_some() || self.hover.is_some() => Some(16),
+            Need::Fast => Some(33),
             _ => Some(33), // (the logo's bubbles keep drifting)
         }
     }
@@ -893,8 +1009,8 @@ impl Panel {
         {
             let sy = -self.scroll;
             self.draw_zone(&mut pm, sy, true);
-            if let Some((sy0, strip)) = &self.card_strip {
-                blit_over(&mut pm, strip, 0, *sy0);
+            if let Some((sx0, sy0, strip)) = &self.card_strip {
+                blit_over(&mut pm, strip, *sx0, *sy0);
             }
             let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32;
             let hh = (((STAGE_H + 8.0) * s).ceil() as i32).min(ph - y0).max(1);
@@ -955,6 +1071,17 @@ impl Panel {
                     data[o + 2] = (data[o + 2] as f32 * inv + c[2] as f32 * a) as u8;
                 }
             }
+        }
+        // the field of faint dots behind the stage
+        let sc = self.scale;
+        let mut gy = 12.0;
+        while gy < STAGE_H {
+            let mut gx = 13.0;
+            while gx < self.w {
+                rr(pm, sc, gx - 1.0, STAGE_Y + gy - 1.0, 2.0, 2.0, 1.0, pal.text, 0.10);
+                gx += 26.0;
+            }
+            gy += 26.0;
         }
     }
 
@@ -1182,11 +1309,8 @@ impl Panel {
         let bob = 0.0f32; // (the card stays still: only the stage is drawn again every picture)
         // the card is drawn on a layer of its own, so that its part over the stage can be put back over the moving island
         let mut card_base = None;
-        if open {
-            if let Some(layer) = Pixmap::new(pm.width(), pm.height()) {
-                card_base = Some(std::mem::replace(&mut pm, layer));
-            }
-        }
+        let mut card_region = (0, 0, 0, 0);
+
         let sw_ = cw + 36.0;
         let (px0, py0) = self.sat_pos(self.page.min(5), sy);
         let (icx, icy, _, _) = self.orbit_geom();
@@ -1200,11 +1324,20 @@ impl Panel {
         if open {
             let sh_h = self.sheet_h.max(120.0);
             self.card_rect = (sx, card_top, sw_, sh_h);
+            {
+                let (lx0, lx1) = (sx.min(px0) - 30.0, (sx + sw_).max(px0 + SAT_W) + 30.0);
+                let ly0 = card_top.min(py0) - 30.0;
+                let ly1 = (card_top + sh_h.max(self.sheet_h) + 40.0).max(py0 + SAT_H) + 36.0;
+                card_region = ((lx0 * s).floor() as i32, (ly0 * s).floor() as i32, ((lx1 - lx0) * s).ceil() as i32, ((ly1 - ly0) * s).ceil() as i32);
+            }
+            if let Some(layer) = self.take_layer(pw, ph, card_region) {
+                card_base = Some(std::mem::replace(&mut pm, layer));
+            }
             // it grows out of the capsule that was pressed
             let (px, py) = self.sat_pos(self.page.min(5), sy);
             let (gx, gy, gw, gh) = (px + (sx - px) * rise, py + (card_top - py) * rise, SAT_W + (sw_ - SAT_W) * rise, SAT_H + (sh_h - SAT_H) * rise);
             let rad = 18.0 + 12.0 * rise;
-            for (grow, a) in [(16.0, 0.05f32), (9.0, 0.07), (4.0, 0.10)] {
+            for (grow, a) in [(7.0, 0.14f32)] {
                 rr(&mut pm, s, gx - grow, gy - grow + 6.0, gw + 2.0 * grow, gh + 2.0 * grow, rad + grow, [0, 0, 0], a * rise * if pal.win_bg[0] as f32 * 0.299 + pal.win_bg[1] as f32 * 0.587 + pal.win_bg[2] as f32 * 0.114 > 150.0 { 0.45 } else { 1.0 });
             }
             rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
@@ -1234,7 +1367,7 @@ impl Panel {
         // while the card is still growing the settings are drawn on their own layer, which fades in
         let mut under = None;
         if open && fade < 1.0 {
-            if let Some(layer) = Pixmap::new(pm.width(), pm.height()) {
+            if let Some(layer) = self.take_layer(pw, ph, card_region) {
                 under = Some(std::mem::replace(&mut pm, layer));
             }
         }
@@ -1376,8 +1509,8 @@ impl Panel {
         card_end = card_end.max(y + line_h);
         if let Some(base) = under.take() {
             let layer = std::mem::replace(&mut pm, base);
-            let paint = tiny_skia::PixmapPaint { opacity: fade, ..Default::default() };
-            pm.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
+            composite_region(&mut pm, &layer, card_region, fade);
+            self.give_layer(layer, card_region);
         }
         if open {
             let measured = (y + line_h) - card_top + 34.0;
@@ -1419,18 +1552,24 @@ impl Panel {
         self.card_strip = None;
         if let Some(base) = card_base.take() {
             let layer = std::mem::replace(&mut pm, base);
-            pm.draw_pixmap(0, 0, layer.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
+            composite_region(&mut pm, &layer, card_region, 1.0);
+            // the card's part in the rows of the stage, to be put over the moving island again each picture
             let ph_i = ph as i32;
-            let y0 = (((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32).min(ph_i);
-            let hh = (((STAGE_H + 8.0) * s).ceil() as i32).min(ph_i - y0).max(0);
-            if hh > 0 {
-                if let Some(mut strip) = Pixmap::new(pw, hh as u32) {
+            let y0 = (((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32).max(card_region.1).min(ph_i);
+            let y1 = ((((STAGE_Y + STAGE_H + 4.0 + sy) * s).ceil() as i32).min(ph_i)).max(y0);
+            let (x0, x1) = (card_region.0.max(0), (card_region.0 + card_region.2).min(pw as i32));
+            if y1 > y0 && x1 > x0 {
+                if let Some(mut strip) = Pixmap::new((x1 - x0) as u32, (y1 - y0) as u32) {
                     let stride = pw as usize * 4;
-                    let src = &layer.data()[y0 as usize * stride..(y0 + hh) as usize * stride];
-                    strip.data_mut().copy_from_slice(src);
-                    self.card_strip = Some((y0, strip));
+                    let sw_px = (x1 - x0) as usize * 4;
+                    for row in 0..(y1 - y0) as usize {
+                        let a = (y0 as usize + row) * stride + x0 as usize * 4;
+                        strip.data_mut()[row * sw_px..(row + 1) * sw_px].copy_from_slice(&layer.data()[a..a + sw_px]);
+                    }
+                    self.card_strip = Some((x0, y0, strip));
                 }
             }
+            self.give_layer(layer, card_region);
         }
         let _ = (h, EDGE);
 
@@ -1475,10 +1614,13 @@ impl Panel {
             let y1 = ((STAGE_Y + STAGE_H + 4.0 + sy) * s).ceil().max(0.0) as u32;
             self.restore_bg(pm, y0.min(pm.height()), y1);
         }
-        self.ensure_decor(pm.width());
-        if let Some((k, d)) = self.decor.take() {
-            blit_over(pm, &d, 0, ((STAGE_Y + sy) * s).round() as i32);
-            self.decor = Some((k, d));
+        // a line for the empty space under the resting pill
+        {
+            let pal = self.pal();
+            let t = "Pick a page. The island answers.";
+            let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
+            let ty = (self.orbit_geom().1 + sy + 58.0) * s;
+            self.fonts.draw(pm, Weight::Regular, t, (self.w / 2.0) * s - tw / 2.0, ty, 12.5 * s, pal.dim, 0.75);
         }
         self.draw_links(pm, sy);
         self.draw_satellites(pm, sy);
@@ -1490,31 +1632,6 @@ impl Panel {
     }
 
     /// The faint dots, two dashed rings round the island and a dashed line from it to each satellite (made once for a size and colours).
-    fn ensure_decor(&mut self, pw: u32) {
-        let s = self.scale;
-        let pal = self.pal();
-        let key = (pw, (STAGE_H * s).ceil() as u32, pal.text, pal.dim);
-        if self.decor.as_ref().map(|(k, _)| *k == key).unwrap_or(false) {
-            return;
-        }
-        let Some(mut d) = Pixmap::new(key.0.max(1), key.1.max(1)) else { return };
-        let w = self.w;
-        let mut gy = 12.0;
-        while gy < STAGE_H {
-            let mut gx = 13.0;
-            while gx < w {
-                rr(&mut d, s, gx - 1.0, gy - 1.0, 2.0, 2.0, 1.0, pal.text, 0.10);
-                gx += 26.0;
-            }
-            gy += 26.0;
-        }
-        // a line for the empty space under the resting pill
-        let t = "Pick a page. The island answers.";
-        let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
-        self.fonts.draw(&mut d, Weight::Regular, t, (w / 2.0) * s - tw / 2.0, (self.orbit_geom().1 - STAGE_Y + 58.0) * s, 12.5 * s, pal.dim, 0.75);
-        self.decor = Some((key, d));
-    }
-
     /// How far the island is lifted now (logical px): it floats up and down very slowly.
     fn island_bob(&self) -> f32 {
         (self.t_anim * 1.25).sin() * 2.2
@@ -1561,7 +1678,8 @@ impl Panel {
             }
         }
         let n = g.len();
-        let mut out = Vec::new();
+        // where they would like to be, then moved apart where they touch each other or the satellite itself
+        let mut pos: Vec<(f32, f32, f32)> = Vec::new();
         for i in 0..n {
             let a = base + (i as f32 - (n as f32 - 1.0) / 2.0) * 50.0f32.to_radians();
             let wk = self.fonts.measure(Weight::Semibold, g[i].0, 11.5 * s) / s + 26.0;
@@ -1569,8 +1687,47 @@ impl Panel {
             // far enough out to clear the satellite's box, whatever the direction
             let t = if c.abs() < 0.001 { f32::MAX } else { (SAT_W / 2.0) / c.abs() }.min(if sn.abs() < 0.001 { f32::MAX } else { (SAT_H / 2.0) / sn.abs() });
             let r = t + 14.0 + (wk / 2.0) * c.abs() + 13.0 * sn.abs();
-            let x = (ccx + r * c).clamp(wk / 2.0 + 8.0, self.w - wk / 2.0 - 8.0);
-            let y = (ccy + r * sn).clamp(STAGE_Y + sy + 16.0, STAGE_Y + STAGE_H + sy - 16.0);
+            pos.push((ccx + r * c, ccy + r * sn, wk));
+        }
+        let (lo_y, hi_y) = (STAGE_Y + sy + 16.0, STAGE_Y + STAGE_H + sy - 16.0);
+        for _ in 0..8 {
+            for p in pos.iter_mut() {
+                p.0 = p.0.clamp(p.2 / 2.0 + 8.0, self.w - p.2 / 2.0 - 8.0);
+                p.1 = p.1.clamp(lo_y, hi_y);
+            }
+            // against each other
+            for i in 0..n {
+                for j in i + 1..n {
+                    let (ox, oy) = ((pos[i].2 + pos[j].2) / 2.0 + 8.0 - (pos[i].0 - pos[j].0).abs(), 26.0 + 8.0 - (pos[i].1 - pos[j].1).abs());
+                    if ox > 0.0 && oy > 0.0 {
+                        if ox < oy {
+                            let d = if pos[i].0 <= pos[j].0 { -1.0 } else { 1.0 };
+                            pos[i].0 += d * ox / 2.0;
+                            pos[j].0 -= d * ox / 2.0;
+                        } else {
+                            let d = if pos[i].1 <= pos[j].1 { -1.0 } else { 1.0 };
+                            pos[i].1 += d * oy / 2.0;
+                            pos[j].1 -= d * oy / 2.0;
+                        }
+                    }
+                }
+            }
+            // against the satellite (a box round it)
+            for p in pos.iter_mut() {
+                let (ox, oy) = (SAT_W / 2.0 + p.2 / 2.0 + 6.0 - (p.0 - ccx).abs(), SAT_H / 2.0 + 13.0 + 6.0 - (p.1 - ccy).abs());
+                if ox > 0.0 && oy > 0.0 {
+                    if ox < oy {
+                        p.0 += if p.0 >= ccx { ox } else { -ox };
+                    } else {
+                        p.1 += if p.1 >= ccy { oy } else { -oy };
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for (i, (x, y, wk)) in pos.into_iter().enumerate() {
+            let x = x.clamp(wk / 2.0 + 8.0, self.w - wk / 2.0 - 8.0);
+            let y = y.clamp(lo_y, hi_y);
             let q = ((self.page_anim - 0.04 - 0.06 * i as f32) / 0.45).clamp(0.0, 1.0);
             let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
             out.push((ccx + (x - ccx) * e, ccy + (y - ccy) * e, wk, q));
@@ -1585,28 +1742,27 @@ impl Panel {
         let pal = self.pal();
         let w = self.w;
         let t = self.t_anim;
-        let top = STAGE_Y - 4.0 + sy;
-        let Some(mut zp) = Pixmap::new(pm.width().max(1), ((STAGE_H + 8.0) * s).ceil().max(1.0) as u32) else { return };
         let (ocx, ocy, orx, ory) = self.orbit_geom();
         let _ = (w, t);
-        let tf = Transform::from_translate(0.0, -top * s);
-        // each satellite pulls a tail behind it, like a comet: little dots that grow smaller and fainter
+        // each satellite pulls a tail behind it, like a comet: little dots that grow smaller and fainter (five dots at a time share one stroke)
         let arrive = ((self.t_anim - 0.5) / 0.6).clamp(0.0, 1.0);
         if arrive > 0.0 {
             for page in 0..6u8 {
                 let col = mix(pal.text, self.cat_color(page), 0.5);
                 let a0 = self.orbit + (210.0 + 60.0 * page as f32).to_radians();
-                for k in 6..36 {
-                    let a = a0 - k as f32 * 2.0f32.to_radians();
-                    let (x, y) = (ocx + orx * a.cos(), ocy + sy + ory * a.sin());
-                    let f = 1.0 - (k - 6) as f32 / 30.0;
+                for bucket in 0..4 {
+                    let mut pb = PathBuilder::new();
+                    let f = 1.0 - (bucket as f32 * 6.0 + 3.0) / 24.0;
+                    for j in 0..6 {
+                        let k = 3 + bucket * 6 + j;
+                        let a = a0 - (k as f32 + 3.0) * 2.4f32.to_radians();
+                        pb.push_circle((ocx + orx * a.cos()) * s, (ocy + sy + ory * a.sin()) * s, (0.7 + 1.7 * f) * s);
+                    }
                     let mut paint = Paint::default();
                     paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.5 * f * f * arrive) as u8);
                     paint.anti_alias = true;
-                    let mut pb = PathBuilder::new();
-                    pb.push_circle(x * s, y * s, (0.7 + 1.7 * f) * s);
                     if let Some(p) = pb.finish() {
-                        zp.fill_path(&p, &paint, tiny_skia::FillRule::Winding, tf, None);
+                        pm.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
                     }
                 }
             }
@@ -1626,11 +1782,10 @@ impl Panel {
                 if let Some(p) = pb.finish() {
                     let mut pt = paint.clone();
                     pt.set_color_rgba8(col[0], col[1], col[2], (110.0 * q) as u8);
-                    zp.stroke_path(&p, &pt, &st, tf, None);
+                    pm.stroke_path(&p, &pt, &st, Transform::identity(), None);
                 }
             }
         }
-        blit_over(pm, &zp, 0, (top * s).round() as i32);
     }
 
     /// What a page's satellite says under its name.
@@ -1656,18 +1811,50 @@ impl Panel {
 
     /// The six pages as capsules on both sides of the island: an icon, the name, a line of what is set. The chosen one is filled with its colour.
     #[allow(non_snake_case, unused_variables)]
-    fn draw_satellites(&mut self, pm: &mut Pixmap, sy: f32) {
+    /// One satellite's picture (its shadow, body, icon and two lines of text) with its top left corner at (x, y). Drawn once and kept (see `draw_satellites`).
+    fn draw_sat_body(&mut self, pm: &mut Pixmap, page: u8, x: f32, y: f32, k: f32, hov: bool) {
         let s = self.scale;
         let pal = self.pal();
         let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
         let lum = |c: [u8; 3]| c[0] as f32 * 0.299 + c[1] as f32 * 0.587 + c[2] as f32 * 0.114;
+        let col = self.cat_color(page);
+        let on_col: [u8; 3] = if lum(col) > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
+        // a soft shadow under it, so it hovers
+        for (grow, drop, a) in [(7.0, 10.0, 0.05f32), (4.0, 7.0, 0.07), (1.5, 4.0, 0.09)] {
+            rr(pm, s, x - grow, y + drop - grow * 0.4, SAT_W + 2.0 * grow, SAT_H + 2.0 * grow * 0.6, 18.0 + grow, [0, 0, 0], a * if pal.light { 0.5 } else { 1.0 });
+        }
+        let base = if hov { CARD_HOVER } else { CARD };
+        if k > 0.05 {
+            rr(pm, s, x - 5.0, y - 5.0, SAT_W + 10.0, SAT_H + 10.0, 23.0, col, 0.16 * k);
+        }
+        rr(pm, s, x - 1.0, y - 1.0, SAT_W + 2.0, SAT_H + 2.0, 19.0, mix(EDGE, col, k), 1.0);
+        rr(pm, s, x, y, SAT_W, SAT_H, 18.0, mix(base, col, k * 0.92), 1.0);
+        // the icon, in a round badge
+        let (cx, cy) = (x + 28.0, y + SAT_H / 2.0);
+        let badge = mix(mix(CARD, col, 0.22), on_col, k * 0.14);
+        rr(pm, s, cx - 16.0, cy - 16.0, 32.0, 32.0, 16.0, badge, 1.0);
+        self.draw_glyph(pm, page as usize, cx, cy, 20.0, mix(col, on_col, k), badge);
+        let name_col = mix(TEXT, on_col, k);
+        let cap_col = mix(DIM, on_col, k * 0.75);
+        let tw = SAT_W - 52.0 - 8.0;
+        let name = self.fonts.fit(Weight::Semibold, PAGES[page as usize], 13.5 * s, tw * s);
+        self.text_mid(pm, Weight::Semibold, &name, x + 52.0, y + 21.0, 13.5, name_col);
+        let cap = self.sat_caption(page);
+        let cap = self.fonts.fit(Weight::Regular, &cap, 11.5 * s, tw * s);
+        self.text_mid(pm, Weight::Regular, &cap, x + 52.0, y + 39.0, 11.5, cap_col);
+    }
+
+    fn draw_satellites(&mut self, pm: &mut Pixmap, sy: f32) {
+        let s = self.scale;
+        let pal = self.pal();
+        let (CARD, EDGE, TEXT, DIM) = (pal.card, pal.edge, pal.text, pal.dim);
+        const M: f32 = 16.0;
         for page in 0..6u8 {
             let id = Id::Nav(page);
             let col = self.cat_color(page);
             let k = self.dock_k[page as usize];
             let hov = self.hover == Some(id);
             let lift_k = self.sat_hov[page as usize];
-            let on_col: [u8; 3] = if lum(col) > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
             let (x, y0) = self.sat_pos(page, sy);
             let y = y0 - 3.0 * k - 3.0 * lift_k;
             // a ring that spreads from the satellite that was just chosen
@@ -1676,29 +1863,22 @@ impl Panel {
                 let g = 4.0 + 22.0 * (1.0 - (1.0 - age).powi(3));
                 rr(pm, s, x - g, y - g, SAT_W + 2.0 * g, SAT_H + 2.0 * g, 18.0 + g, col, 0.34 * (1.0 - age));
             }
-            // a soft shadow under it, so it hovers
-            for (grow, drop, a) in [(7.0, 10.0, 0.05f32), (4.0, 7.0, 0.07), (1.5, 4.0, 0.09)] {
-                rr(pm, s, x - grow, y + drop - grow * 0.4, SAT_W + 2.0 * grow, SAT_H + 2.0 * grow * 0.6, 18.0 + grow, [0, 0, 0], a);
-            }
-            let base = if hov { CARD_HOVER } else { CARD };
-            if k > 0.05 {
-                rr(pm, s, x - 5.0, y - 5.0, SAT_W + 10.0, SAT_H + 10.0, 23.0, col, 0.16 * k);
-            }
-            rr(pm, s, x - 1.0, y - 1.0, SAT_W + 2.0, SAT_H + 2.0, 19.0, mix(EDGE, col, k), 1.0);
-            rr(pm, s, x, y, SAT_W, SAT_H, 18.0, mix(base, col, k * 0.92), 1.0);
-            // the icon, in a round badge
-            let (cx, cy) = (x + 28.0, y + SAT_H / 2.0);
-            let badge = mix(mix(CARD, col, 0.22), on_col, k * 0.14);
-            rr(pm, s, cx - 16.0, cy - 16.0, 32.0, 32.0, 16.0, badge, 1.0);
-            self.draw_glyph(pm, page as usize, cx, cy, 20.0, mix(col, on_col, k), badge);
-            let name_col = mix(TEXT, on_col, k);
-            let cap_col = mix(DIM, on_col, k * 0.75);
-            let tw = SAT_W - 52.0 - 8.0;
-            let name = self.fonts.fit(Weight::Semibold, PAGES[page as usize], 13.5 * s, tw * s);
-            self.text_mid(pm, Weight::Semibold, &name, x + 52.0, y + 21.0, 13.5, name_col);
+            // the picture of the satellite is kept while nothing about it changes (the colour, the open state, the mouse), and put in place each time
             let cap = self.sat_caption(page);
-            let cap = self.fonts.fit(Weight::Regular, &cap, 11.5 * s, tw * s);
-            self.text_mid(pm, Weight::Regular, &cap, x + 52.0, y + 39.0, 11.5, cap_col);
+            let key = (page, self.pal_theme, self.pal_k.to_bits(), (k * 24.0).round() as u8, hov, cap, s.to_bits());
+            let cached = self.sat_cache[page as usize].as_ref().map(|(kk, _)| *kk == key).unwrap_or(false);
+            if !cached {
+                let (w_, h_) = (((SAT_W + 2.0 * M) * s).ceil() as u32, ((SAT_H + 2.0 * M) * s).ceil() as u32);
+                if let Some(mut small) = Pixmap::new(w_, h_) {
+                    self.draw_sat_body(&mut small, page, M, M, k, hov);
+                    self.sat_cache[page as usize] = Some((key, small));
+                }
+            }
+            if let Some((kk, small)) = self.sat_cache[page as usize].take() {
+                let (px, py) = ((x - M) * s, (y - M) * s);
+                blit_over(pm, &small, px.round() as i32, py.round() as i32);
+                self.sat_cache[page as usize] = Some((kk, small));
+            }
             let hot = Hot { id, x, y, w: SAT_W, h: SAT_H };
             match self.hot.iter_mut().find(|r| r.id == id) {
                 Some(r) => *r = hot,
@@ -1991,6 +2171,7 @@ impl Panel {
     }
 
     pub fn mouse_move(&mut self, x: f32, y: f32) -> Option<Act> {
+        self.last_input = self.t_anim;
         let before = self.hover;
         self.hover = self.hit_at(x, y);
         if before != self.hover || self.drag.is_some() {
@@ -2019,6 +2200,7 @@ impl Panel {
     }
 
     pub fn mouse_down(&mut self, x: f32, y: f32) -> Option<Act> {
+        self.last_input = self.t_anim;
         self.needs_full = true;
         let id = self.hit_at(x, y);
         self.hover = id;
@@ -2110,7 +2292,11 @@ impl Panel {
         }
         let released = self.hit_at(x, y);
         let pressed = self.down.take();
-        self.drag = None;
+        if let Some(id) = self.drag.take() {
+            if matches!(id, Id::CardSecs | Id::Volume) && (self.slider_value(id) - self.drag_v0).abs() > 0.5 {
+                self.demo_for(id);
+            }
+        }
         if released.is_none() || released != pressed {
             return None;
         }
@@ -2200,6 +2386,9 @@ impl Panel {
         }
         self.s = s.clone();
         self.sync_preview();
+        if let Some(id) = released {
+            self.demo_for(id);
+        }
         Some(Act::Changed(s))
     }
 

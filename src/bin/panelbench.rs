@@ -46,6 +46,64 @@ fn main() {
             n += 1;
         }
     }
+    {
+        // the window just sitting there: the satellites going round, the island floating (what runs all the time)
+        let mut p = Panel::new(1.25, Settings::default(), true, (1150, 825));
+        for _ in 0..200 {
+            p.tick(1.0 / 60.0);
+            let _ = p.frame();
+        }
+        let (mut worst, mut sum) = (0.0f64, 0.0f64);
+        let mut tick_sum = 0.0f64;
+        for _ in 0..300 {
+            let t = Instant::now();
+            p.tick(1.0 / 60.0);
+            tick_sum += t.elapsed().as_secs_f64() * 1000.0;
+            let t = Instant::now();
+            let _ = p.frame();
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            worst = worst.max(ms);
+            sum += ms;
+        }
+        println!("idle tick   : average {:.2} ms", tick_sum / 300.0);
+        println!("idle frame  : average {:.2} ms, worst {:.2} ms", sum / 300.0, worst);
+        p.set_page(2);
+        for _ in 0..90 {
+            p.tick(1.0 / 60.0);
+            let _ = p.frame();
+        }
+        let (mut worst, mut sum) = (0.0f64, 0.0f64);
+        for _ in 0..300 {
+            p.tick(1.0 / 60.0);
+            let t = Instant::now();
+            let _ = p.frame();
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            worst = worst.max(ms);
+            sum += ms;
+        }
+        println!("idle, card open: average {:.2} ms, worst {:.2} ms", sum / 300.0, worst);
+    }
+    {
+        let mut q = Panel::new(1.25, Settings::default(), true, (1150, 825));
+        for _ in 0..120 {
+            q.tick(1.0 / 60.0);
+            let _ = q.frame();
+        }
+        q.set_page(2);
+        let (mut tr, mut tf) = (0.0f64, 0.0f64);
+        for _ in 0..30 {
+            q.tick(1.0 / 60.0);
+            let t = Instant::now();
+            q.invalidate();
+            let _ = q.render();
+            tr += t.elapsed().as_secs_f64() * 1000.0;
+            let t = Instant::now();
+            q.invalidate();
+            let _ = q.frame();
+            tf += t.elapsed().as_secs_f64() * 1000.0;
+        }
+        println!("opening a card: render {:.2} ms, frame (render + compare) {:.2} ms", tr / 30.0, tf / 30.0);
+    }
     println!("page change : average {:.2} ms, worst frame {:.2} ms", sum / n as f64, worst);
     // changing the theme: the fade
     p.set_page(4);

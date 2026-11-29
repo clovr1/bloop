@@ -59,3 +59,29 @@ fn every_group_of_every_page_can_be_drawn() {
         }
     }
 }
+
+#[test]
+fn changing_a_setting_shows_it_in_the_island() {
+    let mut p = panel();
+    p.set_page(3);
+    for _ in 0..60 {
+        p.tick(1.0 / 60.0);
+        let _ = p.frame();
+    }
+    let _ = p.render();
+    // the "maximized" demo draws a window bar under the island (and takes it away again after a few seconds)
+    let before = p.render().data().to_vec();
+    assert!(matches!(p.press(Id::MaxOpt(1)), Some(Act::Changed(_))));
+    for _ in 0..20 {
+        p.tick(1.0 / 60.0);
+        let _ = p.frame();
+    }
+    p.render();
+    let during = p.render().data().to_vec();
+    assert_ne!(before, during, "the island shows what the option does");
+    for _ in 0..300 {
+        p.tick(1.0 / 60.0);
+        let _ = p.frame();
+    }
+    let _ = p.render();
+}
