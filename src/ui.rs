@@ -78,6 +78,10 @@ pub enum Sound {
 
 /// Which sound a status pill makes: 0..16 = wifi, bluetooth, hotspot, cellular, airplane, dnd, nightlight, energy (off, on each);
 /// 16 = charging, 17 = unplugged, 18 = low battery.
+/// After this many seconds of nothing happening (the mouse still, no message) the face nods off.
+const FACE_SLEEP_AFTER: f32 = 20.0;
+/// ... and after this long asleep the little z's stop floating (so the island can doze with almost no work).
+const FACE_NAP_FOR: f32 = 90.0;
 const FACE_BLINK_EVERY: f32 = 4.3;
 const FACE_GLANCE_EVERY: f32 = 2.9;
 
@@ -259,7 +263,9 @@ pub enum Mode {
 pub enum Need {
     /// nothing moves: stop the timer, draw nothing
     Rest,
-    /// the face is asleep: a look at the mouse about twice a second, to wake it when it moves
+    /// the face is asleep and its little z's float: 10 frames a second
+    Nap,
+    /// the face has been asleep for long: a look at the mouse about twice a second, to wake it when it moves
     Doze,
     /// only the resting pill's face is alive: 10 frames a second are enough to catch its next blink
     Idle,
@@ -385,6 +391,8 @@ pub struct Ui {
     face_near: f32,
     look_moved_at: f32,
     face_startle: f32,
+    /// when the face woke up last (it gets a start: wide eyes and a small !)
+    face_woke: f32,
     face_turn_since: f32,
     /// who uses the microphone / camera now, which dots to draw (kept while the dot fades out), and the dot's entrance
     privacy: (Option<String>, Option<String>),
@@ -597,6 +605,7 @@ impl Ui {
             face_near: 0.0,
             look_moved_at: -100.0,
             face_startle: -100.0,
+            face_woke: -100.0,
             face_turn_since: -1.0,
             privacy: (None, None),
             privacy_shown: (false, false),
@@ -1582,6 +1591,8 @@ impl Ui {
                 Need::Fast
             } else if self.face_busy() {
                 Need::Slow
+            } else if self.face_napping() {
+                Need::Nap
             } else if self.face_sleepy() >= 0.999 {
                 Need::Doze
             } else {
@@ -1631,9 +1642,14 @@ impl Ui {
         self.cfg.mascot && !self.env.game && self.mode() == Mode::Idle && self.card.is_none() && self.ghost.is_none() && self.queue.is_empty() && self.bubble.is_none() && !self.is_hidden() && !self.concealed()
     }
 
-    /// 0 awake .. 1 asleep: after a minute and a half of nothing happening it nods off.
+    /// 0 awake .. 1 asleep: after twenty seconds of nothing happening it nods off.
     fn face_sleepy(&self) -> f32 {
-        smooth((self.t_real - self.face_poke - 90.0) / 8.0)
+        smooth((self.t_real - self.face_poke - FACE_SLEEP_AFTER) / 2.4)
+    }
+
+    /// Is the face asleep and still floating its z's (it stops after a while)?
+    fn face_napping(&self) -> bool {
+        self.face_sleepy() >= 0.999 && self.t_real - self.face_poke - FACE_SLEEP_AFTER < FACE_NAP_FOR
     }
 
     /// Is something about the face moving right now (a blink, a glance, falling asleep, a smile)? A little ahead of time, so the faster timer is
@@ -1649,7 +1665,7 @@ impl Ui {
         let _ = (gx, gy);
         // fast asleep: no blinks, no glances, only a smile or eyes still turning
         if sleepy >= 0.999 {
-            return self.face_happy > 0.0 || turning;
+            return self.face_happy > 0.0 || turning || self.t_real - self.face_woke < 1.0;
         }
         blink < if cyc % 3 == 2 { 0.7 } else { 0.34 } || (self.look_target.is_none() && glance < 0.34) || self.face_happy > 0.0 || (sleepy > 0.0 && sleepy < 1.0) || turning
     }
@@ -1708,6 +1724,10 @@ impl Ui {
             // a moving mouse is somebody there: it wakes the face
             let moved = (x - self.look_prev.0).abs() + (y - self.look_prev.1).abs();
             if moved > 8.0 {
+                // (asleep: waking gives it a start)
+                if self.face_sleepy() > 0.5 {
+                    self.face_woke = self.t_real;
+                }
                 self.face_poke = self.t_real;
                 self.look_moved_at = self.t_real;
                 // the mouse flew far in no time: a startled blink
@@ -1759,14 +1779,49 @@ impl Ui {
         let near = self.face_near * hold;
         let happy = self.face_happy;
         let (cx, cy) = (x0 + w / 2.0, y0 + h / 2.0 - 2.0 * happy);
-        let ew = 5.6 + 0.9 * near;
+        let sleepy = self.face_sleepy();
+        // waking up gives a start: the eyes go wide and a small ! shows for a moment
+        let wake_age = self.t_real - self.face_woke;
+        let start = if (0.0..0.9).contains(&wake_age) { let u = 1.0 - wake_age / 0.9; u * u } else { 0.0 };
+        let ew = (5.6 + 0.9 * near) * (1.0 + 0.12 * start);
         // looking up opens the eyes a little wider, looking down squints them
-        let eh = lerp(2.6, 12.5 + 1.6 * near, open) * (1.0 + 0.07 * (-vy).max(0.0) - 0.16 * vy.max(0.0));
+        let eh = lerp(2.6, 12.5 + 1.6 * near, open) * (1.0 + 0.07 * (-vy).max(0.0) - 0.16 * vy.max(0.0)) * (1.0 + 0.4 * start);
+        // (asleep, the bars give way to closed eyes, little arcs)
+        let bars_a = 1.0 - ((sleepy - 0.45) / 0.35).clamp(0.0, 1.0);
         let sign = if look >= 0.0 { 1.0f32 } else { -1.0 };
         for side in [-1.0f32, 1.0] {
             let ex = cx + side * (9.5 + 0.8 * near) + look * (6.0 + 1.8 * side * sign);
             let ey = cy + vy * 3.0;
-            gfx::fill_rrect(&mut self.pm, (ex - ew / 2.0) * s, (ey - eh / 2.0) * s, ew * s, eh * s, [ew / 2.0 * s; 4], WHITE, a * (1.0 - happy));
+            gfx::fill_rrect(&mut self.pm, (ex - ew / 2.0) * s, (ey - eh / 2.0) * s, ew * s, eh * s, [ew / 2.0 * s; 4], WHITE, a * (1.0 - happy) * bars_a);
+        }
+        if sleepy > 0.5 && happy < 0.5 {
+            let arc_a = ((sleepy - 0.5) / 0.4).clamp(0.0, 1.0) * a * (1.0 - happy);
+            let mut paint = tiny_skia::Paint::default();
+            paint.set_color_rgba8(255, 255, 255, (arc_a * 255.0) as u8);
+            paint.anti_alias = true;
+            let st = tiny_skia::Stroke { width: 2.2 * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() };
+            let mut pb = tiny_skia::PathBuilder::new();
+            for side in [-1.0f32, 1.0] {
+                let ex = cx + side * 9.5;
+                pb.move_to((ex - 3.9) * s, (cy - 0.4) * s);
+                pb.quad_to(ex * s, (cy + 3.9) * s, (ex + 3.9) * s, (cy - 0.4) * s);
+            }
+            if let Some(p) = pb.finish() {
+                self.pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
+            }
+        }
+        if start > 0.05 {
+            self.fonts.draw(&mut self.pm, Weight::Bold, "!", (cx + 21.0) * s, (cy - 5.0) * s, 12.0 * s, WHITE, a * start.min(1.0));
+        }
+        if sleepy >= 0.9 {
+            // the z's: two of them, one after the other, each grows a little and fades as it floats up (they stand still once it has slept for long)
+            let drift = if self.face_napping() { self.t_real } else { 0.0 };
+            let fade_in = ((sleepy - 0.9) / 0.1).clamp(0.0, 1.0);
+            for (k, size) in [(0.0f32, 10.5f32), (0.5, 8.0)] {
+                let ph = (drift * 0.36 + k).fract();
+                let (alpha, ph) = if self.face_napping() { ((std::f32::consts::PI * ph).sin().max(0.0), ph) } else { (if k == 0.0 { 0.55 } else { 0.3 }, 0.3 + k * 0.4) };
+                self.fonts.draw(&mut self.pm, Weight::Bold, "z", (cx + 22.0 + ph * 9.0) * s, (cy - 1.0 - ph * 10.0) * s, size * (0.8 + 0.4 * ph) * s, WHITE, a * alpha * 0.85 * fade_in);
+            }
         }
         if happy > 0.01 {
             let mut paint = tiny_skia::Paint::default();

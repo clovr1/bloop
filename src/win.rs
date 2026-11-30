@@ -218,6 +218,9 @@ impl App {
                 Need::Idle => {
                     SetTimer(self.hwnd, TIMER_ID, 50, None);
                 }
+                Need::Nap => {
+                    SetTimer(self.hwnd, TIMER_ID, 100, None);
+                }
                 Need::Doze => {
                     SetTimer(self.hwnd, TIMER_ID, 400, None);
                 }

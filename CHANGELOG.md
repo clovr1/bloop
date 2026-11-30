@@ -5,6 +5,9 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 ## Unreleased
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
+- **Pill face sleeps:** when nothing happens for 20 seconds the resting pill's eyes close and two small *z* float up beside them. After
+  90 seconds it sleeps deeply (the z's stop moving and the island wakes up less often to save power). Move the mouse and it wakes with
+  wide eyes and a small "!". While the mouse keeps moving it never falls asleep.
 - **Copied pill:** when you copy something, a small pill says *Copied* and what kind of thing it was (Text, Image or Files). It never shows
   or stores what was copied, and it stays quiet when the program asks not to be recorded (password managers do). Settings → Notifications.
 - **Pill face:** while nothing is playing the resting pill has a little face made of pills. Its eyes follow your mouse wherever it is on the
