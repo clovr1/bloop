@@ -47,6 +47,12 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   device pills* and the live island shows that pill at once; change a *Notifications* setting (or how long a card stays) and it shows a notification;
   pick a *maximized window* option or switch on *Hide for full-screen apps* and it pretends for a few seconds; switch on *Pill face* and the face
   shows; switch on *Sound effects* (or let go of the volume) and it plays a sound.
+- **Much lighter, at the start and while it runs:**
+  - Opening the settings window takes about a tenth of what it did (the six pages are no longer all drawn once up front: ~115 ms → ~10 ms here).
+  - The island's own picture is about 5 times cheaper (the clipping to the island's shape was applied to the whole canvas for every picture; now only to the box round the island). That helps the island on the screen too.
+  - The card's shadow and body, and Bloop's bubble, are drawn once per size and put in place instead of being drawn again every picture; the trail of bubbles is cheaper; a page with a tank of water costs about a third of before.
+  - The window draws 25 pictures a second while it just sits there (60 while you use it), only a few a second while it is behind another window, and none while it is minimized.
+  - Opening the audio device for the sound effects (it can take long with some drivers, a Bluetooth headset for one) no longer holds up the start of the app: it happens in the background.
 - **Smoother settings window:** the satellites' pictures are kept instead of being drawn again every picture, the comet tails and the dots are
   cheaper, the card is drawn on a small layer, and the window draws 30 pictures a second while it just sits there (60 while you use it), and the mouse no longer makes the window draw hundreds of pictures a second (which also froze the orbiting while the mouse moved). Opening
   a card takes about half as long. The small planets of a satellite no longer land on top of each other.

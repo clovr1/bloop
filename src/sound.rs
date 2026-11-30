@@ -79,12 +79,18 @@ fn open_player() -> Option<Player> {
 
 /// Keep the audio device ready (called when the sound effects are switched on), or let it go (when they are switched off).
 pub fn set_enabled(on: bool) {
-    let Ok(mut g) = PLAYER.lock() else { return };
     if on {
-        if g.is_none() {
-            *g = open_player();
-        }
-    } else if let Some(mut p) = g.take() {
+        // (on its own thread: opening the device can take a while, and nothing waits for it - a sound asked for meanwhile goes the plain way)
+        std::thread::spawn(|| {
+            let Ok(mut g) = PLAYER.lock() else { return };
+            if g.is_none() {
+                *g = open_player();
+            }
+        });
+        return;
+    }
+    let Ok(mut g) = PLAYER.lock() else { return };
+    if let Some(mut p) = g.take() {
         unsafe {
             let _ = waveOutReset(p.out);
             if let Some((mut h, _)) = p.cur.take() {
@@ -120,7 +126,7 @@ pub fn play(s: Sound, volume: u32) {
         let v = i16::from_le_bytes([c[0], c[1]]) as f32 * gain;
         c.copy_from_slice(&(v.clamp(-32767.0, 32767.0) as i16).to_le_bytes());
     }
-    if let Ok(mut g) = PLAYER.lock() {
+    if let Ok(mut g) = PLAYER.try_lock() {
         if g.is_none() {
             *g = open_player();
         }

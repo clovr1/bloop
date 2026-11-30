@@ -81,6 +81,40 @@ pub enum Sound {
 const FACE_BLINK_EVERY: f32 = 4.3;
 const FACE_GLANCE_EVERY: f32 = 2.9;
 
+/// What `Pixmap::apply_mask` does, but only inside the box `bbox` (left, top, right, bottom in pixels) where the mask can be anything but zero:
+/// everything outside the box is made transparent without looking at the mask, and inside it each pixel is multiplied by the mask.
+fn apply_mask_in(pm: &mut Pixmap, mask: &Mask, bbox: (i32, i32, i32, i32)) {
+    let (w, h) = (pm.width() as usize, pm.height() as usize);
+    let x0 = bbox.0.clamp(0, w as i32) as usize;
+    let y0 = bbox.1.clamp(0, h as i32) as usize;
+    let x1 = (bbox.2.clamp(0, w as i32) as usize).max(x0);
+    let y1 = (bbox.3.clamp(0, h as i32) as usize).max(y0);
+    let m = mask.data();
+    let data = pm.data_mut();
+    for y in 0..h {
+        let row = &mut data[y * w * 4..(y + 1) * w * 4];
+        if y < y0 || y >= y1 {
+            row.fill(0);
+            continue;
+        }
+        row[..x0 * 4].fill(0);
+        row[x1 * 4..].fill(0);
+        let mrow = &m[y * w..(y + 1) * w];
+        for (px, &c) in row[x0 * 4..x1 * 4].chunks_exact_mut(4).zip(mrow[x0..x1].iter()) {
+            match c {
+                255 => {}
+                0 => px.fill(0),
+                c => {
+                    let c = c as u32;
+                    for v in px.iter_mut() {
+                        *v = ((*v as u32 * c + 127) / 255) as u8;
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn status_sound_code(st: &StatusData) -> u8 {
     match st {
         StatusData::Sys { key, on } => {
@@ -2002,6 +2036,11 @@ impl Ui {
 
     // ---------- drawing ----------
 
+    /// The picture made by the last `render` (nothing is drawn again).
+    pub fn last_picture(&self) -> &Pixmap {
+        &self.out
+    }
+
     pub fn render(&mut self) -> &Pixmap {
         self.out.fill(Color::TRANSPARENT);
         if self.is_hidden() {
@@ -2010,8 +2049,8 @@ impl Ui {
         self.pm.fill(Color::TRANSPARENT);
         self.draw_island();
         // like `overflow: hidden` on the island: nothing may show outside its (moving) shape
-        if let Some(mask) = self.island_mask() {
-            self.pm.apply_mask(&mask);
+        if let Some((mask, bbox)) = self.island_mask() {
+            apply_mask_in(&mut self.pm, &mask, bbox);
         }
         self.draw_ears();
         let s = self.scale;
@@ -2035,16 +2074,21 @@ impl Ui {
     }
 
     /// The island's shape (and the bubble's, with a margin for its count badge): what is allowed to show.
-    fn island_mask(&self) -> Option<Mask> {
+    fn island_mask(&self) -> Option<(Mask, (i32, i32, i32, i32))> {
         let s = self.scale;
         let mut mask = Mask::new(self.pm.width(), self.pm.height())?;
         let (x0, y0, w, h) = self.pill_rect();
+        // (the box round everything the mask lets through)
+        let (mut bl, mut bt, mut br, mut bb) = (x0 * s, y0 * s, (x0 + w) * s, (y0 + h) * s);
         let (rt, rb) = (self.rt.x, self.rb.x);
         let p = gfx::rrect(x0 * s, y0 * s, w * s, h * s, [rt * s, rt * s, rb * s, rb * s])?;
         mask.fill_path(&p, FillRule::Winding, true, Transform::identity());
         if self.privacy_k.x > 0.02 {
             if let Some(b) = gfx::rrect((x0 - 78.0) * s, (y0 - 4.0).max(0.0) * s, 74.0 * s, 56.0 * s, [0.0; 4]) {
                 mask.fill_path(&b, FillRule::Winding, true, Transform::identity());
+                bl = bl.min((x0 - 78.0) * s);
+                bt = bt.min((y0 - 4.0).max(0.0) * s);
+                bb = bb.max(((y0 - 4.0).max(0.0) + 56.0) * s);
             }
         }
         if self.bubble.is_some() && self.bubble_k.x > 0.02 {
@@ -2052,9 +2096,13 @@ impl Ui {
             let m = 10.0;
             if let Some(b) = gfx::rrect((bx - m) * s, (by - m).max(0.0) * s, (bw + 2.0 * m) * s, (bh + 2.0 * m) * s, [0.0; 4]) {
                 mask.fill_path(&b, FillRule::Winding, true, Transform::identity());
+                bl = bl.min((bx - m) * s);
+                bt = bt.min((by - m).max(0.0) * s);
+                br = br.max((bx + bw + m) * s);
+                bb = bb.max((by + bh + m) * s);
             }
         }
-        Some(mask)
+        Some((mask, (bl.floor() as i32 - 2, bt.floor() as i32 - 2, br.ceil() as i32 + 2, bb.ceil() as i32 + 2)))
     }
 
     /// A notch is not a box hanging from the edge: at its top corners the black flares outwards in a concave curve and melts into the
@@ -2682,4 +2730,28 @@ const LYRICS_SHIFT: f32 = -1.0;
 pub fn fmt_time(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
     format!("{}:{:02}", s / 60, s % 60)
+}
+
+#[cfg(test)]
+mod apply_mask_tests {
+    use super::*;
+
+    #[test]
+    fn the_box_version_gives_the_same_picture_as_the_whole_canvas_one() {
+        let (w, h) = (200u32, 120u32);
+        let mut a = Pixmap::new(w, h).unwrap();
+        for (i, px) in a.data_mut().chunks_exact_mut(4).enumerate() {
+            let v = ((i * 37) % 251) as u8;
+            // (premultiplied: the colours never exceed the alpha)
+            px.copy_from_slice(&[v / 2, v / 3, v / 4, v.max(v / 2 + 1)]);
+        }
+        let mut b = a.clone();
+        let mut mask = Mask::new(w, h).unwrap();
+        let path = gfx::rrect(40.0, 30.0, 100.0, 40.0, [12.0; 4]).unwrap();
+        mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+        a.apply_mask(&mask);
+        apply_mask_in(&mut b, &mask, (38, 28, 142, 72));
+        let worst = a.data().iter().zip(b.data().iter()).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap();
+        assert!(worst <= 1, "the two differ by {worst}");
+    }
 }

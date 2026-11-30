@@ -302,6 +302,14 @@ pub struct Panel {
     /// where the wheel wants the page to be (the page eases there)
     scroll_to: f32,
     stage_valid: bool,
+    stage_direct: bool,
+    /// is the window the one in front, and is it on show at all (not minimized)? A window in the background draws a few pictures a second, a minimized one none.
+    active: bool,
+    visible: bool,
+    /// the card's shadow, edge and cream body, made once for a size (key: width and height in pixels)
+    card_chrome: Option<((u32, u32, u32), Pixmap)>,
+    /// Bloop's body (the bubble: rim, fill and shine) for a few sizes, made once each (key: width and height in pixels)
+    mascot_bodies: Vec<((u32, u32, u32), Pixmap)>,
     /// the builder's extras (see developer.txt)
     dev: bool,
     /// a slider drag: where the mouse went down and what the value was then
@@ -412,6 +420,26 @@ fn composite_region(dst: &mut Pixmap, layer: &Pixmap, r: (i32, i32, i32, i32), o
     let stride = layer.width() as usize * 4;
     let src = layer.data();
     let dd = dst.data_mut();
+    if q >= 256 {
+        // full strength: transparent pixels are skipped, solid ones copied, the rest blended (most of a card is solid)
+        for y in y0 as usize..y1 as usize {
+            let row = y * stride;
+            let (a, b) = (row + x0 as usize * 4, row + x1 as usize * 4);
+            for (d, s) in dd[a..b].chunks_exact_mut(4).zip(src[a..b].chunks_exact(4)) {
+                match s[3] {
+                    0 => {}
+                    255 => d.copy_from_slice(s),
+                    sa => {
+                        let inv = 255 - sa as u32;
+                        for k in 0..4 {
+                            d[k] = (s[k] as u32 + (d[k] as u32 * inv + 127) / 255).min(255) as u8;
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
     for y in y0 as usize..y1 as usize {
         let row = y * stride;
         for x in x0 as usize..x1 as usize {
@@ -574,6 +602,11 @@ impl Panel {
             stage_force: true,
             scroll_to: 0.0,
             stage_valid: false,
+            stage_direct: false,
+            active: true,
+            visible: true,
+            card_chrome: None,
+            mascot_bodies: Vec::new(),
             dev: std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("DynamicIsland").join("developer.txt").exists()).unwrap_or(false),
             drag_x0: 0.0,
             drag_v0: 0.0,
@@ -598,7 +631,6 @@ impl Panel {
         p.status = format!("Updates come from github.com/{}", p.s.update_repo);
         p.resize(size_px.0, size_px.1);
         p.start_preview();
-        p.warm_up();
         p
     }
 
@@ -1256,9 +1288,32 @@ impl Panel {
     }
 
     /// How soon the next picture is wanted (None: nothing moves).
+    /// The window came to the front or went to the background.
+    pub fn set_active(&mut self, on: bool) {
+        if self.active != on {
+            self.active = on;
+            self.needs_full = true;
+        }
+    }
+
+    /// The window is on show, or minimized.
+    pub fn set_visible(&mut self, on: bool) {
+        if self.visible != on {
+            self.visible = on;
+            self.needs_full = true;
+        }
+    }
+
     pub fn frame_ms(&self) -> Option<u32> {
+        if !self.visible {
+            return None;
+        }
+        if !self.active && self.t_anim > 2.0 {
+            // (behind another window: the ring still turns, but there is no need for more than a few pictures a second)
+            return Some(200);
+        }
         if self.open && self.tank_seen && self.zoom_t > 0.9 && self.card_hide < 0.5 {
-            return Some(if self.t_anim - self.last_input < 1.5 { 16 } else { 33 });
+            return Some(if self.t_anim - self.last_input < 1.5 { 16 } else { 40 });
         }
         if self.t_anim - self.last_input < 0.6 {
             return Some(16);
@@ -1275,7 +1330,7 @@ impl Panel {
         match self.preview.need() {
             Need::Fast if self.t_anim - self.last_input < 1.5 || self.demo_until.is_some() || self.demo_open_until.is_some() || self.hover.is_some() || self.open_k > 0.0 => Some(16),
             Need::Fast => Some(33),
-            _ => Some(33), // (the logo's bubbles keep drifting)
+            _ => Some(40), // (the ring turns slowly and the logo's bubbles drift: 25 pictures a second are plenty)
         }
     }
 
@@ -1685,9 +1740,26 @@ impl Panel {
             let (gw, gh) = ((30.0 + (sw_ - 30.0) * grow) * (1.0 - hidek), (30.0 + (sh_h - 30.0) * grow) * (1.0 - hidek));
             let (gx, gy) = (cxx - gw / 2.0, cyy - gh / 2.0);
             let rad = (15.0 + 9.0 * pe).min(gw / 2.0).min(gh / 2.0);
-            rr(&mut pm, s, gx - 7.0, gy - 1.0, gw + 14.0, gh + 14.0, rad + 6.0, [0, 0, 0], 0.16);
-            rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
-            rr(&mut pm, s, gx, gy, gw, gh, rad, cream, 1.0);
+            // the picture of the card (shadow, edge, cream body) is made once for its final size and put in place (three big rounded shapes cost a lot
+            // every frame); while it grows or shrinks only its edge and body are drawn (no shadow: it is quick and barely seen)
+            let (fw_, fh_) = (sw_, sh_h);
+            if (gw - fw_).abs() < 0.5 && (gh - fh_).abs() < 0.5 {
+                let key = ((fw_ * s).round() as u32, (fh_ * s).round() as u32, s.to_bits());
+                if self.card_chrome.as_ref().map(|(k, _)| *k != key).unwrap_or(true) {
+                    if let Some(mut c) = Pixmap::new(((fw_ + 14.0) * s).ceil() as u32 + 2, ((fh_ + 14.0) * s).ceil() as u32 + 2) {
+                        rr(&mut c, s, 0.0, 0.0, fw_ + 14.0, fh_ + 14.0, 24.0 + 6.0, [0, 0, 0], 0.16);
+                        rr(&mut c, s, 6.0, 0.0, fw_ + 2.0, fh_ + 2.0, 24.0 + 1.0, EDGE, 0.8);
+                        rr(&mut c, s, 7.0, 1.0, fw_, fh_, 24.0, cream, 1.0);
+                        self.card_chrome = Some((key, c));
+                    }
+                }
+                if let Some((_, c)) = &self.card_chrome {
+                    blit_over(&mut pm, c, ((gx - 7.0) * s).round() as i32, ((gy - 1.0) * s).round() as i32);
+                }
+            } else {
+                rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
+                rr(&mut pm, s, gx, gy, gw, gh, rad, cream, 1.0);
+            }
             self.card_hot.0 = self.hot.len();
             // the tabs of the groups
             if tabs.len() > 1 {
@@ -2389,22 +2461,43 @@ impl Panel {
         if ze < 0.5 {
             rr(pm, s, mx - r * 0.62, my + r + 10.0 * k, r * 1.24, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35 * (1.0 - ze * 2.0));
         }
-        // the bubble: a faint cream fill, a thin rim, a second fainter ring a little out
-        rr(pm, s, mx - rw - 4.0, my - rh - 4.0, 2.0 * rw + 8.0, 2.0 * rh + 8.0, rh + 4.0, cream, 0.06);
-        rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, cream, 0.95);
-        rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, [15, 15, 14], 1.0);
-        rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, cream, 0.05);
-        // the shine, up on the left
+        // the bubble (a faint cream fill, a thin rim, the dark body and a shine): kept as a picture for each size (to the pixel) it takes
         {
-            let mut pb = PathBuilder::new();
-            let (sx0, sy0) = (mx - rw * 0.46, my - rh * 0.5);
-            pb.push_oval(match tiny_skia::Rect::from_xywh((sx0 - 10.0 * k) * s, (sy0 - 5.5 * k) * s, 20.0 * k * s, 11.0 * k * s) { Some(r) => r, None => return });
-            if let Some(p) = pb.finish() {
-                let mut paint = Paint::default();
-                paint.set_color_rgba8(255, 255, 255, 120);
-                paint.anti_alias = true;
-                pm.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::from_rotate_at(-35.0, sx0 * s, sy0 * s), None);
-            }
+            let (wpx, hpx) = ((rw * s).round().max(4.0) as u32, (rh * s).round().max(4.0) as u32);
+            let key = (wpx, hpx, s.to_bits());
+            let idx = match self.mascot_bodies.iter().position(|(k, _)| *k == key) {
+                Some(i) => i,
+                None => {
+                    let pad = (6.0 * s).ceil() as u32;
+                    let mut body = Pixmap::new(wpx * 2 + pad * 2, hpx * 2 + pad * 2).unwrap_or_else(|| Pixmap::new(1, 1).unwrap());
+                    let (bw_, bh_) = (wpx as f32, hpx as f32);
+                    let (cx_, cy_) = (pad as f32 + bw_, pad as f32 + bh_);
+                    rr(&mut body, 1.0, cx_ - bw_ - 4.0, cy_ - bh_ - 4.0, 2.0 * bw_ + 8.0, 2.0 * bh_ + 8.0, bh_ + 4.0, cream, 0.06);
+                    rr(&mut body, 1.0, cx_ - bw_ - 1.5, cy_ - bh_ - 1.5, 2.0 * bw_ + 3.0, 2.0 * bh_ + 3.0, bh_ + 1.5, cream, 0.95);
+                    rr(&mut body, 1.0, cx_ - bw_, cy_ - bh_, 2.0 * bw_, 2.0 * bh_, bh_, [15, 15, 14], 1.0);
+                    rr(&mut body, 1.0, cx_ - bw_, cy_ - bh_, 2.0 * bw_, 2.0 * bh_, bh_, cream, 0.05);
+                    // the shine, up on the left
+                    let mut pb = PathBuilder::new();
+                    let (sx0, sy0) = (cx_ - bw_ * 0.46, cy_ - bh_ * 0.5);
+                    if let Some(rect) = tiny_skia::Rect::from_xywh(sx0 - 10.0 * k * s, sy0 - 5.5 * k * s, 20.0 * k * s, 11.0 * k * s) {
+                        pb.push_oval(rect);
+                        if let Some(p) = pb.finish() {
+                            let mut paint = Paint::default();
+                            paint.set_color_rgba8(255, 255, 255, 120);
+                            paint.anti_alias = true;
+                            body.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::from_rotate_at(-35.0, sx0, sy0), None);
+                        }
+                    }
+                    if self.mascot_bodies.len() >= 48 {
+                        self.mascot_bodies.clear();
+                    }
+                    self.mascot_bodies.push((key, body));
+                    self.mascot_bodies.len() - 1
+                }
+            };
+            let pad = (6.0 * s).ceil() as i32;
+            let (bx, by) = ((mx * s).round() as i32 - wpx as i32 - pad, (my * s).round() as i32 - hpx as i32 - pad);
+            blit_over(pm, &self.mascot_bodies[idx].1, bx, by);
         }
         // the eyes: two dots that follow the mouse (a little way), and blink
         let ph = t % 4.3;
@@ -2491,22 +2584,18 @@ impl Panel {
             let col = mix(pal.text, [242, 234, 216], 0.6);
             let a0 = self.sat_angle(page);
             let (lx, ly) = (mx + rx * a0.cos(), my + ry * a0.sin());
-            for k in 1..=7 {
-                let a = a0 - k as f32 * 0.12;
+            for k in 1..=5 {
+                let a = a0 - k as f32 * 0.16;
                 let (x, y) = (mx + rx * a.cos(), my + ry * a.sin());
                 // (not under its own label)
                 if (x - lx).abs() < SAT_W / 2.0 + 7.0 && (y - ly).abs() < SAT_H / 2.0 + 7.0 {
                     continue;
                 }
                 let r = (4.4 - 0.5 * k as f32).max(1.0);
-                let al = (1.0 - k as f32 / 8.0) * 0.9 * arrive * moving * (1.0 - 0.6 * self.open_k);
+                let al = (1.0 - k as f32 / 6.0) * 0.9 * arrive * moving * (1.0 - 0.6 * self.open_k);
                 let mut pb = PathBuilder::new();
                 pb.push_circle(x * s, y * s, r * s);
                 if let Some(p) = pb.finish() {
-                    let mut fill = Paint::default();
-                    fill.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.07 * al) as u8);
-                    fill.anti_alias = true;
-                    pm.fill_path(&p, &fill, tiny_skia::FillRule::Winding, Transform::identity(), None);
                     let mut paint = Paint::default();
                     paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.65 * al) as u8);
                     paint.anti_alias = true;
@@ -2809,6 +2898,25 @@ impl Panel {
         let s = self.scale;
         self.stage = (x, y, w, h);
         let (pw, ph) = ((w * s).round().max(1.0) as u32, (h * s).round().max(1.0) as u32);
+        // the usual case: only the island, put straight on the window (no big see-through picture to fill, draw on and blend over the window every time)
+        let direct = self.max_anim <= 0.001 && !self.preview.is_hidden();
+        if direct != self.stage_direct {
+            self.stage_direct = direct;
+            self.stage_valid = false;
+        }
+        if direct {
+            if self.stage_force || !self.stage_valid {
+                let _ = self.preview.render();
+                self.stage_force = false;
+                self.stage_valid = true;
+            }
+            let bob = self.island_bob();
+            let island = self.preview.last_picture();
+            let ox = ((pw as f32 - island.width() as f32) / 2.0).round();
+            self.canvas_at = (x * s + ox, y * s + (bob * s).round());
+            blit_over(pm, island, (x * s).round() as i32 + ox as i32, ((y + bob) * s).round() as i32);
+            return;
+        }
         if self.stage_pm.as_ref().map(|p| (p.width(), p.height())) != Some((pw, ph)) {
             // (re)build: a transparent picture for the island, to be put over the window's own background
             self.stage_bg = Pixmap::new(pw, ph);

@@ -286,11 +286,26 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                     // (1 = minimized)
                     let (cw, ch) = ((lp.0 & 0xFFFF) as i32, ((lp.0 >> 16) & 0xFFFF) as i32);
                     with_win(|w| {
+                        w.panel.set_visible(true);
                         w.resize(cw, ch);
                         w.draw();
                     });
+                } else {
+                    // minimized: nothing is drawn any more (the timer stops) until it comes back
+                    with_win(|w| {
+                        w.panel.set_visible(false);
+                        w.sync_timer();
+                    });
                 }
                 return LRESULT(0);
+            }
+            WM_ACTIVATE => {
+                // in front or not (the default handling still runs): a window behind another one draws only a few pictures a second
+                let active = (wp.0 & 0xFFFF) != 0;
+                with_win(|w| {
+                    w.panel.set_active(active);
+                    w.draw();
+                });
             }
             WM_GETMINMAXINFO => {
                 let dpi = GetDpiForSystem();
