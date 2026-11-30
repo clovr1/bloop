@@ -73,21 +73,31 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // pressing a capsule: the box becomes a circle, the switches part from it
+    // a page opened: Bloop peeks out from behind the card, from different sides
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
-    run(&mut p, 2.5);
-    p.set_page(3);
-    p.press(Id::Group(1));
-    p.set_page(3);
+    run(&mut p, 1.5);
+    p.set_page(1);
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     let mut t = 0.0f32;
-    for target in [0.1f32, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 1.05, 1.2, 1.6] {
+    for target in [1.6f32, 3.4, 5.2, 7.0, 9.4, 11.2] {
         while t < target {
             p.tick(1.0 / 60.0);
             t += 1.0 / 60.0;
         }
         p.render();
         frames.push(p.render().clone());
+    }
+    // pressing the tab "Lyrics": the round buttons pop away and the new ones grow
+    p.press(Id::Group(1));
+    for target in [0.1f32, 0.2, 0.35, 0.5, 0.7, 1.4] {
+        let mut tt = 0.0f32;
+        while tt < target {
+            p.tick(1.0 / 60.0);
+            tt += 1.0 / 60.0;
+        }
+        p.render();
+        frames.push(p.render().clone());
+        let _ = tt;
     }
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);
     let mut sheet = tiny_skia::Pixmap::new(fw * 3, fh * 4).unwrap();

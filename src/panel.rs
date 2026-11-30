@@ -237,6 +237,18 @@ pub struct Panel {
     bounce_t: f32,
     slosh: f32,
     drag_y0: f32,
+    /// the group whose things are on show (the group pressed takes over after the old things have popped away), and when it was pressed
+    group_shown: u8,
+    swap_t: f32,
+    /// the card's height as drawn (it eases to the height of what is on it)
+    sheet_disp: f32,
+    /// Bloop peeking out from behind the card: which side, how far out (0..1), what he is doing (0 coming out, 1 staying, 2 going back), for how long, and a little luck
+    peek_side: u8,
+    peek_k: f32,
+    peek_state: u8,
+    peek_clock: f32,
+    peek_hold: f32,
+    rng: u32,
     /// how far each satellite has stepped aside along the orbit to leave the open card free (radians), and where it is going
     sat_shift: [f32; 6],
     sat_shift_target: [f32; 6],
@@ -505,6 +517,15 @@ impl Panel {
             bounce_t: -10.0,
             slosh: 0.0,
             drag_y0: 0.0,
+            group_shown: 0,
+            swap_t: -10.0,
+            sheet_disp: 260.0,
+            peek_side: 0,
+            peek_k: 0.0,
+            peek_state: 0,
+            peek_clock: 0.0,
+            peek_hold: 4.0,
+            rng: 0x9e3779b9,
             sat_shift: [0.0; 6],
             sat_shift_target: [0.0; 6],
             demo_open_until: None,
@@ -834,6 +855,7 @@ impl Panel {
         self.open = true;
         if self.page != page.min(PAGES.len() as u8 - 1) {
             self.group = 0;
+            self.group_shown = 0;
         }
         self.page = page.min(PAGES.len() as u8 - 1);
         self.zoom_page = self.page;
@@ -1067,6 +1089,82 @@ impl Panel {
         }
         if self.t_anim - self.bounce_t < 0.9 {
             moving = true;
+        }
+        // the new group takes over once the old things have popped away
+        if self.group_shown != self.group && self.t_anim - self.swap_t >= 0.2 {
+            self.group_shown = self.group;
+            self.scroll = 0.0;
+            self.scroll_to = 0.0;
+            self.needs_full = true;
+        }
+        if self.t_anim - self.swap_t < 1.2 {
+            moving = true;
+        }
+        // the card's height eases to the height of what is on it
+        {
+            let d = self.sheet_h - self.sheet_disp;
+            if !self.open && self.zoom_t <= 0.0 {
+                self.sheet_disp = self.sheet_h;
+            } else if d.abs() > 0.4 {
+                self.sheet_disp += d * (1.0 - (-dt * 15.0).exp());
+                moving = true;
+            } else {
+                self.sheet_disp = self.sheet_h;
+            }
+        }
+        // Bloop peeks out from behind the card, now from one side, now from another
+        if self.open && self.zoom_t > 0.95 {
+            let sy = -self.scroll;
+            self.peek_clock += dt;
+            match self.peek_state {
+                0 => {
+                    self.peek_k = (self.peek_k + dt / 0.6).min(1.0);
+                    if self.peek_k >= 1.0 {
+                        self.peek_state = 1;
+                        self.peek_clock = 0.0;
+                        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+                        self.peek_hold = 3.5 + (self.rng >> 24) as f32 / 255.0 * 3.0;
+                    }
+                }
+                1 => {
+                    if self.peek_clock > self.peek_hold {
+                        self.peek_state = 2;
+                    }
+                }
+                _ => {
+                    self.peek_k = (self.peek_k - dt / 0.5).max(0.0);
+                    if self.peek_k <= 0.0 {
+                        // another place: not the same, and one that has room
+                        let mut next = self.peek_side;
+                        for _ in 0..16 {
+                            self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+                            let cand = ((self.rng >> 24) % 8) as u8;
+                            if cand != self.peek_side && self.peek_fits(cand, sy) {
+                                next = cand;
+                                break;
+                            }
+                        }
+                        self.peek_side = next;
+                        self.peek_state = 0;
+                    }
+                }
+            }
+            moving = moving || self.peek_state != 1;
+        } else if !self.open {
+            self.peek_k = (self.peek_k - dt / 0.3).max(0.0);
+            self.peek_state = 0;
+            self.peek_clock = 0.0;
+        } else if self.peek_state == 0 && self.peek_k <= 0.0 {
+            // (while the page is opening he slips behind the card; a place with room is chosen first)
+            let sy = -self.scroll;
+            if !self.peek_fits(self.peek_side, sy) {
+                for cand in [0u8, 1, 6, 7, 2, 3, 4, 5] {
+                    if self.peek_fits(cand, sy) {
+                        self.peek_side = cand;
+                        break;
+                    }
+                }
+            }
         }
         let now = self.t_anim;
         self.ripples.retain(|r| now - r.t0 < 0.55);
@@ -1469,13 +1567,13 @@ impl Panel {
         let mut card_region = (0, 0, 0, 0);
         let (card_x0, cw, _, card_top0) = self.open_layout(sy);
         let sw_ = cw + 36.0;
-        let sx = card_x0 + (1.0 - fade) * 36.0;
-        let card_top = card_top0 + bob;
+        let sx = card_x0;
+        let card_top = card_top0 + bob + (1.0 - fade) * 26.0;
         let ml = sx + 18.0;
         let tabs = groups(self.page);
         let tabs_h = if tabs.len() > 1 { 40.0 } else { 0.0 };
         if open {
-            let sh_h = self.sheet_h.max(80.0);
+            let sh_h = self.sheet_disp.max(80.0);
             self.card_rect = (sx, card_top, sw_, sh_h);
             card_region = (((sx - 30.0) * s).floor() as i32, ((card_top - 30.0) * s).floor() as i32, ((sw_ + 60.0) * s).ceil() as i32, ((sh_h + 80.0) * s).ceil() as i32);
             if let Some(layer) = self.take_layer(pw, ph, card_region) {
@@ -1510,8 +1608,12 @@ impl Panel {
         let mut y = card_top + 16.0 + tabs_h + (1.0 - fade) * 14.0;
         let mut card_end = card_top;
         // while the card is still growing the settings are drawn on their own layer, which fades in
+        // after a tab was pressed: the old things pop away (the non-round ones fade), then the new ones grow in
+        let swap_age = self.t_anim - self.swap_t;
+        let content_a = if swap_age < 1.2 { if swap_age < 0.2 { 1.0 - { let u = (swap_age / 0.2).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } } else { let u = ((swap_age - 0.2) / 0.3).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } } else { 1.0 };
+        let mut icon_draws: Vec<(Id, &'static str, u8, bool, f32, f32, f32, usize)> = Vec::new();
         let mut under = None;
-        if open && fade < 1.0 {
+        if open && (fade < 1.0 || content_a < 0.999 || (self.sheet_disp - self.sheet_h).abs() > 1.0) {
             if let Some(layer) = self.take_layer(pw, ph, card_region) {
                 under = Some(std::mem::replace(&mut pm, layer));
             }
@@ -1691,18 +1793,8 @@ impl Panel {
                     self.hot.push(Hot { id: *id, x, y: oy, w: iw, h: ih });
                 }
                 Piece::Icon { id, label, glyph, on } => {
-                    let t = self.want(*id, if *on { 1.0 } else { 0.0 });
-                    let e = t * t * (3.0 - 2.0 * t);
-                    let hov = self.hover == Some(*id);
-                    let (icx, icy, r) = (x + iw / 2.0, oy + 22.0, if hov { 22.0 } else { 20.0 });
-                    let off = mix(CARD, TEXT, if hov { 0.16 } else { 0.08 });
-                    let fill = mix(off, acc, e);
-                    rr(&mut pm, s, icx - r - 1.0, icy - r - 1.0, 2.0 * r + 2.0, 2.0 * r + 2.0, r + 1.0, mix(EDGE, acc, e), 1.0);
-                    rr(&mut pm, s, icx - r, icy - r, 2.0 * r, 2.0 * r, r, fill, 1.0);
-                    crate::glyphs::draw(&mut pm, *glyph, icx * s, icy * s, 24.0 * s, mix(DIM, on_acc, e), fill);
-                    let lab = self.fonts.fit(Weight::Regular, label, 9.5 * s, (iw + 6.0) * s);
-                    let lw = self.fonts.measure(Weight::Regular, &lab, 9.5 * s) / s;
-                    self.text_mid(&mut pm, Weight::Regular, &lab, icx - lw / 2.0, oy + 54.0, 9.5, if *on { TEXT } else { DIM });
+                    // (drawn after the rest, see below)
+                    icon_draws.push((*id, label, *glyph, *on, x, oy, iw, i));
                     self.hot.push(Hot { id: *id, x: x - 2.0, y: oy - 2.0, w: iw + 4.0, h: ih });
                 }
                 Piece::Orb(n, name, chosen) => {
@@ -1728,8 +1820,48 @@ impl Panel {
         card_end = card_end.max(y + line_h);
         if let Some(base) = under.take() {
             let layer = std::mem::replace(&mut pm, base);
-            composite_region(&mut pm, &layer, card_region, fade);
+            // (only inside the card: what has not fitted yet while the card changes height is not shown)
+            let clip = (((sx - 2.0) * s).floor() as i32, ((card_top - 2.0) * s).floor() as i32, ((sw_ + 4.0) * s).ceil() as i32, ((self.sheet_disp.max(80.0) + 4.0) * s).ceil() as i32);
+            composite_region(&mut pm, &layer, clip, fade * content_a);
             self.give_layer(layer, card_region);
+        }
+        // the round buttons: each pops away or grows in on its own (a little bubble that shrinks to nothing and a new one that swells with a small overshoot)
+        for (id, label, glyph, on, x, oy, iw, i) in icon_draws {
+            let enter = { let u = ((self.page_anim - 0.35 - 0.05 * i as f32) / 0.4).clamp(0.0, 1.0); if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.70158 * v * v * v + 1.70158 * v * v } };
+            let swap = if swap_age < 1.2 {
+                if swap_age < 0.2 {
+                    let u = ((swap_age - 0.035 * i as f32) / 0.16).clamp(0.0, 1.0);
+                    1.0 - u * u * (3.0 - 2.0 * u)
+                } else {
+                    let u = ((swap_age - 0.2 - 0.05 * i as f32) / 0.4).clamp(0.0, 1.0);
+                    if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.70158 * v * v * v + 1.70158 * v * v }
+                }
+            } else {
+                1.0
+            };
+            let sc = (enter * swap).max(0.0);
+            if sc < 0.03 || fade < 0.02 || oy + 44.0 > card_top + self.sheet_disp.max(80.0) + 2.0 {
+                continue;
+            }
+            let al = (sc * 1.3).min(1.0) * fade;
+            let t = self.want(id, if on { 1.0 } else { 0.0 });
+            let e = t * t * (3.0 - 2.0 * t);
+            let hov = self.hover == Some(id);
+            let (icx, icy) = (x + iw / 2.0, oy + 22.0);
+            let r = (if hov { 22.0 } else { 20.0 }) * sc;
+            let off = mix(CARD, TEXT, if hov { 0.16 } else { 0.08 });
+            let fill = mix(cream, mix(off, acc, e), al);
+            rr(&mut pm, s, icx - r - 1.0, icy - r - 1.0, 2.0 * r + 2.0, 2.0 * r + 2.0, r + 1.0, mix(cream, mix(EDGE, acc, e), al), 1.0);
+            rr(&mut pm, s, icx - r, icy - r, 2.0 * r, 2.0 * r, r, fill, 1.0);
+            if sc > 0.25 {
+                crate::glyphs::draw(&mut pm, glyph, icx * s, icy * s, 24.0 * s * sc, mix(cream, mix(DIM, on_acc, e), al), fill);
+            }
+            if sc > 0.55 {
+                let lab = self.fonts.fit(Weight::Regular, label, 9.5 * s, (iw + 6.0) * s);
+                let lw = self.fonts.measure(Weight::Regular, &lab, 9.5 * s) / s;
+                let col = mix(cream, if on { TEXT } else { DIM }, al);
+                self.text_mid(&mut pm, Weight::Regular, &lab, icx - lw / 2.0, oy + 54.0, 9.5, col);
+            }
         }
         if open {
             let measured = (y + line_h) - card_top + 16.0;
@@ -1766,7 +1898,7 @@ impl Panel {
                     let hint = hint.splitn(2, ": ").last().unwrap_or("").to_string();
                     let hint = self.fonts.fit(Weight::Regular, &hint, 12.0 * s, (w - 80.0) * s);
                     let hw = self.fonts.measure(Weight::Regular, &hint, 12.0 * s) / s;
-                    self.fonts.draw(&mut pm, Weight::Regular, &hint, (w / 2.0 - hw / 2.0) * s, (card_top + self.sheet_h + 26.0) * s, 12.0 * s, pal.dim, 1.0);
+                    self.fonts.draw(&mut pm, Weight::Regular, &hint, (w / 2.0 - hw / 2.0) * s, (card_top + self.sheet_disp + 26.0) * s, 12.0 * s, pal.dim, 1.0);
                 }
             }
         }
@@ -1879,19 +2011,48 @@ impl Panel {
     /// The open page: x of its card, the card's inner width, x of Bloop's place at its side, y of the card's top (with the scroll).
     fn open_layout(&self, sy: f32) -> (f32, f32, f32, f32) {
         let w = self.w;
-        let cw = (w - 170.0 - 60.0 - 36.0).clamp(250.0, 400.0);
-        let total = 170.0 + 24.0 + cw + 36.0;
-        let left = ((w - total) / 2.0).max(8.0);
-        (left + 194.0, cw, left + 85.0, STAGE_Y + 118.0 + self.stage_dy() + sy)
+        let cw = 300.0f32.min(w - 100.0).max(220.0);
+        let sw_ = cw + 36.0;
+        ((w - sw_) / 2.0, cw, 0.0, STAGE_Y + 150.0 + self.stage_dy() + sy)
     }
 
-    /// Bloop's place now: at home, or at the side of the open card (centre x, centre y, size).
-    fn mascot_now(&self, sy: f32) -> (f32, f32, f32) {
+    /// The places Bloop can peek from, round the card: eight of them. (hidden centre, peeking centre, which way his face turns) for place `side`.
+    fn peek_place(&self, side: u8, sy: f32) -> ((f32, f32), (f32, f32), (f32, f32)) {
+        let (x0, cw, _, top) = self.open_layout(sy);
+        let (w_, h_) = (cw + 36.0, self.sheet_disp.max(80.0));
+        let r = 56.0 * 0.8;
+        let mid_y = top + h_ * 0.6;
+        match side % 8 {
+            0 => ((x0 + 1.05 * r, mid_y), (x0 - 0.1 * r, mid_y), (-1.0, 0.0)),
+            1 => ((x0 + w_ - 1.05 * r, mid_y), (x0 + w_ + 0.1 * r, mid_y), (1.0, 0.0)),
+            2 => ((x0 + w_ * 0.2, top + 1.05 * r), (x0 + w_ * 0.2, top - 0.1 * r), (0.0, -1.0)),
+            3 => ((x0 + w_ * 0.8, top + 1.05 * r), (x0 + w_ * 0.8, top - 0.1 * r), (0.0, -1.0)),
+            4 => ((x0 + w_ * 0.2, top + h_ - 1.05 * r), (x0 + w_ * 0.2, top + h_ + 0.1 * r), (0.0, 1.0)),
+            5 => ((x0 + w_ * 0.8, top + h_ - 1.05 * r), (x0 + w_ * 0.8, top + h_ + 0.1 * r), (0.0, 1.0)),
+            6 => ((x0 + 1.0 * r, top + 1.0 * r), (x0 - 0.02 * r, top - 0.02 * r), (-0.7, -0.7)),
+            _ => ((x0 + w_ - 1.0 * r, top + 1.0 * r), (x0 + w_ + 0.02 * r, top - 0.02 * r), (0.7, -0.7)),
+        }
+    }
+
+    /// Is there room outside the card for him to peek from this place?
+    fn peek_fits(&self, side: u8, sy: f32) -> bool {
+        let (_, (px, py), _) = self.peek_place(side, sy);
+        let r = 56.0 * 0.8;
+        px - r >= 6.0 && px + r <= self.w - 6.0 && py - r >= STAGE_Y + 40.0 + self.stage_dy() + sy && py + r <= STAGE_Y + self.stage_h() - 6.0 + sy
+    }
+
+    /// Bloop's place now: at home, or behind the open card (peeking out of it); centre x, centre y, size, and how far his face is shifted.
+    fn mascot_now(&self, sy: f32) -> (f32, f32, f32, f32, f32) {
         let e = self.zoom_e();
         let (hx, hy) = self.mascot_home(sy);
-        let (_, _, ox, top) = self.open_layout(sy);
-        let oy = top + 112.0;
-        (hx + (ox - hx) * e, hy + (oy - hy) * e, 1.0 - 0.22 * e)
+        let (hid, pk, dir) = self.peek_place(self.peek_side, sy);
+        // how far out: coming out overshoots a little (a pop), going back is smooth
+        let t = self.peek_k.clamp(0.0, 1.0);
+        let pe = if self.peek_state == 0 { let u = t - 1.0; 1.0 + 2.2 * u * u * u + 1.2 * u * u } else { t * t * (3.0 - 2.0 * t) };
+        let (tx, ty) = (hid.0 + (pk.0 - hid.0) * pe, hid.1 + (pk.1 - hid.1) * pe);
+        let r = 56.0 * 0.8;
+        let sh = 0.78 * r * pe.clamp(0.0, 1.0) * e;
+        (hx + (tx - hx) * e, hy + (ty - hy) * e, 1.0 - 0.2 * e, dir.0 * sh, dir.1 * sh)
     }
 
     /// Where a page's label is (its top left corner): round Bloop, three on each side, level with the part of him it belongs to.
@@ -1972,9 +2133,10 @@ impl Panel {
     /// He wobbles, squishes when he is poked or a switch is flipped, and blinks now and then.
     fn draw_mascot(&mut self, pm: &mut Pixmap, sy: f32) {
         let s = self.scale;
-        let (mx, my, k) = self.mascot_now(sy);
+        let (mx, my, k, fdx, fdy) = self.mascot_now(sy);
         let t = self.t_anim;
         let my = my + (t * 1.2).sin() * 3.0;
+        let ze = self.zoom_e();
         let age = t - self.bounce_t;
         let (sq, happy) = if (0.0..0.8).contains(&age) { ((age * 13.0).sin() * (1.0 - age / 0.8) * 0.1, 1.0 - age / 0.8) } else { (0.0, 0.0) };
         let wob = (t * 1.7).sin() * 0.025;
@@ -1982,8 +2144,10 @@ impl Panel {
         let (rw, rh) = (r * (1.0 + sq + wob), r * (1.0 - sq - wob));
         let cream = [242, 234, 216];
         let orange = [255, 122, 36];
-        // a soft shadow on the floor
-        rr(pm, s, mx - r * 0.62, my + r + 10.0 * k, r * 1.24, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35);
+        // a soft shadow on the floor (only when he is at home)
+        if ze < 0.5 {
+            rr(pm, s, mx - r * 0.62, my + r + 10.0 * k, r * 1.24, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35 * (1.0 - ze * 2.0));
+        }
         // the bubble: a faint cream fill, a thin rim, a second fainter ring a little out
         rr(pm, s, mx - rw - 4.0, my - rh - 4.0, 2.0 * rw + 8.0, 2.0 * rh + 8.0, rh + 4.0, cream, 0.06);
         rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, cream, 0.95);
@@ -2004,9 +2168,17 @@ impl Panel {
         // the eyes: two dots that follow the mouse (a little way), and blink
         let ph = t % 4.3;
         let blink = if ph < 0.13 { ((ph - 0.065).abs() / 0.065).clamp(0.0, 1.0) } else { 1.0 };
-        let (look_x, look_y) = match self.mouse_l {
+        let (fx, fy) = (mx + fdx, my + fdy);
+        // he looks at the mouse; when it is not about, at the card
+        let (open_x, open_w, _, open_top) = self.open_layout(sy);
+        let target = match self.mouse_l {
+            Some(p) => Some(p),
+            None if ze > 0.5 => Some((open_x + (open_w + 36.0) / 2.0, open_top + self.sheet_disp / 2.0)),
+            None => None,
+        };
+        let (look_x, look_y) = match target {
             Some((px, py)) => {
-                let (vx, vy) = (px - mx, py - my);
+                let (vx, vy) = (px - fx, py - fy);
                 let d = (vx * vx + vy * vy).sqrt().max(1.0);
                 let f = (d / 220.0).min(1.0);
                 (vx / d * f * 9.0 * k, vy / d * f * 7.0 * k)
@@ -2014,13 +2186,13 @@ impl Panel {
             None => (0.0, 0.0),
         };
         for sd in [-1.0f32, 1.0] {
-            let (ex, ey) = (mx + sd * 20.0 * k + look_x, my - 6.0 * k + look_y);
+            let (ex, ey) = (fx + sd * 20.0 * k + look_x, fy - 6.0 * k + look_y);
             let (ew, eh) = (13.0 * k, 13.0 * k * blink.max(0.1));
             rr(pm, s, ex - ew / 2.0, ey - eh / 2.0, ew, eh, ew.min(eh) / 2.0, cream, 1.0);
         }
         // the smile (bigger right after a poke)
         {
-            let (cx, cy) = (mx + look_x * 0.5, my + 22.0 * k + look_y * 0.4);
+            let (cx, cy) = (fx + look_x * 0.5, fy + 22.0 * k + look_y * 0.4);
             let mut pb = PathBuilder::new();
             pb.move_to((cx - 15.0 * k) * s, cy * s);
             pb.quad_to(cx * s, (cy + (13.0 + 10.0 * happy) * k) * s, (cx + 15.0 * k) * s, cy * s);
@@ -2031,8 +2203,8 @@ impl Panel {
                 pm.stroke_path(&p, &paint, &Stroke { width: 4.2 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
             }
         }
-        // two little bubbles beside him
-        for (i, (dx, dy, br)) in [(-0.9f32, -0.55f32, 3.2f32), (0.95, -0.8, 2.4)].iter().enumerate() {
+        // two little bubbles beside him (at home)
+        for (i, (dx, dy, br)) in [(-0.9f32, -0.55f32, 3.2f32), (0.95, -0.8, 2.4)].iter().enumerate().filter(|_| ze < 0.3) {
             let fl = (t * 0.9 + i as f32 * 2.3).sin() * 3.0;
             let mut pb = PathBuilder::new();
             pb.push_circle((mx + dx * r) * s, (my + dy * r + fl) * s, br * k * s);
@@ -2309,7 +2481,7 @@ impl Panel {
             Row::LyrAnims(_) => Id::LyrAnim(0),
             Row::Themes(_) => Id::Theme(0),
         };
-        g[(self.group as usize).min(g.len() - 1)].1.iter().any(|i| same_kind(*i, id))
+        g[(self.group_shown as usize).min(g.len() - 1)].1.iter().any(|i| same_kind(*i, id))
     }
 
     /// Bring up the page and group that hold a control (so it can be pressed), if it is not on show.
@@ -2320,6 +2492,7 @@ impl Panel {
                 if ids.iter().any(|i| same_kind(*i, id)) {
                     self.set_page(page);
                     self.group = gi as u8;
+                    self.group_shown = gi as u8;
                     self.page_anim = 1.0;
                     self.zoom_t = 1.0;
                     return true;
@@ -2583,10 +2756,10 @@ impl Panel {
             }
             Some(Id::Group(n)) => {
                 if self.group != n {
+                    // the card stays where it is: the round buttons on it pop away one by one and the new ones grow in
                     self.group = n;
-                    // (the card stays; what is in it fades in again)
-                    self.page_anim = self.page_anim.min(0.3);
-                    self.pulse = (self.page, self.t_anim);
+                    self.swap_t = self.t_anim;
+                    self.bounce_t = self.t_anim;
                     self.needs_full = true;
                     self.scroll = 0.0;
                     self.scroll_to = 0.0;

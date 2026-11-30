@@ -136,6 +136,10 @@ fn main() {
             p.tick(1.0 / 60.0);
         }
         p.render();
+        for _ in 0..60 {
+            p.tick(1.0 / 60.0);
+        }
+        p.render();
         if let (0, Some((x, y))) = (page, p.center_of(island::panel::Id::Autostart)) {
             println!("{name}: Start with Windows is at {x:.0},{y:.0}");
         }

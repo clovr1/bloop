@@ -23,11 +23,14 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
 - **A new settings window, Bloop himself:** Bloop is a small soap bubble in the middle of the window (a thin cream rim, a shine, two dots for eyes
   that follow the mouse, a small orange smile; he wobbles, blinks, and squishes when you poke him or flip a switch), with the live island above him
-  and the six pages as labels on both sides, each joined to him by a thin line and with little bubbles rising from it. Press a label and Bloop moves
-  to the side while that page's cream card slides in: tabs for its groups (*Cards / Pills / Privacy* ...), its switches as round buttons (a picture
-  and a name, lit = orange; a lone switch is a row), and every slider as a **tank of water** you drag up and down (the water sloshes and bubbles rise;
-  the value is under it). Options and buttons are on the card too. Point at a button to read what it does. *Back* (or Bloop) goes back. The island in
-  this window is only shown, never touched: it opens by itself to show what you changed (lyrics, a notification, a pill ...) while the card steps aside.
+  and the six pages as labels on both sides, each joined to him by a thin line and with little bubbles rising from it. Press a label and Bloop slips
+  **behind the page's cream card** (centred under the island) and **peeks out from behind it**: now from the left, now from the right, from the top or
+  the bottom, or from a corner (he picks a place with room, stays a few seconds, ducks back and comes out somewhere else), looking at the mouse or at the card.
+  The card has tabs for its groups (*Cards / Pills / Privacy* ...), its switches as round buttons (a picture and a name, lit = orange; a lone switch is a
+  row) and every slider as a **tank of water** you drag up and down (the water sloshes and bubbles rise; the value is under it). Pressing another tab
+  does not move the card: the round buttons pop away one by one like bubbles and the new ones swell in, and the card eases to its new height. Options and buttons are on the card too.
+  Point at a button to read what it does. *Back* (or Bloop) goes back. The island in this window is only shown, never touched: it opens by itself to
+  show what you changed (lyrics, a notification, a pill ...) while the card is put away.
 - **One look, in the colours of Bloop:** the settings window is black like the island, flat (no coloured glows, no rainbow), with cream cards and one orange accent; there is no theme picker any more. The island itself stays black.
 - **One switch is a row:** a group with a single switch shows it as a row of the cream card; round buttons are for two or more. Long lines of text on the card wrap instead of being cut off.
 - **Soft sounds:** a page opens with a soft *bloop*, a switch goes on with a *plip* and off with a *tok*, poking Bloop makes a *bloop*. A big or maximized window keeps the whole scene in the middle.
