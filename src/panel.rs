@@ -1825,6 +1825,90 @@ impl Panel {
         let (pcx, pcy) = self.planet_center(sy);
         let dim = 1.0 - 0.65 * self.open_k;
         let live = self.open;
+        if live {
+            self.set_hot(Hot { id: Id::Planet, x: pcx - 52.0, y: pcy - 52.0, w: 104.0, h: 104.0 });
+        }
+        // the moons: the switches of the open group
+        let items = self.moon_items();
+        let extras = self.has_extras();
+        let n = items.len();
+        let dy = self.stage_dy();
+        let (rx, ry) = (((self.w / 2.0 - 90.0).min(215.0 + dy * 0.35)).max(120.0), 125.0f32 + dy * 0.2);
+        for (i, (id, label, glyph, on)) in items.into_iter().enumerate() {
+            let ang = if extras { -180.0 + (i as f32 + 1.0) * 180.0 / (n as f32 + 1.0) } else { -90.0 + 360.0 * (i as f32 + 0.5) / n as f32 - 180.0 }.to_radians();
+            let (tx, ty) = (pcx + rx * ang.cos(), pcy + ry * ang.sin());
+            let q = if self.open { ((self.page_anim - 0.55 - 0.07 * i as f32) / 0.5).clamp(0.0, 1.0) } else { ((ze - 0.3) / 0.6).clamp(0.0, 1.0) };
+            let k = if q >= 1.0 || !self.open { q } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
+            let (mx, my) = (pcx + (tx - pcx) * k, pcy + (ty - pcy) * k);
+            let alpha = q.min(pe) * dim;
+            if live {
+                self.set_hot(Hot { id, x: tx - 30.0, y: ty - 30.0, w: 60.0, h: 78.0 });
+            }
+            if alpha <= 0.01 {
+                continue;
+            }
+            let t = self.want(id, if on { 1.0 } else { 0.0 });
+            let e = t * t * (3.0 - 2.0 * t);
+            let hov = self.hover == Some(id);
+            // it is joined to the planet by a short bridge that pinches in and lets go as the drop moves away (the other way round when it goes back)
+            {
+                let t0 = self.want(id, if on { 1.0 } else { 0.0 });
+                let e0 = t0 * t0 * (3.0 - 2.0 * t0);
+                let bridge_col = mix(mix(CARD_HOVER, TEXT, 0.03), col, e0);
+                let (dx, dy_) = (mx - pcx, my - pcy);
+                let d = (dx * dx + dy_ * dy_).sqrt();
+                let rm = 27.0 * k.clamp(0.1, 1.1);
+                let rp_ = 52.0;
+                let (d0, d1) = (rp_ * 0.55, rp_ + rm + 30.0);
+                if d > 1.0 && d < d1 && pe > 0.0 {
+                    let sprog = ((d - d0) / (d1 - d0)).clamp(0.0, 1.0);
+                    let (ux, uy) = (dx / d, dy_ / d);
+                    let (nx, ny) = (-uy, ux);
+                    let hw = rm * 0.95 * (1.0 - sprog).powf(1.25);
+                    let hwe = (hw * 1.7).max(3.0).min(rm * 0.98).min(rp_ * 0.9);
+                    let ac = (rp_ * rp_ - hwe * hwe).max(0.0).sqrt();
+                    let bc = (rm * rm - hwe * hwe).max(0.0).sqrt();
+                    let a1 = (pcx + ux * ac + nx * hwe, pcy + uy * ac + ny * hwe);
+                    let a2 = (pcx + ux * ac - nx * hwe, pcy + uy * ac - ny * hwe);
+                    let b1 = (mx - ux * bc + nx * hwe, my - uy * bc + ny * hwe);
+                    let b2 = (mx - ux * bc - nx * hwe, my - uy * bc - ny * hwe);
+                    let (midx, midy) = ((a1.0 + b1.0) / 2.0, (a1.1 + b1.1) / 2.0);
+                    let c1 = (midx - nx * (hwe - hw), midy - ny * (hwe - hw));
+                    let (midx2, midy2) = ((a2.0 + b2.0) / 2.0, (a2.1 + b2.1) / 2.0);
+                    let c2 = (midx2 + nx * (hwe - hw), midy2 + ny * (hwe - hw));
+                    let mut pb = PathBuilder::new();
+                    pb.move_to(a1.0 * s, a1.1 * s);
+                    pb.quad_to(c1.0 * s, c1.1 * s, b1.0 * s, b1.1 * s);
+                    pb.line_to(b2.0 * s, b2.1 * s);
+                    pb.quad_to(c2.0 * s, c2.1 * s, a2.0 * s, a2.1 * s);
+                    pb.close();
+                    if let Some(path) = pb.finish() {
+                        let mut paint = Paint::default();
+                        paint.set_color_rgba8(bridge_col[0], bridge_col[1], bridge_col[2], (255.0 * pe * dim) as u8);
+                        paint.anti_alias = true;
+                        pm.fill_path(&path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+                    }
+                }
+            }
+            let squish = if hov && self.down == Some(id) { 0.9 } else { 1.0 };
+            let r = (if hov { 29.0 } else { 27.0 }) * k.clamp(0.1, 1.1) * squish;
+            // each one floats a little on its own beat, and wobbles
+            let ph = self.t_anim * 1.2 + i as f32 * 1.9;
+            let my = my + ph.sin() * 2.0;
+            let (rw, rh) = (r * (1.0 + 0.03 * (ph * 1.4).sin()), r * (1.0 - 0.03 * (ph * 1.4).sin()));
+            for (g, drop, a) in [(5.0, 6.0, 0.07f32), (2.0, 3.0, 0.1)] {
+                rr(pm, s, mx - rw - g, my - rh + drop - g * 0.4, 2.0 * (rw + g), 2.0 * (rh + g * 0.6), rh + g, [0, 0, 0], a * alpha);
+            }
+            let off = mix(CARD_HOVER, TEXT, if hov { 0.1 } else { 0.03 });
+            let fill = mix(off, col, e);
+            let rim = mix(mix(EDGE, TEXT, 0.15), mix(col, [255, 255, 255], 0.4), e);
+            rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, rim, alpha * (0.55 + 0.3 * e));
+            rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, fill, alpha);
+            crate::glyphs::draw(pm, glyph, mx * s, my * s, 24.0 * s, mix(DIM, on_col, e), fill);
+            let lab = self.fonts.fit(Weight::Regular, label, 10.5 * s, 92.0 * s);
+            let lw = self.fonts.measure(Weight::Regular, &lab, 10.5 * s) / s;
+            self.fonts.draw(pm, Weight::Regular, &lab, (mx - lw / 2.0) * s, (my + r + 15.0) * s, 10.5 * s, if on { TEXT } else { DIM }, alpha);
+        }
         // the planet: the satellite's rounded box turns into a circle while it flies to the middle (its writing fades into the planet's)
         {
             let m = { let u = (ze / 0.7).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
@@ -1857,81 +1941,6 @@ impl Panel {
                 let nw = self.fonts.measure(Weight::Bold, name, 11.5 * s) / s;
                 self.fonts.draw(pm, Weight::Bold, name, (mcx - nw / 2.0) * s, (mcy + 21.0) * s, 11.5 * s, on_col, ga);
             }
-        }
-        if live {
-            self.set_hot(Hot { id: Id::Planet, x: pcx - 52.0, y: pcy - 52.0, w: 104.0, h: 104.0 });
-        }
-        // the moons: the switches of the open group
-        let items = self.moon_items();
-        let extras = self.has_extras();
-        let n = items.len();
-        let dy = self.stage_dy();
-        let (rx, ry) = (((self.w / 2.0 - 90.0).min(215.0 + dy * 0.35)).max(120.0), 125.0f32 + dy * 0.2);
-        for (i, (id, label, glyph, on)) in items.into_iter().enumerate() {
-            let ang = if extras { -180.0 + (i as f32 + 1.0) * 180.0 / (n as f32 + 1.0) } else { -90.0 + 360.0 * (i as f32 + 0.5) / n as f32 - 180.0 }.to_radians();
-            let (tx, ty) = (pcx + rx * ang.cos(), pcy + ry * ang.sin());
-            let q = if self.open { ((self.page_anim - 0.55 - 0.07 * i as f32) / 0.5).clamp(0.0, 1.0) } else { ((ze - 0.3) / 0.6).clamp(0.0, 1.0) };
-            let k = if q >= 1.0 || !self.open { q } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
-            let (mx, my) = (pcx + (tx - pcx) * k, pcy + (ty - pcy) * k);
-            let alpha = q.min(pe) * dim;
-            if live {
-                self.set_hot(Hot { id, x: tx - 30.0, y: ty - 30.0, w: 60.0, h: 78.0 });
-            }
-            if alpha <= 0.01 {
-                continue;
-            }
-            let t = self.want(id, if on { 1.0 } else { 0.0 });
-            let e = t * t * (3.0 - 2.0 * t);
-            let hov = self.hover == Some(id);
-            // it is still joined to the planet by a neck that thins out and snaps (the other way round when it goes back)
-            if q < 0.97 && pe > 0.0 {
-                let t0 = self.want(id, if on { 1.0 } else { 0.0 });
-                let e0 = t0 * t0 * (3.0 - 2.0 * t0);
-                let neck_col = mix(mix(CARD_HOVER, TEXT, 0.03), col, e0);
-                let rm = 27.0 * (1.0 - q).powf(1.1);
-                let (nx, ny) = (mx, my);
-                // (joined little by little: segments of a line, thick at the ends and thin in the middle)
-                let n = 22;
-                let mut prev = (pcx, pcy, rm * 1.0);
-                for j in 1..=n {
-                    let t = j as f32 / n as f32;
-                    let waist = 0.28 + 0.72 * (2.0 * t - 1.0) * (2.0 * t - 1.0);
-                    let (px_, py_) = (pcx + (nx - pcx) * t, pcy + (ny - pcy) * t);
-                    let rj = rm * waist;
-                    if rj > 0.3 || prev.2 > 0.3 {
-                        let mut pb = PathBuilder::new();
-                        pb.move_to(prev.0 * s, prev.1 * s);
-                        pb.line_to(px_ * s, py_ * s);
-                        if let Some(path) = pb.finish() {
-                            let mut paint = Paint::default();
-                            let a = (255.0 * pe * dim).clamp(0.0, 255.0) as u8;
-                            paint.set_color_rgba8(neck_col[0], neck_col[1], neck_col[2], a);
-                            paint.anti_alias = true;
-                            let st = Stroke { width: (2.0 * (rj + prev.2) / 2.0).max(0.6) * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() };
-                            pm.stroke_path(&path, &paint, &st, Transform::identity(), None);
-                        }
-                    }
-                    prev = (px_, py_, rj);
-                }
-            }
-            let squish = if hov && self.down == Some(id) { 0.9 } else { 1.0 };
-            let r = (if hov { 29.0 } else { 27.0 }) * k.clamp(0.1, 1.1) * squish;
-            // each one floats a little on its own beat, and wobbles
-            let ph = self.t_anim * 1.2 + i as f32 * 1.9;
-            let my = my + ph.sin() * 2.0;
-            let (rw, rh) = (r * (1.0 + 0.03 * (ph * 1.4).sin()), r * (1.0 - 0.03 * (ph * 1.4).sin()));
-            for (g, drop, a) in [(5.0, 6.0, 0.07f32), (2.0, 3.0, 0.1)] {
-                rr(pm, s, mx - rw - g, my - rh + drop - g * 0.4, 2.0 * (rw + g), 2.0 * (rh + g * 0.6), rh + g, [0, 0, 0], a * alpha);
-            }
-            let off = mix(CARD_HOVER, TEXT, if hov { 0.1 } else { 0.03 });
-            let fill = mix(off, col, e);
-            let rim = mix(mix(EDGE, TEXT, 0.15), mix(col, [255, 255, 255], 0.4), e);
-            rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, rim, alpha * (0.55 + 0.3 * e));
-            rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, fill, alpha);
-            crate::glyphs::draw(pm, glyph, mx * s, my * s, 24.0 * s, mix(DIM, on_col, e), fill);
-            let lab = self.fonts.fit(Weight::Regular, label, 10.5 * s, 92.0 * s);
-            let lw = self.fonts.measure(Weight::Regular, &lab, 10.5 * s) / s;
-            self.fonts.draw(pm, Weight::Regular, &lab, (mx - lw / 2.0) * s, (my + r + 15.0) * s, 10.5 * s, if on { TEXT } else { DIM }, alpha);
         }
         // the tabs of the groups (under the island)
         let g = groups(page);
