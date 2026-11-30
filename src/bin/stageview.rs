@@ -73,31 +73,13 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // the maximized-window demo: the window rises and grows, then the island turns into a notch
-    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
-    run(&mut p, 1.5);
-    p.set_page(3);
-    run(&mut p, 1.0);
-    let _ = p.press(Id::MaxOpt(2));
-    let _ = p.press(Id::MaxOpt(0));
-    let mut tt = 0.0f32;
-    let mut k = 0;
-    for target in [0.15f32, 0.3, 0.45, 0.6, 0.8, 1.2] {
-        while tt < target {
-            p.tick(1.0 / 60.0);
-            let _ = p.frame();
-            tt += 1.0 / 60.0;
-        }
-        shot(&mut p, format!("{out}/stage_max_{k}.png"));
-        k += 1;
-    }
     // a page opening: the first moments
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 1.5);
     p.set_page(3);
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     let mut t = 0.0f32;
-    for target in [0.1f32, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1.0, 1.3, 1.8, 2.6] {
+    for target in [0.05f32, 0.1, 0.16, 0.22, 0.3, 0.38, 0.46, 0.55, 0.65, 0.8, 1.2, 2.0] {
         while t < target {
             p.tick(1.0 / 60.0);
             t += 1.0 / 60.0;

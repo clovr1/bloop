@@ -1061,7 +1061,7 @@ impl Panel {
             let target = if self.open { 1.0 } else { 0.0 };
             let d = target - self.zoom_t;
             if d.abs() > 0.0005 {
-                let step = dt / if self.open { 0.95 } else { 0.8 };
+                let step = dt / if self.open { 0.65 } else { 0.5 };
                 self.zoom_t = if d.abs() <= step { target } else { self.zoom_t + step * d.signum() };
                 moving = true;
             }
@@ -1597,10 +1597,12 @@ impl Panel {
         let (acc, on_acc) = ([255, 106, 26], [26, 14, 6]);
         // the cream card of the open page: tabs for its groups, then its switches (round buttons), tanks, options and buttons
         let ze = self.zoom_e();
-        let fade = if self.open { ((self.page_anim - 0.3) / 0.35).clamp(0.0, 1.0).min(ze) } else { ze };
-        let fade = fade * (1.0 - self.open_k).clamp(0.0, 1.0);
+        // the card pops out of Bloop: a small solid circle at his middle that grows (with a little overshoot) to the card; its contents fade in at the end
+        let zt = self.zoom_t.clamp(0.0, 1.0);
+        let grow = { let u = ((zt - 0.12) / 0.6).clamp(0.0, 1.0); if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.2 * v * v * v + 1.2 * v * v } };
+        let fade = { let u = ((zt - 0.62) / 0.3).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } * (1.0 - self.open_k).clamp(0.0, 1.0);
         // (while the island is open by itself the card is not drawn at all: no ghost of it behind the island)
-        let open = (self.zoom_t > 0.001 || self.open) && fade > 0.02;
+        let open = (self.zoom_t > 0.001 || self.open) && grow > 0.01 && (1.0 - self.open_k) > 0.02;
         let bob = 0.0f32;
         // the card is drawn on a layer of its own, so that its part over the stage can be put back over the moving island
         let mut card_base = None;
@@ -1608,7 +1610,7 @@ impl Panel {
         let (card_x0, cw, _, card_top0) = self.open_layout(sy);
         let sw_ = cw + 36.0;
         let sx = card_x0;
-        let card_top = card_top0 + bob + (1.0 - fade) * 26.0;
+        let card_top = card_top0 + bob;
         let ml = sx + 18.0;
         let tabs = groups(self.page);
         let tabs_h = if tabs.len() > 1 { 40.0 } else { 0.0 };
@@ -1619,14 +1621,17 @@ impl Panel {
             if let Some(layer) = self.take_layer(pw, ph, card_region) {
                 card_base = Some(std::mem::replace(&mut pm, layer));
             }
-            // the card comes up as a solid thing (it grows a little and is opaque at once: nothing shows through it), its contents fade in
-            let ca = (fade * 5.0).min(1.0);
-            let g = 0.88 + 0.12 * fade;
-            let (gw, gh) = (sw_ * g, sh_h * g);
-            let (gx, gy) = (sx + (sw_ - gw) / 2.0, card_top + (sh_h - gh) / 2.0);
-            rr(&mut pm, s, gx - 7.0, gy - 1.0, gw + 14.0, gh + 14.0, 30.0, [0, 0, 0], 0.16 * ca);
-            rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, 25.0, EDGE, 0.8 * ca);
-            rr(&mut pm, s, gx, gy, gw, gh, 24.0, cream, ca);
+            // (solid from the first moment: nothing shows through it)
+            let (hx, hy) = self.mascot_home(sy);
+            let pe = grow.clamp(0.0, 1.0);
+            let (fx, fy) = (sx + sw_ / 2.0, card_top + sh_h / 2.0);
+            let (cxx, cyy) = (hx + (fx - hx) * pe, hy + (fy - hy) * pe);
+            let (gw, gh) = (30.0 + (sw_ - 30.0) * grow, 30.0 + (sh_h - 30.0) * grow);
+            let (gx, gy) = (cxx - gw / 2.0, cyy - gh / 2.0);
+            let rad = (15.0 + 9.0 * pe).min(gw / 2.0).min(gh / 2.0);
+            rr(&mut pm, s, gx - 7.0, gy - 1.0, gw + 14.0, gh + 14.0, rad + 6.0, [0, 0, 0], 0.16);
+            rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, rad + 1.0, EDGE, 0.8);
+            rr(&mut pm, s, gx, gy, gw, gh, rad, cream, 1.0);
             self.card_hot.0 = self.hot.len();
             // the tabs of the groups
             if tabs.len() > 1 {
@@ -1650,7 +1655,7 @@ impl Panel {
         let _ = (CARD, TEXT, DIM);
         let pieces = if open { self.pieces(&rows) } else { Vec::new() };
         let mut x = ml;
-        let mut y = card_top + 16.0 + tabs_h + (1.0 - fade) * 14.0;
+        let mut y = card_top + 16.0 + tabs_h;
         let mut card_end = card_top;
         // while the card is still growing the settings are drawn on their own layer, which fades in
         // after a tab was pressed: the old things pop away (the non-round ones fade), then the new ones grow in
@@ -2021,7 +2026,7 @@ impl Panel {
             let t = "Pick a page. The island answers.";
             let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
             let ty = (self.mascot_home(sy).1 + 112.0) * s;
-            let a = 0.75 * (1.0 - self.zoom_e());
+            let a = 0.75 * (1.0 - { let u = (self.zoom_t / 0.2).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) });
             if a > 0.01 {
                 self.fonts.draw(pm, Weight::Regular, t, (self.w / 2.0) * s - tw / 2.0, ty, 12.5 * s, pal.dim, a);
             }
@@ -2088,7 +2093,10 @@ impl Panel {
 
     /// Bloop's place now: at home, or behind the open card (peeking out of it); centre x, centre y, size, and how far his face is shifted.
     fn mascot_now(&self, sy: f32) -> (f32, f32, f32, f32, f32) {
-        let e = self.zoom_e();
+        let zt = self.zoom_t.clamp(0.0, 1.0);
+        let e = { let u = ((zt - 0.1) / 0.55).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+        // a little swell just before the pop
+        let swell = 1.0 + 0.14 * (std::f32::consts::PI * (zt / 0.2).clamp(0.0, 1.0)).sin();
         let (hx, hy) = self.mascot_home(sy);
         let (hid, pk, dir) = self.peek_place(self.peek_side, sy);
         // how far out: coming out overshoots a little (a pop), going back is smooth
@@ -2097,7 +2105,7 @@ impl Panel {
         let (tx, ty) = (hid.0 + (pk.0 - hid.0) * pe, hid.1 + (pk.1 - hid.1) * pe);
         let r = 56.0 * 0.8;
         let sh = 0.78 * r * pe.clamp(0.0, 1.0) * e;
-        (hx + (tx - hx) * e, hy + (ty - hy) * e, 1.0 - 0.2 * e, dir.0 * sh, dir.1 * sh)
+        (hx + (tx - hx) * e, hy + (ty - hy) * e, (1.0 - 0.2 * e) * swell, dir.0 * sh, dir.1 * sh)
     }
 
     /// Where a page's label is (its top left corner): round Bloop, three on each side, level with the part of him it belongs to.
@@ -2407,19 +2415,16 @@ impl Panel {
             let lift_k = self.sat_hov[page as usize];
             let (x, y0) = self.sat_pos(page, sy);
             let y = y0 - 3.0 * k - 3.0 * lift_k;
-            // opening a page: the label of it slips into Bloop (shrinking into his belly), the others fade
+            // opening a page: the labels burst outward from Bloop and fade fast (the pressed one too); coming back they are drawn in again
             let ze = self.zoom_e();
+            let zt = self.zoom_t.clamp(0.0, 1.0);
             let (mut x, mut y, mut alpha) = (x, y, 1.0f32);
-            if ze > 0.0 {
-                if page == self.zoom_page.min(5) {
-                    let (mx, my) = self.mascot_home(sy);
-                    let m = { let u = (ze / 0.55).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-                    x += (mx - SAT_W / 2.0 - x) * m;
-                    y += (my - SAT_H / 2.0 - y) * m;
-                    alpha = 1.0 - (ze / 0.5).clamp(0.0, 1.0);
-                } else {
-                    alpha = 1.0 - (ze / 0.7).clamp(0.0, 1.0);
-                }
+            if zt > 0.0 {
+                let (hx, hy) = self.mascot_home(sy);
+                let out = 1.0 + 0.32 * { let u = (zt / 0.45).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+                x = hx + (x + SAT_W / 2.0 - hx) * out - SAT_W / 2.0;
+                y = hy + (y + SAT_H / 2.0 - hy) * out - SAT_H / 2.0;
+                alpha = 1.0 - { let u = ((zt - 0.04) / 0.3).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
             }
             // a ring that spreads from the satellite that was just chosen
             let age = (self.t_anim - self.pulse.1) / 0.7;
@@ -2449,7 +2454,7 @@ impl Panel {
                 }
                 self.sat_cache[page as usize] = Some((kk, small));
             }
-            if ze < 0.5 && !self.open {
+            if self.zoom_t < 0.2 && !self.open {
                 let hot = Hot { id, x, y, w: SAT_W, h: SAT_H };
                 match self.hot.iter_mut().find(|r| r.id == id) {
                     Some(r) => *r = hot,
