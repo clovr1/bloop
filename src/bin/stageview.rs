@@ -79,7 +79,7 @@ fn main() {
     p.set_page(3);
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     let mut t = 0.0f32;
-    for target in [0.05f32, 0.1, 0.16, 0.22, 0.3, 0.38, 0.46, 0.55, 0.65, 0.8, 1.2, 2.0] {
+    for target in [0.12f32, 0.2, 0.28, 0.36, 0.45, 0.55, 0.68, 0.8, 0.92, 1.05, 1.4, 2.6] {
         while t < target {
             p.tick(1.0 / 60.0);
             t += 1.0 / 60.0;

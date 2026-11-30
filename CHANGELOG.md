@@ -23,7 +23,7 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
 - **A new settings window, Bloop himself:** Bloop is a small soap bubble in the middle of the window (a thin cream rim, a shine, two dots for eyes
   that follow the mouse, a small orange smile; he wobbles, blinks, and squishes when you poke him or flip a switch), with the live island above him
-  and the six pages as labels on both sides, each joined to him by a thin line and with little bubbles rising from it. Press a label and Bloop swells a little and **pops**: a cream circle bursts out of his middle and grows into the page's card (solid from the first moment), the labels fly outward and fade, and he slips
+  and the six pages as labels on both sides, each joined to him by a thin line and with little bubbles rising from it. Press a label and Bloop swells a little and **pops like a soap bubble** (a ring and little drops fly out), a cream circle comes out of where he was and grows into the page's card (solid from the first moment, about a second in all), the labels fly outward and fade, and he forms again
   **behind the card** (centred under the island) and **peeks out from behind it**: now from the left, now from the right, from the top or
   the bottom, or from a corner (he picks a place with room, stays a few seconds, ducks back and comes out somewhere else), looking at the mouse or at the card.
   The card has tabs for its groups (*Cards / Pills / Privacy* ...), its switches as round buttons (a picture and a name, lit = orange; a lone switch is a

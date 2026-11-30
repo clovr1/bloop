@@ -1061,7 +1061,7 @@ impl Panel {
             let target = if self.open { 1.0 } else { 0.0 };
             let d = target - self.zoom_t;
             if d.abs() > 0.0005 {
-                let step = dt / if self.open { 0.65 } else { 0.5 };
+                let step = dt / if self.open { 1.0 } else { 0.75 };
                 self.zoom_t = if d.abs() <= step { target } else { self.zoom_t + step * d.signum() };
                 moving = true;
             }
@@ -1153,7 +1153,7 @@ impl Panel {
             }
         }
         // Bloop peeks out from behind the card, now from one side, now from another
-        if self.open && self.zoom_t > 0.95 {
+        if self.open && self.zoom_t > 0.84 {
             let sy = -self.scroll;
             self.peek_clock += dt;
             match self.peek_state {
@@ -1599,8 +1599,8 @@ impl Panel {
         let ze = self.zoom_e();
         // the card pops out of Bloop: a small solid circle at his middle that grows (with a little overshoot) to the card; its contents fade in at the end
         let zt = self.zoom_t.clamp(0.0, 1.0);
-        let grow = { let u = ((zt - 0.12) / 0.6).clamp(0.0, 1.0); if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.2 * v * v * v + 1.2 * v * v } };
-        let fade = { let u = ((zt - 0.62) / 0.3).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } * (1.0 - self.open_k).clamp(0.0, 1.0);
+        let grow = { let u = ((zt - 0.27) / 0.55).clamp(0.0, 1.0); if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.2 * v * v * v + 1.2 * v * v } };
+        let fade = { let u = ((zt - 0.76) / 0.22).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } * (1.0 - self.open_k).clamp(0.0, 1.0);
         // (while the island is open by itself the card is not drawn at all: no ghost of it behind the island)
         let open = (self.zoom_t > 0.001 || self.open) && grow > 0.01 && (1.0 - self.open_k) > 0.02;
         let bob = 0.0f32;
@@ -2094,18 +2094,37 @@ impl Panel {
     /// Bloop's place now: at home, or behind the open card (peeking out of it); centre x, centre y, size, and how far his face is shifted.
     fn mascot_now(&self, sy: f32) -> (f32, f32, f32, f32, f32) {
         let zt = self.zoom_t.clamp(0.0, 1.0);
-        let e = { let u = ((zt - 0.1) / 0.55).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-        // a little swell just before the pop
-        let swell = 1.0 + 0.14 * (std::f32::consts::PI * (zt / 0.2).clamp(0.0, 1.0)).sin();
+        let back = |u: f32| { let u = u.clamp(0.0, 1.0); if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.2 * v * v * v + 1.2 * v * v } };
+        let sm = |u: f32| { let u = u.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
         let (hx, hy) = self.mascot_home(sy);
         let (hid, pk, dir) = self.peek_place(self.peek_side, sy);
-        // how far out: coming out overshoots a little (a pop), going back is smooth
+        // how far out of the card he is: coming out overshoots a little (a pop), going back is smooth
         let t = self.peek_k.clamp(0.0, 1.0);
-        let pe = if self.peek_state == 0 { let u = t - 1.0; 1.0 + 2.2 * u * u * u + 1.2 * u * u } else { t * t * (3.0 - 2.0 * t) };
+        let pe = if self.peek_state == 0 { back(t) } else { sm(t) };
         let (tx, ty) = (hid.0 + (pk.0 - hid.0) * pe, hid.1 + (pk.1 - hid.1) * pe);
         let r = 56.0 * 0.8;
-        let sh = 0.78 * r * pe.clamp(0.0, 1.0) * e;
-        (hx + (tx - hx) * e, hy + (ty - hy) * e, (1.0 - 0.2 * e) * swell, dir.0 * sh, dir.1 * sh)
+        let sh = 0.78 * r * pe.clamp(0.0, 1.0);
+        // a little swell just before the pop
+        let swell = 1.0 + 0.14 * (std::f32::consts::PI * (zt / 0.14).clamp(0.0, 1.0)).sin();
+        if self.open {
+            if zt < 0.14 {
+                (hx, hy, swell, 0.0, 0.0)
+            } else if zt < 0.84 {
+                // (popped: only the burst is drawn, see draw_mascot)
+                (hx, hy, 0.0, 0.0, 0.0)
+            } else {
+                // he forms again, peeking out from behind the card
+                (tx, ty, 0.8, dir.0 * sh, dir.1 * sh)
+            }
+        } else if zt > 0.85 {
+            // the card is being put away: he pops away from where he peeks
+            (tx, ty, 0.8 * sm((zt - 0.85) / 0.15), dir.0 * sh, dir.1 * sh)
+        } else if zt > 0.3 {
+            (hx, hy, 0.0, 0.0, 0.0)
+        } else {
+            // and forms again at home as the card goes
+            (hx, hy, back((0.3 - zt) / 0.3), 0.0, 0.0)
+        }
     }
 
     /// Where a page's label is (its top left corner): round Bloop, three on each side, level with the part of him it belongs to.
@@ -2188,8 +2207,45 @@ impl Panel {
         let s = self.scale;
         let (mx, my, k, fdx, fdy) = self.mascot_now(sy);
         let t = self.t_anim;
-        let my = my + (t * 1.2).sin() * 3.0;
         let ze = self.zoom_e();
+        // the pop: the bubble bursts into a ring and little drops that fly out and fade (just as the card comes out of him)
+        if self.open && self.zoom_t > 0.12 && self.zoom_t < 0.66 {
+            let p = ((self.zoom_t - 0.14) / 0.46).clamp(0.0, 1.0);
+            let (bx, by) = self.mascot_home(sy);
+            let cream = [242, 234, 216];
+            let r0 = 56.0;
+            let a = (1.0 - p).powf(1.3);
+            let mut ring = PathBuilder::new();
+            ring.push_circle(bx * s, by * s, r0 * (1.0 + 0.55 * p) * s);
+            if let Some(path) = ring.finish() {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(cream[0], cream[1], cream[2], (230.0 * a) as u8);
+                paint.anti_alias = true;
+                pm.stroke_path(&path, &paint, &Stroke { width: (3.0 * (1.0 - p) + 0.8) * s, ..Default::default() }, Transform::identity(), None);
+            }
+            for j in 0..12 {
+                let ang = j as f32 / 12.0 * std::f32::consts::TAU + 0.3;
+                let dist = r0 * (0.85 + 1.35 * p) * if j % 2 == 0 { 1.0 } else { 0.78 };
+                let (dx, dy) = (bx + ang.cos() * dist, by + ang.sin() * dist * 0.9);
+                let mut pb = PathBuilder::new();
+                pb.push_circle(dx * s, dy * s, (2.0 + 3.2 * (1.0 - p) + (j % 3) as f32 * 0.8) * s);
+                if let Some(path) = pb.finish() {
+                    let mut paint = Paint::default();
+                    paint.set_color_rgba8(cream[0], cream[1], cream[2], (210.0 * a) as u8);
+                    paint.anti_alias = true;
+                    pm.fill_path(&path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+                }
+            }
+        }
+        if k < 0.03 {
+            // (not taken out of the list - that would shift the places of the card's buttons - but made too small to press)
+            for r in self.hot.iter_mut().filter(|r| r.id == Id::Planet || r.id == Id::Poke) {
+                r.w = 0.0;
+                r.h = 0.0;
+            }
+            return;
+        }
+        let my = my + (t * 1.2).sin() * 3.0;
         let age = t - self.bounce_t;
         let (sq, happy) = if (0.0..0.8).contains(&age) { ((age * 13.0).sin() * (1.0 - age / 0.8) * 0.1, 1.0 - age / 0.8) } else { (0.0, 0.0) };
         let wob = (t * 1.7).sin() * 0.025;
@@ -2271,7 +2327,12 @@ impl Panel {
         // pressing him: a poke when he is at home, the way back when a page is open
         // (replaced where it is, never taken out and put at the end: that would shift the places of the card's own buttons in the list)
         // (while the card is put away for the island's demonstration he is not pressable: his hidden half must not catch presses meant for nothing)
-        if !self.open || self.open_k < 0.2 {
+        if k <= 0.5 || (self.open && self.open_k >= 0.2) {
+            for r in self.hot.iter_mut().filter(|r| r.id == Id::Planet || r.id == Id::Poke) {
+                r.w = 0.0;
+                r.h = 0.0;
+            }
+        } else {
             let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r - 8.0, y: my - r - 8.0, w: 2.0 * r + 16.0, h: 2.0 * r + 16.0 };
             self.set_hot(hot);
         }
