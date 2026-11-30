@@ -742,6 +742,24 @@ impl Ui {
         self.lyrics_on && self.lyr_status == LyrStatus::Ready && self.lyr_synced
     }
 
+    /// How much of the lit line has been sung (0..1), for the karaoke wipe. A synced file only gives where a line starts, not where it ends, so the
+    /// time it takes to sing is estimated from its length (about 12 letters a second), and never longer than the gap to the next line: that way the
+    /// wipe has finished when the singer stops, and waits through a pause before the next line.
+    fn line_wipe(&self) -> f32 {
+        if !(self.lyr_synced && self.lyr_idx >= 0 && (self.lyr_idx as usize) < self.lyr_lines.len()) {
+            return 1.0;
+        }
+        let i = self.lyr_idx as usize;
+        let t0 = self.lyr_lines[i].t;
+        let t1 = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(t0 + 6.0);
+        let letters = self.lyr_lines[i].text.chars().filter(|c| !c.is_whitespace()).count() as f32;
+        let gap = (t1 - t0).max(0.3);
+        let est = (letters * 0.105 + 0.5).max(0.8);
+        let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
+        let pos = self.position() as f32 + 0.15 + LYRICS_SHIFT;
+        ((pos - t0) / sung).clamp(0.0, 1.0)
+    }
+
     fn lyr_view(&self) -> bool {
         self.lyrics_on && self.mode() == Mode::Open
     }
@@ -1516,7 +1534,7 @@ impl Ui {
             return Need::Rest;
         }
         // the karaoke wipe moves every frame
-        if self.lyr_view() && self.cfg.lyrics_anim == 1 && self.media.playing && self.lyr_synced && self.lyr_status == LyrStatus::Ready && self.lyr_idx >= 0 {
+        if (self.lyr_view() || (self.lyric_line_active() && self.mode() == Mode::Play && !self.line_text.is_empty())) && self.cfg.lyrics_anim == 1 && self.media.playing && self.lyr_synced && self.lyr_status == LyrStatus::Ready && self.lyr_idx >= 0 {
             return Need::Fast;
         }
         if self.card.is_some() || self.bubble.is_some() || !self.queue.is_empty() || self.gap > 0.0 {
@@ -2159,7 +2177,16 @@ impl Ui {
                 let text = self.fonts.fit(Weight::Semibold, &self.line_text, px * s, (w - l - r) * s);
                 let tw = self.fonts.measure(Weight::Semibold, &text, px * s);
                 let cx = (x0 + l + x0 + w - r) / 2.0 * s;
-                self.fonts.draw(&mut self.pm, Weight::Semibold, &text, cx - tw / 2.0, (y0 + h / 2.0 + base + (1.0 - t) * 9.0 * (px / 14.0)) * s, px * s, WHITE, show * t * (1.0 - p_open));
+                let (tx, ty, ta) = (cx - tw / 2.0, (y0 + h / 2.0 + base + (1.0 - t) * 9.0 * (px / 14.0)) * s, show * t * (1.0 - p_open));
+                if self.cfg.lyrics_anim == 1 && self.lyr_synced && self.lyr_idx >= 0 {
+                    // karaoke: the words of the line turn bright one after the other, left to right
+                    let soft = 12.0 * s;
+                    let edge = tx + tw * self.line_wipe();
+                    let edge = if self.line_wipe() >= 1.0 { tx + tw + soft } else { edge };
+                    self.fonts.draw_sweep(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, WHITE, ta, None, edge, soft, 0.42);
+                } else {
+                    self.fonts.draw(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, WHITE, ta);
+                }
             }
 
             let a_open = smooth((p_open - 0.5) / 0.5);
@@ -2571,19 +2598,7 @@ impl Ui {
                 // the lit line's progress (for the karaoke wipe). A synced file only gives where a line starts, not where it ends, so the time
                 // it takes to sing is estimated from its length (about 12 letters a second), and never longer than the gap to the next line:
                 // that way the wipe has finished when the singer stops, and waits through a pause before the next line.
-                let wipe = if style == 3 && self.lyr_synced && self.lyr_idx >= 0 {
-                    let i = self.lyr_idx as usize;
-                    let t0 = self.lyr_lines[i].t;
-                    let t1 = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(t0 + 6.0);
-                    let letters = self.lyr_lines[i].text.chars().filter(|c| !c.is_whitespace()).count() as f32;
-                    let gap = (t1 - t0).max(0.3);
-                    let est = (letters * 0.105 + 0.5).max(0.8);
-                    let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
-                    let pos = self.position() as f32 + 0.15 + LYRICS_SHIFT;
-                    ((pos - t0) / sung).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
+                let wipe = if style == 3 && self.lyr_synced && self.lyr_idx >= 0 { self.line_wipe() } else { 1.0 };
                 for (i, b) in self.lyr_blocks.iter().enumerate() {
                     let by = top + b.top - scroll;
                     if by + b.h < top - 4.0 || by > bottom + 4.0 {

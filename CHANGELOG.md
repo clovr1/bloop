@@ -32,12 +32,12 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   Point at a button to read what it does. *Back* (or Bloop) goes back. The island in this window is only shown, never touched: it opens by itself to
   show what you changed (lyrics, a notification, a pill ...) while the card is put away.
 - **The maximized-window demo is a proper window:** under the notch there is now a window with its title bar (app icon, title, minimize / maximize / close) and the first lines of its page, instead of a plain grey bar.
+- **Karaoke in the pill:** with *Karaoke* chosen, the line of lyrics in the island's pill (when it is not open) now lights up word by word, left to right, as it is sung, like in the open player.
 - **Fixed: buttons of the card did not react:** while Bloop floated, the list of places to press was reshuffled every picture, so one or two of the card's buttons or tabs could stop answering. They always answer now (a test clicks every label, tab and button with a real mouse).
 - **One look, in the colours of Bloop:** the settings window is black like the island, flat (no coloured glows, no rainbow), with cream cards and one orange accent; there is no theme picker any more. The island itself stays black.
 - **One switch is a row:** a group with a single switch shows it as a row of the cream card; round buttons are for two or more. Long lines of text on the card wrap instead of being cut off.
 - **Soft sounds:** a page opens with a soft *bloop*, a switch goes on with a *plip* and off with a *tok*, poking Bloop makes a *bloop*. A big or maximized window keeps the whole scene in the middle.
-- **The island shows it by itself:** choose *Karaoke* (or switch *Lyrics button* on) and the live island opens on its own and plays a few lines of lyrics the way you chose; the
-  volume slider option opens it too. The demo buttons under the stage are gone: nothing to start by hand. While the island is open the satellites go a little wider, step back and dim.
+- **The island shows it by itself:** choose *Karaoke* or *Smooth* (or switch *Lyrics button* on) and the live island shows the lyrics in its pill for a few seconds, in the style you chose, without opening and without covering the card; the volume option in the player section opens the player instead. The demo buttons under the stage are gone: nothing to start by hand.
 - **Other settings are shown off too:** switch on *Status pills*, *Copied pill*, *Download pill*, *Microphone and camera dot* or *Bluetooth
   device pills* and the live island shows that pill at once; change a *Notifications* setting (or how long a card stays) and it shows a notification;
   pick a *maximized window* option or switch on *Hide for full-screen apps* and it pretends for a few seconds; switch on *Pill face* and the face

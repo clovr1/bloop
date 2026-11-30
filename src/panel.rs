@@ -255,6 +255,8 @@ pub struct Panel {
     /// a short opening of the live island to show what a setting does (until when, and whether it switched the lyrics on)
     demo_open_until: Option<f32>,
     demo_lyrics: bool,
+    /// does the short demonstration open the island (the player), or only show it as it is (the lyrics in the pill)?
+    demo_island: bool,
     preview_pct: u32,
     /// where the preview stage is (logical) and where the island's own picture starts inside the window (physical)
     stage: (f32, f32, f32, f32),
@@ -530,6 +532,7 @@ impl Panel {
             sat_shift_target: [0.0; 6],
             demo_open_until: None,
             demo_lyrics: false,
+            demo_island: true,
             preview_pct: 100,
             stage: (0.0, 0.0, 0.0, 0.0),
             canvas_at: (0.0, 0.0),
@@ -709,8 +712,8 @@ impl Panel {
             }
             Id::Sounds | Id::Volume if s.sounds => self.preview.play_sound(Sound::Notify),
             // the island opens by itself and shows it
-            Id::LyrAnim(_) if s.lyrics_button => self.demo_open(5.5, true),
-            Id::Lyrics if s.lyrics_button => self.demo_open(4.5, true),
+            Id::LyrAnim(_) if s.lyrics_button => self.demo_lyrics_pill(11.0),
+            Id::Lyrics if s.lyrics_button => self.demo_lyrics_pill(8.0),
             Id::PlayerVolume if s.player_volume => self.demo_open(3.0, false),
             _ => {}
         }
@@ -718,6 +721,7 @@ impl Panel {
 
     /// Open the live island by itself for a few seconds (the lyrics on, starting at the beginning of a line, if asked).
     fn demo_open(&mut self, secs: f32, lyrics: bool) {
+        self.demo_island = true;
         self.demo_open_until = Some(self.t_anim + secs);
         if lyrics {
             self.preview.set_media(MediaInfo { active: true, title: "Midnight Drive".into(), artist: "The Islanders".into(), playing: true, pos: 53.7, dur: 214.0 });
@@ -725,6 +729,18 @@ impl Panel {
                 self.preview.toggle_lyrics();
                 self.demo_lyrics = true;
             }
+        }
+        self.stage_force = true;
+    }
+
+    /// Show the lyrics in the island's pill (it does not open): a line moves in, or the words light up, in the style that was chosen.
+    fn demo_lyrics_pill(&mut self, secs: f32) {
+        self.demo_island = false;
+        self.demo_open_until = Some(self.t_anim + secs);
+        self.preview.set_media(MediaInfo { active: true, title: "Midnight Drive".into(), artist: "The Islanders".into(), playing: true, pos: 53.3, dur: 214.0 });
+        if !self.preview.lyrics_showing() {
+            self.preview.toggle_lyrics();
+            self.demo_lyrics = true;
         }
         self.stage_force = true;
     }
@@ -1066,8 +1082,10 @@ impl Panel {
                     self.preview.set_cursor(None);
                 }
             } else {
-                let (pw_, _) = self.preview.size_px();
-                self.preview.set_cursor(Some((pw_ as f32 / 2.0, (crate::ui::TOP + 20.0) * self.preview_sc)));
+                if self.demo_island {
+                    let (pw_, _) = self.preview.size_px();
+                    self.preview.set_cursor(Some((pw_ as f32 / 2.0, (crate::ui::TOP + 20.0) * self.preview_sc)));
+                }
                 moving = true;
             }
         }
