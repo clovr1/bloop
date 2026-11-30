@@ -57,6 +57,15 @@ fn main() {
     p.set_page(1);
     run(&mut p, 1.2);
     shot(&mut p, format!("{out}/stage_small.png"));
+    // pages with a single switch: it is a row of the card
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut p, 1.5);
+    p.set_page(5);
+    run(&mut p, 1.5);
+    shot(&mut p, format!("{out}/stage_updates.png"));
+    p.set_page(4);
+    run(&mut p, 1.5);
+    shot(&mut p, format!("{out}/stage_sound.png"));
     // a big window (maximized)
     let mut p = Panel::new(1.0, Settings::default(), true, (1600, 1000));
     run(&mut p, 2.0);

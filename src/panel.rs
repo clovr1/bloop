@@ -901,7 +901,7 @@ impl Panel {
                     ("Check now".to_string(), 0)
                 };
                 let mut rows = vec![
-                    Row::Toggle(Id::CheckUpd, "Check for updates automatically", "Every 6 hours, from GitHub", s.check_updates),
+                    Row::Toggle(Id::CheckUpd, "Check automatically", "Every 6 hours, from GitHub", s.check_updates),
                     Row::Button(Id::CheckNow, "Bloop", format!("Version {} - {}", crate::version::VERSION, self.status), label, style),
                 ];
                 // only for whoever builds Bloop: a file named developer.txt in %APPDATA%\DynamicIsland turns this on
@@ -1475,7 +1475,11 @@ impl Panel {
                 continue;
             }
             let (iw, ih, newline) = match pc {
-                Piece::Heading(_) | Piece::Text(_) => (cw, 22.0, true),
+                Piece::Heading(_) => (cw, 22.0, true),
+                Piece::Text(t) => {
+                    let n = self.wrap_lines(t, cw, 12.0).len().max(1) as f32;
+                    (cw, 6.0 + 16.0 * n, true)
+                }
                 Piece::Chip { .. } => (cw, 40.0, false),
                 Piece::Action { label, .. } => (self.fonts.measure(Weight::Semibold, label, 13.0 * s) / s + 32.0, 34.0, false),
                 Piece::Dial { .. } => (cw, 46.0, false),
@@ -1504,8 +1508,9 @@ impl Panel {
                     self.fonts.draw(&mut pm, Weight::Semibold, &t.to_uppercase(), x * s, (oy + 15.0) * s, 10.5 * s, DIM, 1.0);
                 }
                 Piece::Text(t) => {
-                    let t = self.fonts.fit(Weight::Regular, t, 12.0 * s, iw * s);
-                    self.fonts.draw(&mut pm, Weight::Regular, &t, x * s, (oy + 15.0) * s, 12.0 * s, DIM, 1.0);
+                    for (li, line) in self.wrap_lines(t, iw, 12.0).iter().enumerate() {
+                        self.fonts.draw(&mut pm, Weight::Regular, line, x * s, (oy + 15.0 + 16.0 * li as f32) * s, 12.0 * s, DIM, 1.0);
+                    }
                 }
                 Piece::Chip { id, label, desc, on, radio } => {
                     // a card: the name and what it does on the left, a switch (or a round choice dot) on the right
@@ -1783,6 +1788,9 @@ impl Panel {
     /// The switches of the open group (they are the planet's moons): id, name, picture, on.
     fn moon_items(&self) -> Vec<(Id, &'static str, u8, bool)> {
         let rows = self.rows();
+        if !self.switches_are_moons(&rows) {
+            return Vec::new();
+        }
         rows.iter()
             .filter(|r| self.in_group(r))
             .filter_map(|r| match r {
@@ -1798,7 +1806,33 @@ impl Panel {
     /// Has the open group anything that is not a switch (sliders, options, buttons)? Those go on a small card under the planet.
     fn has_extras(&self) -> bool {
         let rows = self.rows();
-        rows.iter().any(|r| self.in_group(r) && !matches!(r, Row::Toggle(..)))
+        let moons = self.switches_are_moons(&rows);
+        rows.iter().any(|r| self.in_group(r) && (!matches!(r, Row::Toggle(..)) || !moons))
+    }
+
+    /// A line of text broken into lines that fit `width` (logical px) at `size`: at spaces, and after " - " if it fits better.
+    fn wrap_lines(&mut self, text: &str, width: f32, size: f32) -> Vec<String> {
+        let s = self.scale;
+        let mut lines: Vec<String> = Vec::new();
+        let mut cur = String::new();
+        for word in text.split(' ') {
+            let trial = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+            if cur.is_empty() || self.fonts.measure(Weight::Regular, &trial, size * s) / s <= width {
+                cur = trial;
+            } else {
+                lines.push(std::mem::take(&mut cur));
+                cur = word.to_string();
+            }
+        }
+        if !cur.is_empty() {
+            lines.push(cur);
+        }
+        lines
+    }
+
+    /// Two or more switches in the open group are moons; a single one is only a row on the card.
+    fn switches_are_moons(&self, rows: &[Row]) -> bool {
+        rows.iter().filter(|r| self.in_group(r) && matches!(r, Row::Toggle(..))).count() >= 2
     }
 
     fn set_hot(&mut self, hot: Hot) {
@@ -2314,9 +2348,13 @@ impl Panel {
                 continue;
             }
             match r {
-                Row::Toggle(id, _, _, on) => {
-                    let (label, glyph) = icon_for(*id);
-                    out.push(Piece::Icon { id: *id, label, glyph, on: *on });
+                Row::Toggle(id, title, desc, on) => {
+                    if self.switches_are_moons(rows) {
+                        let (label, glyph) = icon_for(*id);
+                        out.push(Piece::Icon { id: *id, label, glyph, on: *on });
+                    } else {
+                        out.push(Piece::Chip { id: *id, label: title.to_string(), desc: desc.to_string(), on: *on, radio: false });
+                    }
                 }
                 Row::Slider(id, title, _, v, lo, hi, text) => {
                     let (val, unit) = match text.split_once(' ') {
