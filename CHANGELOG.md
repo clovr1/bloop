@@ -22,13 +22,14 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
 - **A new settings window, the solar system:** the live island sits in the middle of the window and the six pages go round it, slowly, as capsules
-  (an icon, the name, a line of what is set), each pulling a faint comet tail of dots behind it. They stop when the mouse is on one.
+  (an icon, the name, a line of what is set), with little bubbles rising from each. They stop when the mouse is on one.
   Press a capsule and the window **zooms into that page**: the capsule flies to the middle and becomes a planet, the other capsules fade back, the
   island moves up and gets smaller, and the page's switches fly out of the planet as round buttons (its moons: a picture and a name, lit = on).
   A page with more than one group (*Cards / Pills / Privacy* ...) has tabs under the island; sliders, options and buttons are on a small cream
   card under the planet. Point at a button to read what it does. *Back* (or the planet) zooms out again. When the window opens the capsules fly
   out from behind the island one after another. The island in this window is only shown, never touched.
-- **One look:** the settings window is a neutral dark with an orange accent and cream cards (the brand colours); there is no theme picker any more. The island itself stays black.
+- **One look, in the colours of Bloop:** the settings window is black like the island, flat (no coloured glows, no rainbow), with cream cards and one orange accent; there is no theme picker any more. The island itself stays black.
+- **Bubbles:** the planet and the moons float and wobble a little like bubbles, with a light rim and a small shine; a moon squishes when pressed; little bubbles rise from each satellite instead of the comet tail. A page opens with a soft *bloop*, a switch goes on with a *plip* and off with a *tok*, and closing a page has a soft closing sound (sound effects switch permitting).
 - **The island shows it by itself:** choose *Karaoke* (or switch *Lyrics button* on) and the live island opens on its own and plays a few lines of lyrics the way you chose; the
   volume slider option opens it too. The demo buttons under the stage are gone: nothing to start by hand. While the island is open the satellites go a little wider, step back and dim.
 - **Other settings are shown off too:** switch on *Status pills*, *Copied pill*, *Download pill*, *Microphone and camera dot* or *Bluetooth

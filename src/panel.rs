@@ -26,11 +26,15 @@ pub struct Palette {
     pub nav_on: [u8; 3],
     pub nav_hover: [u8; 3],
     pub light: bool,
+    /// the colour of the soft glows in the background (None: the colour of the open page)
+    pub tint: Option<[u8; 3]>,
+    /// the colours of the six pages (None: the usual bright ones)
+    pub cats: Option<[[u8; 3]; 6]>,
 }
 
-/// The one look of the app: a neutral dark window with an orange accent (the cards that open from the satellites are cream).
+/// The one look of the app, in the colours of Bloop: black like the island, cream cards, orange.
 pub const THEMES: [Palette; 1] = [
-    Palette { name: "Cream", win_bg: [27, 27, 29], page_bg: [34, 34, 37], card: [46, 46, 50], card_hover: [57, 57, 62], edge: [72, 72, 79], text: [244, 243, 240], dim: [156, 154, 164], accent: [255, 106, 26], on_accent: [26, 14, 6], nav_on: [57, 57, 62], nav_hover: [44, 44, 48], light: false },
+    Palette { name: "Bloop", win_bg: [15, 15, 14], page_bg: [22, 22, 20], card: [34, 33, 30], card_hover: [46, 44, 40], edge: [64, 61, 55], text: [246, 240, 226], dim: [170, 163, 146], accent: [255, 106, 26], on_accent: [26, 14, 6], nav_on: [46, 44, 40], nav_hover: [30, 29, 27], light: false, tint: Some([15, 15, 14]), cats: Some([[255, 122, 36]; 6]) },
 ];
 
 pub const PAGES: [&str; 6] = ["General", "Music", "Notifications", "Windows", "Look", "Updates"];
@@ -777,6 +781,7 @@ impl Panel {
     /// Put the card with the page's settings away (the page stays chosen: pressing its capsule again brings the card back).
     pub fn close_card(&mut self) {
         if self.open {
+            self.preview.play_sound(crate::ui::Sound::Close);
             self.open = false;
             self.needs_full = true;
             self.scroll = 0.0;
@@ -789,6 +794,10 @@ impl Panel {
         if self.page != page || !self.open {
             self.page_anim = 0.0;
             self.pulse = (page.min(PAGES.len() as u8 - 1), self.t_anim);
+        }
+        if !self.open {
+            // the page opens with a soft "bloop"
+            self.preview.play_sound(crate::ui::Sound::Bubble);
         }
         self.open = true;
         if self.page != page.min(PAGES.len() as u8 - 1) {
@@ -819,7 +828,7 @@ impl Panel {
             Some(from) if self.pal_k < 1.0 => {
                 let k = self.pal_k * self.pal_k * (3.0 - 2.0 * self.pal_k);
                 let m = |a: [u8; 3], b: [u8; 3]| mix(a, b, k);
-                Palette { name: to.name, win_bg: m(from.win_bg, to.win_bg), page_bg: m(from.page_bg, to.page_bg), card: m(from.card, to.card), card_hover: m(from.card_hover, to.card_hover), edge: m(from.edge, to.edge), text: m(from.text, to.text), dim: m(from.dim, to.dim), accent: m(from.accent, to.accent), on_accent: m(from.on_accent, to.on_accent), nav_on: m(from.nav_on, to.nav_on), nav_hover: m(from.nav_hover, to.nav_hover), light: to.light }
+                Palette { name: to.name, win_bg: m(from.win_bg, to.win_bg), page_bg: m(from.page_bg, to.page_bg), card: m(from.card, to.card), card_hover: m(from.card_hover, to.card_hover), edge: m(from.edge, to.edge), text: m(from.text, to.text), dim: m(from.dim, to.dim), accent: m(from.accent, to.accent), on_accent: m(from.on_accent, to.on_accent), nav_on: m(from.nav_on, to.nav_on), nav_hover: m(from.nav_hover, to.nav_hover), light: to.light , tint: to.tint, cats: to.cats }
             }
             _ => to,
         }
@@ -1146,13 +1155,16 @@ impl Panel {
     /// The colour of each page (its dock button, its switches, its dials).
     fn cat_color(&self, page: u8) -> [u8; 3] {
         const CAT: [[u8; 3]; 6] = [[100, 210, 255], [255, 92, 141], [255, 159, 10], [64, 156, 255], [176, 132, 255], [48, 209, 88]];
-        CAT[(page as usize).min(5)]
+        match self.pal().cats {
+            Some(c) => c[(page as usize).min(5)],
+            None => CAT[(page as usize).min(5)],
+        }
     }
 
     /// The background: the theme's colour with two soft glows in the colour of the page. (Made once, then copied.)
     fn paint_bg(&self, pm: &mut Pixmap) {
         let pal = self.pal();
-        let c = self.cat_color(self.page);
+        let c = pal.tint.unwrap_or_else(|| self.cat_color(self.page));
         pm.fill(Color::from_rgba8(pal.win_bg[0], pal.win_bg[1], pal.win_bg[2], 255));
         // two soft glows, worked out per pixel (a falling-off curve, no square roots), only where they reach
         let (pw, ph) = (pm.width() as i32, pm.height() as i32);
@@ -1805,11 +1817,16 @@ impl Panel {
         // the planet
         if pe > 0.0 {
             let r = 28.0 + 24.0 * pe;
-            for (g, a) in [(24.0, 0.05f32), (13.0, 0.08), (5.0, 0.12)] {
-                rr(pm, s, pcx - r - g, pcy - r - g, 2.0 * (r + g), 2.0 * (r + g), r + g, col, a * pe);
+            // it wobbles a little, like a bubble: a bit wider while it is a bit lower, and the other way round
+            let wob = (self.t_anim * 1.7).sin() * 0.03;
+            let (rw, rh) = (r * (1.0 + wob), r * (1.0 - wob));
+            for (g, a) in [(18.0, 0.04f32), (9.0, 0.07)] {
+                rr(pm, s, pcx - rw - g, pcy - rh - g, 2.0 * (rw + g), 2.0 * (rh + g), rh + g, col, a * pe);
             }
-            rr(pm, s, pcx - r, pcy - r, 2.0 * r, 2.0 * r, r, col, pe);
-            rr(pm, s, pcx - r * 0.7, pcy - r * 0.78, r * 0.8, r * 0.7, r * 0.35, [255, 255, 255], 0.14 * pe);
+            rr(pm, s, pcx - rw - 2.0, pcy - rh - 2.0, 2.0 * rw + 4.0, 2.0 * rh + 4.0, rh + 2.0, mix(col, [255, 255, 255], 0.45), 0.55 * pe);
+            rr(pm, s, pcx - rw, pcy - rh, 2.0 * rw, 2.0 * rh, rh, col, pe);
+            // a small shine, up on the left
+            rr(pm, s, pcx - r * 0.62, pcy - r * 0.62, r * 0.34, r * 0.2, r * 0.1, [255, 255, 255], 0.3 * pe);
             self.draw_glyph(pm, page as usize, pcx, pcy - 9.0, 26.0, on_col, col);
             let name = PAGES[page as usize];
             let nw = self.fonts.measure(Weight::Bold, name, 11.5 * s) / s;
@@ -1839,14 +1856,20 @@ impl Panel {
             let t = self.want(id, if on { 1.0 } else { 0.0 });
             let e = t * t * (3.0 - 2.0 * t);
             let hov = self.hover == Some(id);
-            let r = (if hov { 29.0 } else { 27.0 }) * k.clamp(0.1, 1.1);
+            let squish = if hov && self.down == Some(id) { 0.9 } else { 1.0 };
+            let r = (if hov { 29.0 } else { 27.0 }) * k.clamp(0.1, 1.1) * squish;
+            // each one floats a little on its own beat, and wobbles
+            let ph = self.t_anim * 1.2 + i as f32 * 1.9;
+            let my = my + ph.sin() * 2.0;
+            let (rw, rh) = (r * (1.0 + 0.03 * (ph * 1.4).sin()), r * (1.0 - 0.03 * (ph * 1.4).sin()));
             for (g, drop, a) in [(5.0, 6.0, 0.07f32), (2.0, 3.0, 0.1)] {
-                rr(pm, s, mx - r - g, my - r + drop - g * 0.4, 2.0 * (r + g), 2.0 * (r + g * 0.6), r + g, [0, 0, 0], a * alpha);
+                rr(pm, s, mx - rw - g, my - rh + drop - g * 0.4, 2.0 * (rw + g), 2.0 * (rh + g * 0.6), rh + g, [0, 0, 0], a * alpha);
             }
             let off = mix(CARD_HOVER, TEXT, if hov { 0.1 } else { 0.03 });
             let fill = mix(off, col, e);
-            rr(pm, s, mx - r - 1.0, my - r - 1.0, 2.0 * r + 2.0, 2.0 * r + 2.0, r + 1.0, mix(EDGE, col, e), alpha);
-            rr(pm, s, mx - r, my - r, 2.0 * r, 2.0 * r, r, fill, alpha);
+            let rim = mix(mix(EDGE, TEXT, 0.15), mix(col, [255, 255, 255], 0.4), e);
+            rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, rim, alpha * (0.55 + 0.3 * e));
+            rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, fill, alpha);
             crate::glyphs::draw(pm, glyph, mx * s, my * s, 24.0 * s, mix(DIM, on_col, e), fill);
             let lab = self.fonts.fit(Weight::Regular, label, 10.5 * s, 92.0 * s);
             let lw = self.fonts.measure(Weight::Regular, &lab, 10.5 * s) / s;
@@ -1966,25 +1989,26 @@ impl Panel {
         let t = self.t_anim;
         let (ocx, ocy, orx, ory) = self.orbit_geom();
         let _ = (w, t);
-        // each satellite pulls a tail behind it, like a comet: little dots that grow smaller and fainter (five dots at a time share one stroke)
+        // little bubbles rise from each satellite, one after another, and fade as they go up
         let arrive = ((self.t_anim - 0.5) / 0.6).clamp(0.0, 1.0) * (1.0 - self.zoom_e());
         if arrive > 0.0 {
             for page in 0..6u8 {
-                let col = mix(pal.text, self.cat_color(page), 0.5);
-                let a0 = self.orbit + (210.0 + 60.0 * page as f32).to_radians() + self.sat_shift[page as usize];
-                for bucket in 0..4 {
+                let col = mix(pal.text, self.cat_color(page), 0.6);
+                let (bx, by) = self.sat_pos(page, sy);
+                let (cx, top) = (bx + SAT_W / 2.0, by + 4.0);
+                for j in 0..5 {
+                    let ph = (self.t_anim * 0.22 + j as f32 * 0.2 + page as f32 * 0.137).fract();
+                    let x = cx + (j as f32 - 2.0) * 22.0 + (self.t_anim * 1.3 + j as f32 * 2.1 + page as f32).sin() * 5.0;
+                    let y = top - ph * 64.0;
+                    let r = 2.2 + (j % 3) as f32 * 1.3 + ph * 1.8;
+                    let a = (ph * 4.0).min(1.0) * (1.0 - ph) * 0.8 * arrive * (1.0 - 0.6 * self.open_k);
                     let mut pb = PathBuilder::new();
-                    let f = 1.0 - (bucket as f32 * 6.0 + 3.0) / 24.0;
-                    for j in 0..6 {
-                        let k = 3 + bucket * 6 + j;
-                        let a = a0 - (k as f32 + 3.0) * 2.4f32.to_radians();
-                        pb.push_circle((ocx + orx * a.cos()) * s, (ocy + sy + ory * a.sin()) * s, (0.7 + 1.7 * f) * s);
-                    }
-                    let mut paint = Paint::default();
-                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.5 * f * f * arrive * (1.0 - 0.6 * self.open_k)) as u8);
-                    paint.anti_alias = true;
+                    pb.push_circle(x * s, y * s, r * s);
                     if let Some(p) = pb.finish() {
-                        pm.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+                        let mut paint = Paint::default();
+                        paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * a) as u8);
+                        paint.anti_alias = true;
+                        pm.stroke_path(&p, &paint, &Stroke { width: 1.1 * s, ..Default::default() }, Transform::identity(), None);
                     }
                 }
             }
@@ -2589,6 +2613,10 @@ impl Panel {
         self.s = s.clone();
         self.sync_preview();
         if let Some(id) = released {
+            // a soft "bloop" for a switch: a plip when it goes on, a tok when it goes off
+            if let Some((_, _, _, on)) = self.moon_items().into_iter().find(|m| m.0 == id) {
+                self.preview.play_sound(if on { crate::ui::Sound::Bubble } else { crate::ui::Sound::Pause });
+            }
             self.demo_for(id);
         }
         Some(Act::Changed(s))

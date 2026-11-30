@@ -233,18 +233,18 @@ def step4():
     shadowed(canvas, (ox - 6, oy - 6, ox + crop.width + 6, oy + crop.height + 6), 20, (0, 0, 0, 255), blur=16, offset=(0, 12), alpha=140)
     canvas.alpha_composite(crop, (ox, oy))
     d = ImageDraw.Draw(canvas)
-    # highlight the "Startup" round button of the General card: it sits around (131,309) in the original picture
+    # highlight the "Startup" round button of the General card: it sits around (490,256) in the original picture
     def tr(x, y):
         return ((x - 0) * sc + ox, (y - 50) * sc + oy)
-    x0, y0 = tr(92, 272)
-    x1, y1 = tr(170, 350)
+    x0, y0 = tr(448, 218)
+    x1, y1 = tr(532, 306)
     ring(d, (x0, y0, x1, y1), 22)
     badge(d, int(x0), int(y0), 1)
     d.text((44, 38), "Open Settings (click the tray icon), pick General, then:", font=font("Semibold", 26), fill=(255, 255, 255))
-    bx, by = int(x1) + 72, int(y0) - 66
+    bx, by = int(x1) + 60, int(y0) + 16
     d.rounded_rectangle((bx, by, bx + 330, by + 56), 24, fill=(0, 0, 0, 255))
     d.text((bx + 22, by + 12), "Starts Bloop with Windows", font=font("Semibold", 21), fill=(255, 255, 255))
-    d.line((x1 - 6, y0 + 12, bx, by + 28), fill=ORANGE, width=4)
+    d.line((x1 + 2, (y0 + y1) / 2, bx, by + 28), fill=ORANGE, width=4)
     return canvas.convert("RGB")
 
 
