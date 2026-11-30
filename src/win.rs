@@ -975,6 +975,30 @@ fn remove_tray_icon(hwnd: HWND) {
     }
 }
 
+/// The menu of the tray icon (right click): Settings, and Quit Bloop (so closing the island never needs the settings window).
+fn show_tray_menu(hwnd: HWND) {
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else { return };
+        let _ = AppendMenuW(menu, MF_STRING, 1, w!("Settings"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let _ = AppendMenuW(menu, MF_STRING, 2, w!("Quit Bloop"));
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        // (the window must be in front for the menu to close when the user clicks elsewhere)
+        let _ = SetForegroundWindow(hwnd);
+        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RIGHTALIGN, pt.x, pt.y, 0, hwnd, None);
+        let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+        let _ = DestroyMenu(menu);
+        match cmd.0 {
+            1 => open_settings(),
+            2 => {
+                let _ = DestroyWindow(hwnd);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn open_settings() {
     if let Some(s) = with_app(|a| a.settings.clone()) {
         let icon = app_icon(32).or_else(make_tray_icon);
@@ -1148,7 +1172,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             }
             WM_TRAY => {
                 match (lp.0 & 0xFFFF) as u32 {
-                    WM_LBUTTONUP | WM_RBUTTONUP => open_settings(),
+                    WM_LBUTTONUP => open_settings(),
+                    WM_RBUTTONUP => show_tray_menu(hwnd),
                     _ => {}
                 }
                 return LRESULT(0);

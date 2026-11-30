@@ -87,6 +87,10 @@ pub enum Id {
     Close,
     /// a small planet round a page's capsule: one group of the page's settings
     Group(u8),
+    /// the small Quit button in the top bar, and the two answers of its question
+    QuitTop,
+    QuitYes,
+    QuitNo,
     /// Bloop while he is at home (poking him makes him squish)
     Poke,
     /// Bloop while a page is open (pressing him goes back)
@@ -234,6 +238,8 @@ pub struct Panel {
     open_k: f32,
     /// how far the card has shrunk away to leave the room to the island while it shows something by itself (0 there, 1 gone)
     card_hide: f32,
+    /// is the top bar asking "Quit Bloop?"
+    quit_ask: bool,
     /// is a tank of water on show (its water and bubbles move all the time, so the card is drawn again every picture)
     tank_seen: bool,
     /// how far the zoom into the open page has gone (0..1), and which page it is
@@ -523,6 +529,7 @@ impl Panel {
             last_input: -10.0,
             open_k: 0.0,
             card_hide: 0.0,
+            quit_ask: false,
             tank_seen: false,
             zoom_t: 0.0,
             zoom_page: 0,
@@ -1410,6 +1417,26 @@ impl Panel {
     }
 
     /// Copy rows `y0..y1` (physical pixels) of the background over what is there (the cache, or painted fresh while the theme fades).
+    /// Like `restore_bg`, but only the columns `0..x1` of the rows (so what lies further right in those rows - the buttons of the top bar - stays).
+    fn restore_bg_cols(&mut self, pm: &mut Pixmap, y0: u32, y1: u32, x1: u32) {
+        let (pw, ph) = (pm.width(), pm.height());
+        self.restore_bg(pm, y0, y0); // (only makes sure the background is made)
+        let (y1, x1) = (y1.min(ph), x1.min(pw));
+        let fading = self.pal_k < 1.0;
+        let flat = self.pal().win_bg;
+        for y in y0..y1 {
+            let (a, b) = ((y * pw * 4) as usize, (y * pw * 4 + x1 * 4) as usize);
+            match (&self.bg_cache, fading) {
+                (Some((_, bg)), false) => pm.data_mut()[a..b].copy_from_slice(&bg.data()[a..b]),
+                _ => {
+                    for px in pm.data_mut()[a..b].chunks_exact_mut(4) {
+                        px.copy_from_slice(&[flat[0], flat[1], flat[2], 255]);
+                    }
+                }
+            }
+        }
+    }
+
     fn restore_bg(&mut self, pm: &mut Pixmap, y0: u32, y1: u32) {
         let (pw, ph) = (pm.width(), pm.height());
         let key = (pw, ph, self.pal_theme, self.page);
@@ -1443,8 +1470,12 @@ impl Panel {
         let ACCENT = self.cat_color(self.page);
         let h = (TOPBAR * s).ceil() as u32;
         let full = pm.width();
-        // (the bar's own background first)
-        self.restore_bg(pm, 0, h);
+        // (the bar's own background first; when only the logo is drawn again, just the logo's side of it)
+        if push_hot {
+            self.restore_bg(pm, 0, h);
+        } else {
+            self.restore_bg_cols(pm, 0, h, (SIDE * s).ceil() as u32);
+        }
         let t = self.t_anim;
         // the pill
         let (px, py, pw, ph) = (22.0, 14.0, 56.0, 26.0);
@@ -2038,10 +2069,50 @@ impl Panel {
         // the bar at the top never scrolls: it covers what went under it
         self.restore_bg(&mut pm, 0, (TOPBAR * s) as u32);
         self.draw_logo(&mut pm, true);
-        // Save / Discard (only with unsaved changes; with a card open they are in its footer)
-        if self.dirty() {
+        // the small Quit button at the far right of the top bar (one press asks "Quit Bloop?", a second one on Yes quits), on every page, even before a page is open
+        let mut bx = w - 24.0;
+        {
+            let red_edge = [120, 52, 44];
+            let red_fill = [52, 26, 22];
+            let red_text = [255, 150, 138];
+            let hot_at = |this: &mut Panel, id: Id, x: f32, wd: f32| {
+                this.hot.insert(0, Hot { id, x, y: 12.0, w: wd, h: 32.0 });
+                this.card_hot = (this.card_hot.0 + 1, this.card_hot.1 + 1);
+            };
+            if self.quit_ask {
+                // "Quit Bloop?"  [Yes]  [Cancel]
+                let mut rx = w - 24.0;
+                for (id, label, yes) in [(Id::QuitNo, "Cancel", false), (Id::QuitYes, "Yes, quit", true)] {
+                    let tw = self.fonts.measure(Weight::Semibold, label, 13.0 * s) / s;
+                    let bw = tw + 30.0;
+                    rx -= bw;
+                    let hv = self.hover == Some(id);
+                    let col = if yes { if hv { [226, 70, 58] } else { [200, 56, 44] } } else if hv { mix(CARD, [255, 255, 255], 0.14) } else { CARD };
+                    rr(&mut pm, s, rx, 12.0, bw, 32.0, 16.0, col, 1.0);
+                    self.text_mid(&mut pm, Weight::Semibold, label, rx + 15.0, 28.0, 13.0, if yes { [255, 255, 255] } else { TEXT });
+                    hot_at(self, id, rx, bw);
+                    rx -= 8.0;
+                }
+                let q = "Quit Bloop?";
+                let qw = self.fonts.measure(Weight::Semibold, q, 13.0 * s) / s;
+                self.text_mid(&mut pm, Weight::Semibold, q, rx - qw - 4.0, 28.0, 13.0, red_text);
+                bx = rx - qw - 24.0;
+            } else {
+                let tw = self.fonts.measure(Weight::Semibold, "Quit", 13.0 * s) / s;
+                let bw = tw + 46.0;
+                let bxq = w - 24.0 - bw;
+                let hv = self.hover == Some(Id::QuitTop);
+                rr(&mut pm, s, bxq - 1.0, 11.0, bw + 2.0, 34.0, 17.0, red_edge, 1.0);
+                rr(&mut pm, s, bxq, 12.0, bw, 32.0, 16.0, if hv { mix(red_fill, [255, 120, 100], 0.18) } else { red_fill }, 1.0);
+                crate::glyphs::draw(&mut pm, 0, (bxq + 20.0) * s, 28.0 * s, 17.0 * s, red_text, if hv { mix(red_fill, [255, 120, 100], 0.18) } else { red_fill });
+                self.text_mid(&mut pm, Weight::Semibold, "Quit", bxq + 33.0, 28.0, 13.0, red_text);
+                hot_at(self, Id::QuitTop, bxq, bw);
+                bx = bxq - 12.0;
+            }
+        }
+        // Save / Discard (only with unsaved changes; with a card open they are in its footer; hidden while the question is asked)
+        if self.dirty() && !self.quit_ask {
             let pulse = 0.5 + 0.5 * (self.t_anim * 4.0).sin();
-            let mut bx = w - 24.0;
             let in_footer = open && fade > 0.6;
             for (id, label, primary) in [(Id::Save, "Save", true), (Id::Discard, "Discard", false)].into_iter().filter(|_| !in_footer) {
                 let tw = self.fonts.measure(Weight::Semibold, label, 14.0 * s) / s;
@@ -2907,10 +2978,13 @@ impl Panel {
         self.last_input = self.t_anim;
         self.needs_full = true;
         let id = self.hit_at(x, y);
+        if self.quit_ask && !matches!(id, Some(Id::QuitYes) | Some(Id::QuitNo)) {
+            self.quit_ask = false;
+        }
         self.hover = id;
         self.down = id;
         if let Some(i) = id {
-            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close | Id::Planet | Id::Poke | Id::Group(_)) {
+            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close | Id::Planet | Id::Poke | Id::QuitTop | Id::QuitYes | Id::QuitNo | Id::Group(_)) {
                 if let Some(r) = self.hot.iter().find(|r| r.id == i) {
                     let rect = (r.x, r.y, r.w, r.h);
                     self.ripples.push(Ripple { x: x / self.scale, y: y / self.scale, t0: self.t_anim, rect });
@@ -3085,7 +3159,17 @@ impl Panel {
                 self.discard();
                 return Some(Act::Changed(self.s.clone()));
             }
-            Id::Quit => return Some(Act::Quit),
+            Id::Quit | Id::QuitYes => return Some(Act::Quit),
+            Id::QuitTop => {
+                self.quit_ask = true;
+                self.needs_full = true;
+                return None;
+            }
+            Id::QuitNo => {
+                self.quit_ask = false;
+                self.needs_full = true;
+                return None;
+            }
             Id::InstallFile => return Some(Act::InstallFile),
             _ => return None,
         }

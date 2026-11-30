@@ -73,22 +73,19 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // a page with a tank and unsaved changes: the footer (Back, Discard, Save) is in the card
+    // the top bar: Quit, the question, and Quit with unsaved changes
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 1.5);
-    p.set_page(2);
-    run(&mut p, 1.8);
+    shot(&mut p, format!("{out}/bar_a.png"));
+    p.press(Id::QuitTop);
+    run(&mut p, 0.3);
+    shot(&mut p, format!("{out}/bar_b.png"));
+    p.press(Id::QuitNo);
+    let _ = p.press(Id::Pill);
+    run(&mut p, 0.3);
+    shot(&mut p, format!("{out}/bar_c.png"));
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
-    p.render();
     frames.push(p.render().clone());
-    let _ = p.press(Id::Bubble);
-    run(&mut p, 0.4);
-    for _ in 0..8 {
-        run(&mut p, 0.25);
-        p.render();
-        frames.push(p.render().clone());
-    }
-    shot(&mut p, format!("{out}/stage_footer.png"));
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);
     let mut sheet = tiny_skia::Pixmap::new(fw * 3, fh * 4).unwrap();
     for (i, f) in frames.iter().enumerate() {
