@@ -73,18 +73,24 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // choosing Karaoke: the lyrics in the island's pill, the words lighting up
+    // the maximized-window demo: the window rises and grows, then the island turns into a notch
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 1.5);
-    p.set_page(1);
-    run(&mut p, 1.2);
-    p.press(Id::LyrAnim(1));
-    run(&mut p, 1.3);
-    shot(&mut p, format!("{out}/stage_pill_a.png"));
+    p.set_page(3);
     run(&mut p, 1.0);
-    shot(&mut p, format!("{out}/stage_pill_b.png"));
-    run(&mut p, 1.2);
-    shot(&mut p, format!("{out}/stage_pill_c.png"));
+    let _ = p.press(Id::MaxOpt(2));
+    let _ = p.press(Id::MaxOpt(0));
+    let mut tt = 0.0f32;
+    let mut k = 0;
+    for target in [0.15f32, 0.3, 0.45, 0.6, 0.8, 1.2] {
+        while tt < target {
+            p.tick(1.0 / 60.0);
+            let _ = p.frame();
+            tt += 1.0 / 60.0;
+        }
+        shot(&mut p, format!("{out}/stage_max_{k}.png"));
+        k += 1;
+    }
     // a page opening: the first moments
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 1.5);

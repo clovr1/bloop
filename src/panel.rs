@@ -222,6 +222,9 @@ pub struct Panel {
     /// the live island at the top: the real island, with the settings applied to it
     preview: Ui,
     demo_max: bool,
+    /// how far the pretend window has come to the top of the screen (0 floating lower down, 1 maximized), and whether the island has already turned into a notch for it
+    max_anim: f32,
+    max_env: bool,
     demo_fs: bool,
     /// a short demonstration that is running in the live island (what, until when) after a setting was changed
     demo_until: Option<(u8, f32)>,
@@ -509,6 +512,8 @@ impl Panel {
             anim: Vec::new(),
             preview: Ui::new(scale),
             demo_max: false,
+            max_anim: 0.0,
+            max_env: false,
             demo_fs: false,
             demo_until: None,
             last_input: -10.0,
@@ -637,7 +642,9 @@ impl Panel {
             self.preview.set_scale(sc);
         }
         self.preview.set_settings(&self.s);
-        self.preview.set_env(Env { maximized: self.demo_max, fullscreen: self.demo_fs, ..Env::default() });
+        // (the island turns into a notch only when the window has arrived at the top, and is a pill again as soon as the window lets go)
+        self.max_env = self.demo_max && self.max_anim > 0.82;
+        self.preview.set_env(Env { maximized: self.max_env, fullscreen: self.demo_fs, ..Env::default() });
     }
 
     fn feed_lyrics(&mut self) {
@@ -1107,6 +1114,21 @@ impl Panel {
         }
         if self.t_anim - self.bounce_t < 0.9 {
             moving = true;
+        }
+        // the pretend window: it rises and grows to the top of the screen (maximizes), and goes back down the same way
+        {
+            let target = if self.demo_max { 1.0 } else { 0.0 };
+            let d = target - self.max_anim;
+            if d.abs() > 0.0005 {
+                let step = dt / 0.6;
+                self.max_anim = if d.abs() <= step { target } else { self.max_anim + step * d.signum() };
+                self.stage_force = true;
+                moving = true;
+            }
+            let env = self.demo_max && self.max_anim > 0.82;
+            if env != self.max_env {
+                self.sync_preview();
+            }
         }
         // the new group takes over once the old things have popped away
         if self.group_shown != self.group && self.t_anim - self.swap_t >= 0.2 {
@@ -2633,37 +2655,48 @@ impl Panel {
         self.stage_valid = true;
         let (Some(mut st), Some(bg)) = (self.stage_pm.take(), self.stage_bg.as_ref()) else { return };
         st.data_mut().copy_from_slice(bg.data());
-        // a maximized window under the island: a window the width of the stage, its title bar at the very top (the island sits in it), the app's icon and
-        // title on the left, minimize / maximize / close on the right, and the first lines of its page below, fading out
-        if self.demo_max {
+        // a window under the island: it starts floating a little way down, then rises and grows to the full width at the very top (maximizes);
+        // its title bar (app icon, title, minimize / maximize / close) and the first lines of its page grow with it
+        if self.max_anim > 0.001 {
+            let e = { let u = self.max_anim.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+            let (wx, wy, ww, wh, rad) = (w * 0.1 * (1.0 - e), 70.0 * (1.0 - e), w * (0.8 + 0.2 * e), 112.0 + 20.0 * e, 14.0 * (1.0 - e));
+            let a = (self.max_anim * 4.0).min(1.0);
             let bar = [46, 44, 40];
             let body = [30, 29, 27];
             let ink = [120, 114, 100];
-            rr(&mut st, s, 0.0, 0.0, w, 36.0, 0.0, bar, 1.0);
-            rr(&mut st, s, 0.0, 36.0, w, 96.0, 0.0, body, 1.0);
-            rr(&mut st, s, 0.0, 35.0, w, 1.0, 0.0, [70, 66, 58], 1.0);
-            rr(&mut st, s, 14.0, 11.0, 14.0, 14.0, 4.0, [255, 122, 36], 1.0);
-            rr(&mut st, s, 36.0, 15.0, 84.0, 6.0, 3.0, ink, 0.9);
-            rr(&mut st, s, 128.0, 15.0, 44.0, 6.0, 3.0, ink, 0.45);
+            if e < 0.98 {
+                rr(&mut st, s, wx - 8.0, wy + 4.0, ww + 16.0, wh + 12.0, rad + 8.0, [0, 0, 0], 0.22 * (1.0 - e) * a);
+                rr(&mut st, s, wx - 1.0, wy - 1.0, ww + 2.0, wh + 2.0, rad + 1.0, [80, 76, 68], 0.9 * (1.0 - e) * a);
+            }
+            rr(&mut st, s, wx, wy, ww, wh, rad, body, a);
+            rr(&mut st, s, wx, wy, ww, 36.0, rad, bar, a);
+            rr(&mut st, s, wx, wy + 22.0, ww, 14.0, 0.0, bar, a);
+            rr(&mut st, s, wx, wy + 35.0, ww, 1.0, 0.0, [70, 66, 58], a);
+            rr(&mut st, s, wx + 14.0, wy + 11.0, 14.0, 14.0, 4.0, [255, 122, 36], a);
+            rr(&mut st, s, wx + 36.0, wy + 15.0, 84.0, 6.0, 3.0, ink, 0.9 * a);
+            rr(&mut st, s, wx + 128.0, wy + 15.0, 44.0, 6.0, 3.0, ink, 0.45 * a);
             // the three window buttons
-            let cx = w - 22.0;
-            rr(&mut st, s, cx - 82.0, 17.2, 10.0, 1.6, 0.8, [190, 184, 168], 1.0);
-            rr(&mut st, s, cx - 46.0, 13.0, 10.0, 10.0, 2.0, [190, 184, 168], 1.0);
-            rr(&mut st, s, cx - 44.8, 14.2, 7.6, 7.6, 1.2, bar, 1.0);
+            let cx = wx + ww - 22.0;
+            rr(&mut st, s, cx - 82.0, wy + 17.2, 10.0, 1.6, 0.8, [190, 184, 168], a);
+            rr(&mut st, s, cx - 46.0, wy + 13.0, 10.0, 10.0, 2.0, [190, 184, 168], a);
+            rr(&mut st, s, cx - 44.8, wy + 14.2, 7.6, 7.6, 1.2, bar, a);
             let mut pb = tiny_skia::PathBuilder::new();
-            pb.move_to((cx - 5.0) * s, 13.0 * s);
-            pb.line_to((cx + 5.0) * s, 23.0 * s);
-            pb.move_to((cx + 5.0) * s, 13.0 * s);
-            pb.line_to((cx - 5.0) * s, 23.0 * s);
+            pb.move_to((cx - 5.0) * s, (wy + 13.0) * s);
+            pb.line_to((cx + 5.0) * s, (wy + 23.0) * s);
+            pb.move_to((cx + 5.0) * s, (wy + 13.0) * s);
+            pb.line_to((cx - 5.0) * s, (wy + 23.0) * s);
             if let Some(p) = pb.finish() {
                 let mut paint = tiny_skia::Paint::default();
-                paint.set_color_rgba8(190, 184, 168, 255);
+                paint.set_color_rgba8(190, 184, 168, (255.0 * a) as u8);
                 paint.anti_alias = true;
                 st.stroke_path(&p, &paint, &tiny_skia::Stroke { width: 1.6 * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, tiny_skia::Transform::identity(), None);
             }
             // the first lines of the page
-            for (i, (lw, a)) in [(0.46f32, 0.55f32), (0.62, 0.42), (0.36, 0.3), (0.54, 0.2)].iter().enumerate() {
-                rr(&mut st, s, 24.0, 56.0 + i as f32 * 18.0, w * lw, 7.0, 3.5, ink, *a);
+            for (i, (lw, la)) in [(0.46f32, 0.55f32), (0.62, 0.42), (0.36, 0.3), (0.54, 0.2)].iter().enumerate() {
+                let ly = wy + 56.0 + i as f32 * 18.0;
+                if ly + 7.0 < wy + wh - 6.0 {
+                    rr(&mut st, s, wx + 24.0, ly, ww * lw, 7.0, 3.5, ink, *la * a);
+                }
             }
         }
         // (the stage's top edge is the top edge of the screen: the island's own picture starts there)
