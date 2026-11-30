@@ -234,9 +234,6 @@ pub struct Panel {
     demo_until: Option<(u8, f32)>,
     /// when the mouse or wheel was last used (the window draws 60 pictures a second only while it is being used, 30 while it just sits there)
     last_input: f32,
-    /// the logo's face in the top bar: how asleep it is (0 awake .. 1 fast asleep) and when it woke up last (for the start it gets)
-    logo_sleep: f32,
-    logo_woke: f32,
     /// how far the live island is open (0..1): the satellites make way for it
     open_k: f32,
     /// how far the card has shrunk away to leave the room to the island while it shows something by itself (0 there, 1 gone)
@@ -558,8 +555,6 @@ impl Panel {
             demo_fs: false,
             demo_until: None,
             last_input: -10.0,
-            logo_sleep: 0.0,
-            logo_woke: -10.0,
             open_k: 0.0,
             card_hide: 0.0,
             quit_ask: false,
@@ -1269,20 +1264,6 @@ impl Panel {
         if self.open && self.tank_seen && self.zoom_t > 0.9 && self.card_hide < 0.5 {
             moving = true;
         }
-        // the logo's face falls asleep when nothing has been done in the window for a while (sooner when the window is behind another one), and wakes with a start
-        {
-            let idle = self.t_anim - self.last_input;
-            let want = idle > 20.0 || (!self.active && idle > 8.0);
-            let before = self.logo_sleep;
-            if want {
-                self.logo_sleep = (self.logo_sleep + dt / 1.6).min(1.0);
-            } else {
-                self.logo_sleep = (self.logo_sleep - dt / 0.22).max(0.0);
-                if before > 0.5 && self.logo_sleep <= before {
-                    self.logo_woke = self.t_anim;
-                }
-            }
-        }
         let now = self.t_anim;
         self.ripples.retain(|r| now - r.t0 < 0.55);
         if !self.ripples.is_empty() {
@@ -1349,7 +1330,6 @@ impl Panel {
         match self.preview.need() {
             Need::Fast if self.t_anim - self.last_input < 1.5 || self.demo_until.is_some() || self.demo_open_until.is_some() || self.hover.is_some() || self.open_k > 0.0 => Some(16),
             Need::Fast => Some(33),
-            _ if self.logo_sleep > 0.95 && self.open => Some(66), // (everything is still but the little z's)
             _ => Some(40), // (the ring turns slowly and the logo's bubbles drift: 25 pictures a second are plenty)
         }
     }
@@ -1560,58 +1540,13 @@ impl Panel {
         rr(pm, s, qx, qy, qw, qh, qh / 2.0, [0, 0, 0], 1.0);
         rr(pm, s, qx + 5.0, qy + qh / 2.0 - 7.5, 15.0, 15.0, 5.0, [255, 138, 76], 1.0);
         rr(pm, s, qx + 8.5, qy + qh / 2.0 - 4.0, 8.0, 8.0, 3.0, [255, 80, 150], 0.85);
-        // the face: two eyes that look at the mouse and blink; asleep (nothing done for a while) they close and little z's float up; waking gives a start
-        let cream = [244, 239, 226];
-        let orange = [255, 122, 36];
-        let sk = { let u = self.logo_sleep.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-        let wake_age = t - self.logo_woke;
-        let start = if (0.0..0.9).contains(&wake_age) { let u = 1.0 - wake_age / 0.9; u * u } else { 0.0 };
-        let ecy = qy + qh / 2.0;
-        let (lx, ly) = match self.mouse_l {
-            Some((mx, my)) => {
-                let (vx, vy) = (mx - (qx + 39.0), my - ecy);
-                let d = (vx * vx + vy * vy).sqrt().max(1.0);
-                let f = (d / 200.0).min(1.0);
-                (vx / d * f * 2.6 * (1.0 - sk), vy / d * f * 2.0 * (1.0 - sk))
-            }
-            None => (0.0, 0.0),
-        };
-        let bph = t % 4.3;
-        let blink = if bph < 0.13 { ((bph - 0.065).abs() / 0.065).clamp(0.0, 1.0) } else { 1.0 };
-        let ry = 5.0 * blink.max(0.14) * (1.0 - 0.8 * sk) * (1.0 + 0.45 * start);
-        let rx = 2.1 * (1.0 + 0.2 * start);
-        for ex in [qx + 33.0, qx + 45.5] {
-            if sk < 0.97 {
-                rr(pm, s, ex - rx + lx, ecy - ry + ly, 2.0 * rx, 2.0 * ry, rx, cream, 1.0 - 0.9 * sk);
-            }
-            if sk > 0.35 {
-                // the closed eye: a little arc
-                let a = ((sk - 0.35) / 0.65).clamp(0.0, 1.0);
-                let mut pb = PathBuilder::new();
-                pb.move_to((ex - 3.4) * s, (ecy + 0.2) * s);
-                pb.quad_to(ex * s, (ecy + 3.6) * s, (ex + 3.4) * s, (ecy + 0.2) * s);
-                if let Some(path) = pb.finish() {
-                    let mut paint = Paint::default();
-                    paint.set_color_rgba8(cream[0], cream[1], cream[2], (255.0 * a) as u8);
-                    paint.anti_alias = true;
-                    pm.stroke_path(&path, &paint, &Stroke { width: 1.7 * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
-                }
-            }
+        for i in 0..3 {
+            let bh = 4.0 + 7.0 * (0.5 + 0.5 * (t * (5.0 + i as f32 * 1.7) + i as f32 * 1.3).sin());
+            rr(pm, s, qx + qw - 21.0 + i as f32 * 5.5, qy + qh / 2.0 - bh / 2.0, 2.6, bh, 1.3, [255, 255, 255], 0.9);
         }
-        if start > 0.05 {
-            self.fonts.draw(pm, Weight::Bold, "!", (qx + qw - 6.0) * s, (qy + 3.0) * s, 13.0 * s, orange, start.min(1.0));
-        }
-        if sk > 0.7 {
-            // the z's: two of them, one after the other, each grows a little and fades as it floats up from the pill
-            for (k, size) in [(0.0f32, 11.0f32), (0.5, 8.5)] {
-                let a = (t * 0.42 + k).fract();
-                let fade = (std::f32::consts::PI * a).sin().max(0.0) * ((sk - 0.7) / 0.3).clamp(0.0, 1.0);
-                self.fonts.draw(pm, Weight::Bold, "z", (qx + qw - 5.0 + a * 9.0) * s, (qy + 4.0 - a * 11.0) * s, (size * (0.8 + 0.4 * a)) * s, orange, fade * 0.9);
-            }
-        }
-        // a bubble leaves the pill every few seconds, floats up and pops (not while it sleeps)
+        // a bubble leaves the pill every few seconds, floats up and pops
         let p = (t % 3.8) / 3.8;
-        if p < 0.55 && sk < 0.5 {
+        if p < 0.55 {
             let q = p / 0.55;
             let (bx, by) = (qx + qw + 3.0 + q * 10.0, qy + qh / 2.0 - q * 12.0);
             let r = 2.0 + 3.6 * (std::f32::consts::PI * (q * 0.9).min(1.0)).sin().max(0.2) * (1.0 - q * 0.3);

@@ -73,19 +73,15 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // the logo's face in the top bar: awake, looking at the mouse, asleep, waking with a start
+    // the ring turning: three moments, then the mouse on a label (it stops)
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 2.0);
-    shot(&mut p, format!("{out}/logo_a.png"));
-    let _ = p.mouse_move(600.0, 300.0);
-    run(&mut p, 0.4);
-    shot(&mut p, format!("{out}/logo_b.png"));
-    let _ = p.leave();
-    run(&mut p, 24.0);
-    shot(&mut p, format!("{out}/logo_c.png"));
-    let _ = p.mouse_move(300.0, 100.0);
-    run(&mut p, 0.25);
-    shot(&mut p, format!("{out}/logo_d.png"));
+    shot(&mut p, format!("{out}/ring_a.png"));
+    run(&mut p, 20.0);
+    shot(&mut p, format!("{out}/ring_b.png"));
+    let mut small = Panel::new(1.0, Settings::default(), true, (780, 640));
+    run(&mut small, 3.0);
+    shot(&mut small, format!("{out}/ring_small.png"));
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     frames.push(p.render().clone());
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);

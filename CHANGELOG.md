@@ -47,7 +47,6 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   device pills* and the live island shows that pill at once; change a *Notifications* setting (or how long a card stays) and it shows a notification;
   pick a *maximized window* option or switch on *Hide for full-screen apps* and it pretends for a few seconds; switch on *Pill face* and the face
   shows; switch on *Sound effects* (or let go of the volume) and it plays a sound.
-- **The logo has a face:** the little pill at the top left of the settings window shows two eyes instead of the dancing bars. They look at the mouse and blink; when nothing has been done in the window for 20 seconds (8 when it is behind another window) they close and little *z*s float up; moving the mouse wakes it with a start (a small *!*).
 - **The website and the README follow the new window:** the picture of the settings window, the tutorial step and the texts describe Bloop and the round switches; the colour-theme picker of the demo and the words *six colour themes* are gone (the app has one look).
 - **Much lighter, at the start and while it runs:**
   - Opening the settings window takes about a tenth of what it did (the six pages are no longer all drawn once up front: ~115 ms → ~10 ms here).
