@@ -1460,8 +1460,9 @@ impl Panel {
         // the cream card of the open page: tabs for its groups, then its switches (round buttons), tanks, options and buttons
         let ze = self.zoom_e();
         let fade = if self.open { ((self.page_anim - 0.3) / 0.35).clamp(0.0, 1.0).min(ze) } else { ze };
-        let fade = fade * (1.0 - 0.96 * self.open_k);
-        let open = self.zoom_t > 0.001 || self.open;
+        let fade = fade * (1.0 - self.open_k).clamp(0.0, 1.0);
+        // (while the island is open by itself the card is not drawn at all: no ghost of it behind the island)
+        let open = (self.zoom_t > 0.001 || self.open) && fade > 0.02;
         let bob = 0.0f32;
         // the card is drawn on a layer of its own, so that its part over the stage can be put back over the moving island
         let mut card_base = None;
@@ -2320,6 +2321,7 @@ impl Panel {
                     self.set_page(page);
                     self.group = gi as u8;
                     self.page_anim = 1.0;
+                    self.zoom_t = 1.0;
                     return true;
                 }
             }
@@ -2334,6 +2336,7 @@ impl Panel {
                 if has {
                     self.set_page(page);
                     self.page_anim = 1.0;
+                    self.zoom_t = 1.0;
                     return true;
                 }
             }
