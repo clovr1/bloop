@@ -2,6 +2,16 @@
 use island::panel::{Act, Id, Panel};
 use island::settings::Settings;
 
+fn wait_card(p: &mut Panel) {
+    // (a demonstration in the island puts the card away for a few seconds)
+    let mut n = 0;
+    while !p.card_visible() && n < 60 {
+        settle(p, 0.2);
+        n += 1;
+    }
+    settle(p, 0.5);
+}
+
 fn settle(p: &mut Panel, secs: f32) {
     let mut t = 0.0;
     while t < secs {
@@ -47,11 +57,13 @@ fn every_button_works_with_a_real_mouse_click() {
                         let before = p.s.clone();
                         let act = click(&mut p, ix, iy);
                         settle(&mut p, 0.1);
+                        wait_card(&mut p);
                         let changed = matches!(act, Some(Act::Changed(_))) || p.dirty();
                         assert!(changed, "{id:?} on page {page} group {g} at {size:?} did not react (before {:?})", before.sounds);
                         // and back, so the next one starts the same
                         click(&mut p, ix, iy);
                         settle(&mut p, 0.1);
+                        wait_card(&mut p);
                         p.render();
                     }
                 }

@@ -232,6 +232,10 @@ pub struct Panel {
     last_input: f32,
     /// how far the live island is open (0..1): the satellites make way for it
     open_k: f32,
+    /// how far the card has shrunk away to leave the room to the island while it shows something by itself (0 there, 1 gone)
+    card_hide: f32,
+    /// is a tank of water on show (its water and bubbles move all the time, so the card is drawn again every picture)
+    tank_seen: bool,
     /// how far the zoom into the open page has gone (0..1), and which page it is
     zoom_t: f32,
     zoom_page: u8,
@@ -518,6 +522,8 @@ impl Panel {
             demo_until: None,
             last_input: -10.0,
             open_k: 0.0,
+            card_hide: 0.0,
+            tank_seen: false,
             zoom_t: 0.0,
             zoom_page: 0,
             mouse_l: None,
@@ -1206,6 +1212,19 @@ impl Panel {
                 }
             }
         }
+        {
+            let want = self.preview.is_open() || self.open_k > 0.04 || (self.demo_open_until.is_some() && self.demo_island);
+            let target = if want { 1.0 } else { 0.0 };
+            let d = target - self.card_hide;
+            if d.abs() > 0.001 {
+                let step = dt / if want { 0.16 } else { 0.3 };
+                self.card_hide = if d.abs() <= step { target } else { self.card_hide + step * d.signum() };
+                moving = true;
+            }
+        }
+        if self.open && self.tank_seen && self.zoom_t > 0.9 && self.card_hide < 0.5 {
+            moving = true;
+        }
         let now = self.t_anim;
         self.ripples.retain(|r| now - r.t0 < 0.55);
         if !self.ripples.is_empty() {
@@ -1231,6 +1250,9 @@ impl Panel {
 
     /// How soon the next picture is wanted (None: nothing moves).
     pub fn frame_ms(&self) -> Option<u32> {
+        if self.open && self.tank_seen && self.zoom_t > 0.9 && self.card_hide < 0.5 {
+            return Some(if self.t_anim - self.last_input < 1.5 { 16 } else { 33 });
+        }
         if self.t_anim - self.last_input < 0.6 {
             return Some(16);
         }
@@ -1579,6 +1601,7 @@ impl Panel {
         let (pw, ph) = (pm.width(), pm.height());
         self.restore_bg(&mut pm, 0, ph);
         self.hot.clear();
+        self.tank_seen = false;
         let (w, h) = (self.w, self.h);
         let rows = self.rows();
 
@@ -1600,9 +1623,11 @@ impl Panel {
         // the card pops out of Bloop: a small solid circle at his middle that grows (with a little overshoot) to the card; its contents fade in at the end
         let zt = self.zoom_t.clamp(0.0, 1.0);
         let grow = { let u = ((zt - 0.27) / 0.55).clamp(0.0, 1.0); if u >= 1.0 { 1.0 } else { let v = u - 1.0; 1.0 + 2.2 * v * v * v + 1.2 * v * v } };
-        let fade = { let u = ((zt - 0.76) / 0.22).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } * (1.0 - self.open_k).clamp(0.0, 1.0);
+        // (while the island shows something by itself the card shrinks away - a small solid thing getting smaller, never a see-through ghost over the island)
+        let hidek = { let u = self.card_hide.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+        let fade = { let u = ((zt - 0.76) / 0.22).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) } * (1.0 - hidek * 6.0).clamp(0.0, 1.0);
         // (while the island is open by itself the card is not drawn at all: no ghost of it behind the island)
-        let open = (self.zoom_t > 0.001 || self.open) && grow > 0.01 && (1.0 - self.open_k) > 0.02;
+        let open = (self.zoom_t > 0.001 || self.open) && grow > 0.01 && hidek < 0.97;
         let bob = 0.0f32;
         // the card is drawn on a layer of its own, so that its part over the stage can be put back over the moving island
         let mut card_base = None;
@@ -1626,7 +1651,7 @@ impl Panel {
             let pe = grow.clamp(0.0, 1.0);
             let (fx, fy) = (sx + sw_ / 2.0, card_top + sh_h / 2.0);
             let (cxx, cyy) = (hx + (fx - hx) * pe, hy + (fy - hy) * pe);
-            let (gw, gh) = (30.0 + (sw_ - 30.0) * grow, 30.0 + (sh_h - 30.0) * grow);
+            let (gw, gh) = ((30.0 + (sw_ - 30.0) * grow) * (1.0 - hidek), (30.0 + (sh_h - 30.0) * grow) * (1.0 - hidek));
             let (gx, gy) = (cxx - gw / 2.0, cyy - gh / 2.0);
             let rad = (15.0 + 9.0 * pe).min(gw / 2.0).min(gh / 2.0);
             rr(&mut pm, s, gx - 7.0, gy - 1.0, gw + 14.0, gh + 14.0, rad + 6.0, [0, 0, 0], 0.16);
@@ -1753,6 +1778,7 @@ impl Panel {
                     self.hot.push(Hot { id: *id, x, y: oy, w: iw, h: ih });
                 }
                 Piece::Dial { id, label, v, lo, hi, val, unit } => {
+                    self.tank_seen = true;
                     // a tank of water: the level is the value; drag it up and down (the water sloshes), bubbles rise in it
                     let frac = ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
                     let held = self.drag == Some(*id);
@@ -1866,6 +1892,35 @@ impl Panel {
             x += iw + gap;
             line_h = line_h.max(ih);
         }
+        // the footer of the card: the way back on the left, and (with unsaved changes) Discard and Save on the right - all inside the card, near what was changed
+        if open {
+            let fy = card_top + self.sheet_disp.max(80.0) - 46.0;
+            let (fx0, fx1) = (ml, sx + sw_ - 18.0);
+            let bw = 84.0;
+            let hov = self.hover == Some(Id::Close);
+            let base = if hov { CARD_HOVER } else { CARD };
+            rr(&mut pm, s, fx0 - 1.0, fy - 1.0, bw + 2.0, 34.0, 17.0, EDGE, fade);
+            rr(&mut pm, s, fx0, fy, bw, 32.0, 16.0, base, fade);
+            self.fonts.draw(&mut pm, Weight::Semibold, "\u{2039}  Back", (fx0 + 18.0) * s, (fy + 21.0) * s, 12.5 * s, TEXT, fade);
+            self.hot.push(Hot { id: Id::Close, x: fx0, y: fy, w: bw, h: 32.0 });
+            if self.dirty() {
+                let mut rx = fx1;
+                for (id, label, primary) in [(Id::Save, "Save", true), (Id::Discard, "Discard", false)] {
+                    let tw = self.fonts.measure(Weight::Semibold, label, 12.5 * s) / s;
+                    let w_ = tw + 30.0;
+                    rx -= w_;
+                    let hv = self.hover == Some(id);
+                    let dn = hv && self.down == Some(id);
+                    let b0 = if primary { acc } else { CARD };
+                    let col = if dn { mix(b0, [0, 0, 0], 0.25) } else if hv { mix(b0, [255, 255, 255], 0.14) } else { b0 };
+                    rr(&mut pm, s, rx - 1.0, fy - 1.0, w_ + 2.0, 34.0, 17.0, if primary { acc } else { EDGE }, fade);
+                    rr(&mut pm, s, rx, fy, w_, 32.0, 16.0, col, fade);
+                    self.fonts.draw(&mut pm, Weight::Semibold, label, (rx + 15.0) * s, (fy + 21.0) * s, 12.5 * s, if primary { on_acc } else { TEXT }, fade);
+                    self.hot.push(Hot { id, x: rx, y: fy, w: w_, h: 32.0 });
+                    rx -= 8.0;
+                }
+            }
+        }
         self.card_hot.1 = self.hot.len();
         card_end = card_end.max(y + line_h);
         if let Some(base) = under.take() {
@@ -1914,7 +1969,7 @@ impl Panel {
             }
         }
         if open {
-            let measured = (y + line_h) - card_top + 16.0;
+            let measured = (y + line_h) - card_top + 16.0 + 46.0;
             if (measured - self.sheet_h).abs() > 0.5 {
                 // (the card was drawn as tall as the last page: once more, with the right height)
                 self.sheet_h = measured;
@@ -1927,7 +1982,8 @@ impl Panel {
         self.scroll_to = self.scroll_to.min(self.max_scroll);
 
         // ripples from presses
-        for r in &self.ripples {
+        // (not over the island while the card has shrunk away for its demonstration)
+        for r in self.ripples.iter().filter(|_| hidek < 0.02) {
             let age = (self.t_anim - r.t0) / 0.55;
             let (rx, ry, rw, rh) = r.rect;
             let rad = age.sqrt() * rw.max(rh) * 0.5;
@@ -1982,11 +2038,12 @@ impl Panel {
         // the bar at the top never scrolls: it covers what went under it
         self.restore_bg(&mut pm, 0, (TOPBAR * s) as u32);
         self.draw_logo(&mut pm, true);
-        // Save / Discard (only with unsaved changes)
+        // Save / Discard (only with unsaved changes; with a card open they are in its footer)
         if self.dirty() {
             let pulse = 0.5 + 0.5 * (self.t_anim * 4.0).sin();
             let mut bx = w - 24.0;
-            for (id, label, primary) in [(Id::Save, "Save", true), (Id::Discard, "Discard", false)] {
+            let in_footer = open && fade > 0.6;
+            for (id, label, primary) in [(Id::Save, "Save", true), (Id::Discard, "Discard", false)].into_iter().filter(|_| !in_footer) {
                 let tw = self.fonts.measure(Weight::Semibold, label, 14.0 * s) / s;
                 let bw = tw + 36.0;
                 bx -= bw;
@@ -2339,22 +2396,8 @@ impl Panel {
     }
 
     /// The way back (bottom left) while a page is open.
-    fn draw_scene_layer(&mut self, pm: &mut Pixmap, sy: f32) {
-        let ze = self.zoom_e();
-        if ze <= 0.001 && !self.open {
-            return;
-        }
-        let s = self.scale;
-        let pal = self.pal();
-        let (CARD, EDGE, TEXT) = (pal.card, pal.edge, pal.text);
-        let a = ((ze - 0.6) / 0.4).clamp(0.0, 1.0);
-        let (bx, by) = (24.0, STAGE_Y + self.stage_h() - 44.0 + sy);
-        rr(pm, s, bx - 1.0, by - 1.0, 100.0, 34.0, 13.0, EDGE, a);
-        rr(pm, s, bx, by, 98.0, 32.0, 12.0, CARD, a);
-        self.fonts.draw(pm, Weight::Semibold, "\u{2039}  Back", (bx + 20.0) * s, (by + 21.0) * s, 12.5 * s, TEXT, a);
-        if self.open {
-            self.set_hot(Hot { id: Id::Close, x: bx, y: by, w: 98.0, h: 32.0 });
-        }
+    fn draw_scene_layer(&mut self, _pm: &mut Pixmap, _sy: f32) {
+        // (the way back is in the card's footer now)
     }
 
     /// A thin line from each page's label to the part of Bloop it belongs to, and little bubbles that rise from the labels.
@@ -3117,6 +3160,11 @@ impl Panel {
     #[doc(hidden)]
     pub fn dbg_open(&self) -> String {
         format!("open={} zoom_t={} open_k={} page={} group={} shown={}", self.open, self.zoom_t, self.open_k, self.page, self.group, self.group_shown)
+    }
+
+    /// Is the card on show (not shrunk away for the island's demonstration)?
+    pub fn card_visible(&self) -> bool {
+        self.card_hide < 0.02
     }
 
     /// The middle of a control that is on show now, in window pixels (nothing is brought up for it).

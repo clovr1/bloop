@@ -73,20 +73,22 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // a page opening: the first moments
+    // a page with a tank and unsaved changes: the footer (Back, Discard, Save) is in the card
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 1.5);
-    p.set_page(3);
+    p.set_page(2);
+    run(&mut p, 1.8);
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
-    let mut t = 0.0f32;
-    for target in [0.12f32, 0.2, 0.28, 0.36, 0.45, 0.55, 0.68, 0.8, 0.92, 1.05, 1.4, 2.6] {
-        while t < target {
-            p.tick(1.0 / 60.0);
-            t += 1.0 / 60.0;
-        }
+    p.render();
+    frames.push(p.render().clone());
+    let _ = p.press(Id::Bubble);
+    run(&mut p, 0.4);
+    for _ in 0..8 {
+        run(&mut p, 0.25);
         p.render();
         frames.push(p.render().clone());
     }
+    shot(&mut p, format!("{out}/stage_footer.png"));
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);
     let mut sheet = tiny_skia::Pixmap::new(fw * 3, fh * 4).unwrap();
     for (i, f) in frames.iter().enumerate() {
