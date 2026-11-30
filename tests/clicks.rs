@@ -58,7 +58,7 @@ fn every_button_works_with_a_real_mouse_click() {
             }
             // back
             p.render();
-            let (bx, by) = p.center_of_hot(Id::Close).expect("back");
+            let (bx, by) = p.center_of_hot(Id::Close).unwrap_or_else(|| panic!("back on page {page} at {size:?}"));
             click(&mut p, bx, by);
             settle(&mut p, 1.0);
             p.render();

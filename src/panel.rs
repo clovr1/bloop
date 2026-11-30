@@ -2240,8 +2240,11 @@ impl Panel {
         }
         // pressing him: a poke when he is at home, the way back when a page is open
         // (replaced where it is, never taken out and put at the end: that would shift the places of the card's own buttons in the list)
-        let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r - 8.0, y: my - r - 8.0, w: 2.0 * r + 16.0, h: 2.0 * r + 16.0 };
-        self.set_hot(hot);
+        // (while the card is put away for the island's demonstration he is not pressable: his hidden half must not catch presses meant for nothing)
+        if !self.open || self.open_k < 0.2 {
+            let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r - 8.0, y: my - r - 8.0, w: 2.0 * r + 16.0, h: 2.0 * r + 16.0 };
+            self.set_hot(hot);
+        }
     }
 
     /// The way back (bottom left) while a page is open.
@@ -3010,6 +3013,11 @@ impl Panel {
         }
         let r = self.hot.iter().find(|r| r.id == id)?;
         Some(((r.x + r.w / 2.0) * self.scale, (r.y + r.h / 2.0) * self.scale))
+    }
+
+    #[doc(hidden)]
+    pub fn dbg_open(&self) -> String {
+        format!("open={} zoom_t={} open_k={} page={} group={} shown={}", self.open, self.zoom_t, self.open_k, self.page, self.group, self.group_shown)
     }
 
     /// The middle of a control that is on show now, in window pixels (nothing is brought up for it).
