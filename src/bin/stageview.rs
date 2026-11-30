@@ -57,22 +57,31 @@ fn main() {
     p.set_page(1);
     run(&mut p, 1.2);
     shot(&mut p, format!("{out}/stage_small.png"));
-    // the window opening
+    // a big window (maximized)
+    let mut p = Panel::new(1.0, Settings::default(), true, (1600, 1000));
+    run(&mut p, 2.0);
+    shot(&mut p, format!("{out}/stage_big.png"));
+    p.set_page(3);
+    run(&mut p, 2.0);
+    shot(&mut p, format!("{out}/stage_big_open.png"));
+    // pressing a capsule: the box becomes a circle, the switches part from it
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut p, 2.5);
+    p.set_page(3);
+    p.press(Id::Group(1));
+    p.set_page(3);
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     let mut t = 0.0f32;
-    for target in [0.12f32, 0.3, 0.5, 0.75, 1.1, 2.4] {
+    for target in [0.1f32, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 1.05, 1.2, 1.6] {
         while t < target {
             p.tick(1.0 / 60.0);
             t += 1.0 / 60.0;
         }
-        if t > 1.0 && frames.len() == 4 {
-            p.set_page(3);
-        }
+        p.render();
         frames.push(p.render().clone());
     }
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);
-    let mut sheet = tiny_skia::Pixmap::new(fw * 3, fh * 2).unwrap();
+    let mut sheet = tiny_skia::Pixmap::new(fw * 3, fh * 4).unwrap();
     for (i, f) in frames.iter().enumerate() {
         let mut small = tiny_skia::Pixmap::new(fw, fh).unwrap();
         small.draw_pixmap(0, 0, f.as_ref(), &tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() }, tiny_skia::Transform::from_scale(0.5, 0.5), None);

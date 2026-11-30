@@ -556,7 +556,17 @@ impl Panel {
 
     /// How much bigger than life the island on the stage is: as big as the space between the satellites allows.
     fn stage_k(&self) -> f32 {
-        ((self.w - 2.0 * SIDE_COL) / 400.0).clamp(0.85, 1.1)
+        ((self.w - 2.0 * SIDE_COL) / 400.0).clamp(0.85, 1.1 + 0.4 * (self.stage_dy() / 300.0).min(1.0))
+    }
+
+    /// How tall the stage is: the window under the top bar (never less than a small window's).
+    fn stage_h(&self) -> f32 {
+        (self.h - STAGE_Y - 14.0).max(STAGE_H)
+    }
+
+    /// How far everything is moved down to stay in the middle of a tall window.
+    fn stage_dy(&self) -> f32 {
+        (self.stage_h() / 2.0 - STAGE_H / 2.0).max(0.0)
     }
 
     fn preview_scale(&self) -> f32 {
@@ -1133,7 +1143,7 @@ impl Panel {
                 blit_over(&mut pm, strip, *sx0, *sy0);
             }
             let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32;
-            let hh = (((STAGE_H + 8.0) * s).ceil() as i32).min(ph - y0).max(1);
+            let hh = (((self.stage_h() + 8.0) * s).ceil() as i32).min(ph - y0).max(1);
             rects.push((0, y0, pw, hh));
         }
         self.pm = pm;
@@ -1198,7 +1208,7 @@ impl Panel {
         // the field of faint dots behind the stage
         let sc = self.scale;
         let mut gy = 12.0;
-        while gy < STAGE_H {
+        while gy < self.stage_h() {
             let mut gx = 13.0;
             while gx < self.w {
                 rr(pm, sc, gx - 1.0, STAGE_Y + gy - 1.0, 2.0, 2.0, 1.0, pal.text, 0.10);
@@ -1651,7 +1661,7 @@ impl Panel {
             // the card's part in the rows of the stage, to be put over the moving island again each picture
             let ph_i = ph as i32;
             let y0 = (((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as i32).max(card_region.1).min(ph_i);
-            let y1 = ((((STAGE_Y + STAGE_H + 4.0 + sy) * s).ceil() as i32).min(ph_i)).max(y0);
+            let y1 = ((((STAGE_Y + self.stage_h() + 4.0 + sy) * s).ceil() as i32).min(ph_i)).max(y0);
             let (x0, x1) = (card_region.0.max(0), (card_region.0 + card_region.2).min(pw as i32));
             if y1 > y0 && x1 > x0 {
                 if let Some(mut strip) = Pixmap::new((x1 - x0) as u32, (y1 - y0) as u32) {
@@ -1706,7 +1716,7 @@ impl Panel {
         let s = self.scale;
         if restore {
             let y0 = ((STAGE_Y - 4.0 + sy) * s).floor().max(0.0) as u32;
-            let y1 = ((STAGE_Y + STAGE_H + 4.0 + sy) * s).ceil().max(0.0) as u32;
+            let y1 = ((STAGE_Y + self.stage_h() + 4.0 + sy) * s).ceil().max(0.0) as u32;
             self.restore_bg(pm, y0.min(pm.height()), y1);
         }
         // a line for the empty space under the resting pill
@@ -1725,9 +1735,9 @@ impl Panel {
         let w = self.w;
         // the island: its resting pill in the very middle of the orbit (its picture starts a little higher)
         let off = (crate::ui::TOP + 20.0) * (self.preview_sc / s);
-        let pill_y = self.orbit_geom().1 + (122.0 - self.orbit_geom().1) * self.zoom_e();
+        let pill_y = self.orbit_geom().1 + (122.0 + self.stage_dy() - self.orbit_geom().1) * self.zoom_e();
         let top = pill_y - off - 30.0 * self.open_k;
-        self.draw_stage(pm, SIDE_COL, top + sy, w - 2.0 * SIDE_COL, (STAGE_Y + STAGE_H - top).max(60.0));
+        self.draw_stage(pm, SIDE_COL, top + sy, w - 2.0 * SIDE_COL, (STAGE_Y + self.stage_h() - top).max(60.0));
     }
 
     /// The faint dots, two dashed rings round the island and a dashed line from it to each satellite (made once for a size and colours).
@@ -1738,10 +1748,11 @@ impl Panel {
 
     /// The middle of the island and the size of the orbit the satellites go round on (logical px, without the scroll).
     fn orbit_geom(&self) -> (f32, f32, f32, f32) {
-        let rx = (self.w / 2.0 - SAT_W / 2.0 - 12.0).min(400.0).max(120.0);
+        let rx = (self.w / 2.0 - SAT_W / 2.0 - 12.0).min(400.0 + self.stage_dy() * 0.9).max(120.0);
         // while the island is open the orbit is a little wider
         let wide = (self.w / 2.0 - SAT_W / 2.0 - 4.0).max(rx);
-        (self.w / 2.0, STAGE_Y + 215.0, rx + (wide - rx).min(rx * 0.08) * self.open_k, 176.0)
+        let dy = self.stage_dy();
+        (self.w / 2.0, STAGE_Y + 215.0 + dy, rx + (wide - rx).min(rx * 0.08) * self.open_k, (176.0 + dy * 0.85).min(400.0))
     }
 
     /// Where a page's satellite is now (its top left corner): on the orbit, six of them evenly round the island.
@@ -1766,7 +1777,7 @@ impl Panel {
 
     /// The middle of the planet the open page has become.
     fn planet_center(&self, sy: f32) -> (f32, f32) {
-        (self.w / 2.0, STAGE_Y + 310.0 + sy)
+        (self.w / 2.0, STAGE_Y + 310.0 + self.stage_dy() + sy)
     }
 
     /// The switches of the open group (they are the planet's moons): id, name, picture, on.
@@ -1814,23 +1825,38 @@ impl Panel {
         let (pcx, pcy) = self.planet_center(sy);
         let dim = 1.0 - 0.65 * self.open_k;
         let live = self.open;
-        // the planet
-        if pe > 0.0 {
-            let r = 28.0 + 24.0 * pe;
-            // it wobbles a little, like a bubble: a bit wider while it is a bit lower, and the other way round
-            let wob = (self.t_anim * 1.7).sin() * 0.03;
-            let (rw, rh) = (r * (1.0 + wob), r * (1.0 - wob));
+        // the planet: the satellite's rounded box turns into a circle while it flies to the middle (its writing fades into the planet's)
+        {
+            let m = { let u = (ze / 0.7).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+            let (sx0, sy0) = self.sat_pos(page, sy);
+            let (c0x, c0y) = (sx0 + SAT_W / 2.0, sy0 + SAT_H / 2.0);
+            let (mcx, mcy) = (c0x + (pcx - c0x) * m, c0y + (pcy - c0y) * m);
+            let r = 52.0;
+            let wob = (self.t_anim * 1.7).sin() * 0.03 * m;
+            let (bw, bh) = ((SAT_W + (2.0 * r - SAT_W) * m) * (1.0 + wob), (SAT_H + (2.0 * r - SAT_H) * m) * (1.0 - wob));
+            let rad = (18.0 + (r - 18.0) * m).min(bw / 2.0).min(bh / 2.0);
             for (g, a) in [(18.0, 0.04f32), (9.0, 0.07)] {
-                rr(pm, s, pcx - rw - g, pcy - rh - g, 2.0 * (rw + g), 2.0 * (rh + g), rh + g, col, a * pe);
+                rr(pm, s, mcx - bw / 2.0 - g, mcy - bh / 2.0 - g, bw + 2.0 * g, bh + 2.0 * g, rad + g, col, a * m);
             }
-            rr(pm, s, pcx - rw - 2.0, pcy - rh - 2.0, 2.0 * rw + 4.0, 2.0 * rh + 4.0, rh + 2.0, mix(col, [255, 255, 255], 0.45), 0.55 * pe);
-            rr(pm, s, pcx - rw, pcy - rh, 2.0 * rw, 2.0 * rh, rh, col, pe);
-            // a small shine, up on the left
-            rr(pm, s, pcx - r * 0.62, pcy - r * 0.62, r * 0.34, r * 0.2, r * 0.1, [255, 255, 255], 0.3 * pe);
-            self.draw_glyph(pm, page as usize, pcx, pcy - 9.0, 26.0, on_col, col);
-            let name = PAGES[page as usize];
-            let nw = self.fonts.measure(Weight::Bold, name, 11.5 * s) / s;
-            self.fonts.draw(pm, Weight::Bold, name, (pcx - nw / 2.0) * s, (pcy + 21.0) * s, 11.5 * s, on_col, pe);
+            rr(pm, s, mcx - bw / 2.0 - 2.0, mcy - bh / 2.0 - 2.0, bw + 4.0, bh + 4.0, rad + 2.0, mix(col, [255, 255, 255], 0.45), 0.55 * m);
+            rr(pm, s, mcx - bw / 2.0, mcy - bh / 2.0, bw, bh, rad, col, 1.0);
+            // the capsule's own picture (icon, name, line) fades out on it
+            let ca = 1.0 - (m * 2.2).clamp(0.0, 1.0);
+            if ca > 0.01 {
+                if let Some((kk, small)) = self.sat_cache[page as usize].take() {
+                    let (px, py) = ((mcx - SAT_W / 2.0 - 16.0) * s, (mcy - SAT_H / 2.0 - 16.0) * s);
+                    blit_alpha(pm, &small, px.round() as i32, py.round() as i32, ca);
+                    self.sat_cache[page as usize] = Some((kk, small));
+                }
+            }
+            let ga = ((m - 0.6) / 0.4).clamp(0.0, 1.0);
+            if ga > 0.0 {
+                rr(pm, s, mcx - r * 0.62, mcy - r * 0.62, r * 0.34, r * 0.2, r * 0.1, [255, 255, 255], 0.3 * ga);
+                self.draw_glyph(pm, page as usize, mcx, mcy - 9.0, 26.0, on_col, col);
+                let name = PAGES[page as usize];
+                let nw = self.fonts.measure(Weight::Bold, name, 11.5 * s) / s;
+                self.fonts.draw(pm, Weight::Bold, name, (mcx - nw / 2.0) * s, (mcy + 21.0) * s, 11.5 * s, on_col, ga);
+            }
         }
         if live {
             self.set_hot(Hot { id: Id::Planet, x: pcx - 52.0, y: pcy - 52.0, w: 104.0, h: 104.0 });
@@ -1839,12 +1865,13 @@ impl Panel {
         let items = self.moon_items();
         let extras = self.has_extras();
         let n = items.len();
-        let (rx, ry) = (((self.w / 2.0 - 90.0).min(215.0)).max(120.0), 125.0f32);
+        let dy = self.stage_dy();
+        let (rx, ry) = (((self.w / 2.0 - 90.0).min(215.0 + dy * 0.35)).max(120.0), 125.0f32 + dy * 0.2);
         for (i, (id, label, glyph, on)) in items.into_iter().enumerate() {
             let ang = if extras { -180.0 + (i as f32 + 1.0) * 180.0 / (n as f32 + 1.0) } else { -90.0 + 360.0 * (i as f32 + 0.5) / n as f32 - 180.0 }.to_radians();
             let (tx, ty) = (pcx + rx * ang.cos(), pcy + ry * ang.sin());
-            let q = ((self.page_anim - 0.35 - 0.07 * i as f32) / 0.5).clamp(0.0, 1.0);
-            let k = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
+            let q = if self.open { ((self.page_anim - 0.55 - 0.07 * i as f32) / 0.5).clamp(0.0, 1.0) } else { ((ze - 0.3) / 0.6).clamp(0.0, 1.0) };
+            let k = if q >= 1.0 || !self.open { q } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
             let (mx, my) = (pcx + (tx - pcx) * k, pcy + (ty - pcy) * k);
             let alpha = q.min(pe) * dim;
             if live {
@@ -1856,6 +1883,37 @@ impl Panel {
             let t = self.want(id, if on { 1.0 } else { 0.0 });
             let e = t * t * (3.0 - 2.0 * t);
             let hov = self.hover == Some(id);
+            // it is still joined to the planet by a neck that thins out and snaps (the other way round when it goes back)
+            if q < 0.97 && pe > 0.0 {
+                let t0 = self.want(id, if on { 1.0 } else { 0.0 });
+                let e0 = t0 * t0 * (3.0 - 2.0 * t0);
+                let neck_col = mix(mix(CARD_HOVER, TEXT, 0.03), col, e0);
+                let rm = 27.0 * (1.0 - q).powf(1.1);
+                let (nx, ny) = (mx, my);
+                // (joined little by little: segments of a line, thick at the ends and thin in the middle)
+                let n = 22;
+                let mut prev = (pcx, pcy, rm * 1.0);
+                for j in 1..=n {
+                    let t = j as f32 / n as f32;
+                    let waist = 0.28 + 0.72 * (2.0 * t - 1.0) * (2.0 * t - 1.0);
+                    let (px_, py_) = (pcx + (nx - pcx) * t, pcy + (ny - pcy) * t);
+                    let rj = rm * waist;
+                    if rj > 0.3 || prev.2 > 0.3 {
+                        let mut pb = PathBuilder::new();
+                        pb.move_to(prev.0 * s, prev.1 * s);
+                        pb.line_to(px_ * s, py_ * s);
+                        if let Some(path) = pb.finish() {
+                            let mut paint = Paint::default();
+                            let a = (255.0 * pe * dim).clamp(0.0, 255.0) as u8;
+                            paint.set_color_rgba8(neck_col[0], neck_col[1], neck_col[2], a);
+                            paint.anti_alias = true;
+                            let st = Stroke { width: (2.0 * (rj + prev.2) / 2.0).max(0.6) * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() };
+                            pm.stroke_path(&path, &paint, &st, Transform::identity(), None);
+                        }
+                    }
+                    prev = (px_, py_, rj);
+                }
+            }
             let squish = if hov && self.down == Some(id) { 0.9 } else { 1.0 };
             let r = (if hov { 29.0 } else { 27.0 }) * k.clamp(0.1, 1.1) * squish;
             // each one floats a little on its own beat, and wobbles
@@ -1881,7 +1939,7 @@ impl Panel {
             let widths: Vec<f32> = g.iter().map(|(n, _)| self.fonts.measure(Weight::Semibold, n, 11.5 * s) / s + 28.0).collect();
             let total: f32 = widths.iter().sum::<f32>() + 8.0 * (g.len() as f32 - 1.0);
             let mut x = pcx - total / 2.0;
-            let y = STAGE_Y + 112.0 + sy;
+            let y = STAGE_Y + 112.0 + self.stage_dy() + sy;
             for (i, (name, _)) in g.iter().enumerate() {
                 let id = Id::Group(i as u8);
                 let sel = self.group as usize == i;
@@ -1902,7 +1960,7 @@ impl Panel {
         // the way back
         {
             let a = ((ze - 0.6) / 0.4).clamp(0.0, 1.0);
-            let (bx, by) = (24.0, STAGE_Y + STAGE_H - 44.0 + sy);
+            let (bx, by) = (24.0, STAGE_Y + self.stage_h() - 44.0 + sy);
             let hov = self.hover == Some(Id::Close) && false;
             let _ = hov;
             rr(pm, s, bx - 1.0, by - 1.0, 100.0, 34.0, 13.0, EDGE, a);
@@ -2090,11 +2148,8 @@ impl Panel {
             if ze > 0.0 {
                 let (icx, icy, _, _) = self.orbit_geom();
                 if page == self.zoom_page.min(5) {
-                    let (pcx, pcy) = self.planet_center(sy);
-                    let m = { let u = (ze / 0.55).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-                    x += (pcx - SAT_W / 2.0 - x) * m;
-                    y += (pcy - SAT_H / 2.0 - y) * m;
-                    alpha = 1.0 - (ze / 0.55).clamp(0.0, 1.0);
+                    // (drawn with the planet: see draw_planet_layer)
+                    alpha = 0.0;
                 } else {
                     let out = 1.0 + 0.22 * ze;
                     x = icx + (x + SAT_W / 2.0 - icx) * out - SAT_W / 2.0;
