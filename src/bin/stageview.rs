@@ -73,17 +73,15 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // the top bar: Quit, the question, and Quit with unsaved changes
+    // the ring turning: three moments, then the mouse on a label (it stops)
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
-    run(&mut p, 1.5);
-    shot(&mut p, format!("{out}/bar_a.png"));
-    p.press(Id::QuitTop);
-    run(&mut p, 0.3);
-    shot(&mut p, format!("{out}/bar_b.png"));
-    p.press(Id::QuitNo);
-    let _ = p.press(Id::Pill);
-    run(&mut p, 0.3);
-    shot(&mut p, format!("{out}/bar_c.png"));
+    run(&mut p, 2.0);
+    shot(&mut p, format!("{out}/ring_a.png"));
+    run(&mut p, 20.0);
+    shot(&mut p, format!("{out}/ring_b.png"));
+    let mut small = Panel::new(1.0, Settings::default(), true, (780, 640));
+    run(&mut small, 3.0);
+    shot(&mut small, format!("{out}/ring_small.png"));
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     frames.push(p.render().clone());
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);

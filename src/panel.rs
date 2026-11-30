@@ -1043,7 +1043,7 @@ impl Panel {
                 self.orbit_v = 0.0;
             }
             if self.t_anim > 0.9 {
-                self.orbit += dt * 0.055 * self.orbit_v;
+                self.orbit += dt * 0.07 * self.orbit_v;
             }
         }
         for i in 0..6 {
@@ -2153,7 +2153,7 @@ impl Panel {
             let pal = self.pal();
             let t = "Pick a page. The island answers.";
             let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
-            let ty = (self.mascot_home(sy).1 + 112.0) * s;
+            let ty = (self.mascot_home(sy).1 + 96.0) * s;
             let a = 0.75 * (1.0 - { let u = (self.zoom_t / 0.2).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) });
             if a > 0.01 {
                 self.fonts.draw(pm, Weight::Regular, t, (self.w / 2.0) * s - tw / 2.0, ty, 12.5 * s, pal.dim, a);
@@ -2258,23 +2258,27 @@ impl Panel {
     /// Where a page's label is (its top left corner): round Bloop, three on each side, level with the part of him it belongs to.
     fn sat_pos(&self, page: u8, sy: f32) -> (f32, f32) {
         let (mx, my) = self.mascot_home(sy);
-        let (side, row) = match page {
-            2 => (-1.0f32, 0usize),
-            1 => (-1.0, 1),
-            3 => (-1.0, 2),
-            4 => (1.0, 0),
-            0 => (1.0, 1),
-            _ => (1.0, 2),
-        };
-        let off = (SAT_W / 2.0 + 56.0 + 66.0).min(self.w / 2.0 - SAT_W / 2.0 - 12.0).max(SAT_W / 2.0 + 70.0);
+        let (rx, ry) = self.ring_size();
         let i = page as f32;
-        let bob = (self.t_anim * 0.9 + i * 1.3).sin() * 3.0;
-        let (x, y) = (mx + side * off - SAT_W / 2.0, my + [-88.0f32, 4.0, 96.0][row] + bob - SAT_H / 2.0);
+        let a = self.sat_angle(page);
+        // (a label under the mouse holds still, so it is easy to press)
+        let bob = (self.t_anim * 0.9 + i * 1.3).sin() * 2.0 * (1.0 - self.sat_hov[(page as usize).min(5)]);
+        let (x, y) = (mx + rx * a.cos() - SAT_W / 2.0, my + ry * a.sin() + bob - SAT_H / 2.0);
         // arriving: out of Bloop, one after another, with a little overshoot
         let q = ((self.t_anim - 0.08 - 0.07 * i) / 0.65).clamp(0.0, 1.0);
         let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
         let (cx, cy) = (mx - SAT_W / 2.0, my - SAT_H / 2.0);
         (cx + (x - cx) * e, cy + (y - cy) * e)
+    }
+
+    /// The ring the labels go round Bloop on (half width, half height). The top and the bottom of it stay clear of the island and of the stage's edge.
+    fn ring_size(&self) -> (f32, f32) {
+        ((self.w / 2.0 - SAT_W / 2.0 - 24.0).clamp(190.0, 250.0), 148.0)
+    }
+
+    /// Where on the ring a page's label is now (radians, 0 = right, clockwise on the screen): evenly spaced, and the whole ring turns slowly.
+    fn sat_angle(&self, page: u8) -> f32 {
+        self.orbit + (210.0 + 60.0 * page as f32).to_radians()
     }
 
     /// How far the zoom into the open page has come (eased, 0..1).
@@ -2471,51 +2475,42 @@ impl Panel {
         // (the way back is in the card's footer now)
     }
 
-    /// A thin line from each page's label to the part of Bloop it belongs to, and little bubbles that rise from the labels.
+    /// A trail of little bubbles behind each label (the way it goes round): the direction of the turn can be seen without any line. The trails fade
+    /// when the ring slows down to a stop (the mouse on a label, a page open).
     fn draw_links(&mut self, pm: &mut Pixmap, sy: f32) {
         let s = self.scale;
         let pal = self.pal();
         let (mx, my) = self.mascot_home(sy);
-        let arrive = ((self.t_anim - 0.5) / 0.6).clamp(0.0, 1.0) * (1.0 - self.zoom_e());
-        if arrive <= 0.0 {
+        let (rx, ry) = self.ring_size();
+        let arrive = ((self.t_anim - 0.6) / 0.6).clamp(0.0, 1.0) * (1.0 - self.zoom_e() * 3.0).clamp(0.0, 1.0);
+        let moving = self.orbit_v.clamp(0.0, 1.0);
+        if arrive <= 0.0 || moving < 0.02 {
             return;
         }
-        // (where on his body: ear, belly, foot / eye, mouth, hand)
-        let parts: [(f32, f32); 6] = [(46.0, 6.0), (-52.0, -4.0), (-40.0, -38.0), (-38.0, 38.0), (40.0, -34.0), (38.0, 38.0)];
         for page in 0..6u8 {
-            let (bx, by) = self.sat_pos(page, sy);
-            let left = page == 1 || page == 2 || page == 3;
-            let (ax, ay) = (if left { bx + SAT_W } else { bx }, by + SAT_H / 2.0);
-            let (px, py) = (mx + parts[page as usize].0, my + parts[page as usize].1);
-            let mut pb = PathBuilder::new();
-            pb.move_to(ax * s, ay * s);
-            let midx = (ax + px) / 2.0;
-            pb.cubic_to(midx * s, ay * s, midx * s, py * s, px * s, py * s);
-            if let Some(p) = pb.finish() {
-                let mut paint = Paint::default();
-                paint.set_color_rgba8(pal.text[0], pal.text[1], pal.text[2], (255.0 * 0.2 * arrive) as u8);
-                paint.anti_alias = true;
-                pm.stroke_path(&p, &paint, &Stroke { width: 1.3 * s, ..Default::default() }, Transform::identity(), None);
-            }
-        }
-        // little bubbles rise from each label, one after another, and fade as they go up
-        for page in 0..6u8 {
-            let col = mix(pal.text, self.cat_color(page), 0.6);
-            let (bx, by) = self.sat_pos(page, sy);
-            let (cx, top) = (bx + SAT_W / 2.0, by + 4.0);
-            for j in 0..5 {
-                let ph = (self.t_anim * 0.22 + j as f32 * 0.2 + page as f32 * 0.137).fract();
-                let x = cx + (j as f32 - 2.0) * 22.0 + (self.t_anim * 1.3 + j as f32 * 2.1 + page as f32).sin() * 5.0;
-                let y = top - ph * 64.0;
-                let r = 2.2 + (j % 3) as f32 * 1.3 + ph * 1.8;
-                let a = (ph * 4.0).min(1.0) * (1.0 - ph) * 0.8 * arrive * (1.0 - 0.6 * self.open_k);
+            let col = mix(pal.text, [242, 234, 216], 0.6);
+            let a0 = self.sat_angle(page);
+            let (lx, ly) = (mx + rx * a0.cos(), my + ry * a0.sin());
+            for k in 1..=7 {
+                let a = a0 - k as f32 * 0.12;
+                let (x, y) = (mx + rx * a.cos(), my + ry * a.sin());
+                // (not under its own label)
+                if (x - lx).abs() < SAT_W / 2.0 + 7.0 && (y - ly).abs() < SAT_H / 2.0 + 7.0 {
+                    continue;
+                }
+                let r = (4.4 - 0.5 * k as f32).max(1.0);
+                let al = (1.0 - k as f32 / 8.0) * 0.9 * arrive * moving * (1.0 - 0.6 * self.open_k);
                 let mut pb = PathBuilder::new();
                 pb.push_circle(x * s, y * s, r * s);
                 if let Some(p) = pb.finish() {
+                    let mut fill = Paint::default();
+                    fill.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.07 * al) as u8);
+                    fill.anti_alias = true;
+                    pm.fill_path(&p, &fill, tiny_skia::FillRule::Winding, Transform::identity(), None);
                     let mut paint = Paint::default();
-                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * a) as u8);
+                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * 0.65 * al) as u8);
                     paint.anti_alias = true;
-                    pm.stroke_path(&p, &paint, &Stroke { width: 1.1 * s, ..Default::default() }, Transform::identity(), None);
+                    pm.stroke_path(&p, &paint, &Stroke { width: 1.3 * s, ..Default::default() }, Transform::identity(), None);
                 }
             }
         }
