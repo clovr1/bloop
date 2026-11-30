@@ -21,18 +21,16 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   when a message arrives.
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
-- **A new settings window, the solar system:** the live island sits in the middle of the window and the six pages go round it, slowly, as capsules
-  (an icon, the name, a line of what is set), with little bubbles rising from each. They stop when the mouse is on one.
-  Press a capsule and the window **zooms into that page**: the capsule flies to the middle and becomes a planet, the other capsules fade back, the
-  island moves up and gets smaller, and the page's switches fly out of the planet as round buttons (its moons: a picture and a name, lit = on).
-  A page with more than one group (*Cards / Pills / Privacy* ...) has tabs under the island; sliders, options and buttons are on a small cream
-  card under the planet. Point at a button to read what it does. *Back* (or the planet) zooms out again. When the window opens the capsules fly
-  out from behind the island one after another. The island in this window is only shown, never touched.
+- **A new settings window, Bloop himself:** Bloop is a small soap bubble in the middle of the window (a thin cream rim, a shine, two dots for eyes
+  that follow the mouse, a small orange smile; he wobbles, blinks, and squishes when you poke him or flip a switch), with the live island above him
+  and the six pages as labels on both sides, each joined to him by a thin line and with little bubbles rising from it. Press a label and Bloop moves
+  to the side while that page's cream card slides in: tabs for its groups (*Cards / Pills / Privacy* ...), its switches as round buttons (a picture
+  and a name, lit = orange; a lone switch is a row), and every slider as a **tank of water** you drag up and down (the water sloshes and bubbles rise;
+  the value is under it). Options and buttons are on the card too. Point at a button to read what it does. *Back* (or Bloop) goes back. The island in
+  this window is only shown, never touched: it opens by itself to show what you changed (lyrics, a notification, a pill ...) while the card steps aside.
 - **One look, in the colours of Bloop:** the settings window is black like the island, flat (no coloured glows, no rainbow), with cream cards and one orange accent; there is no theme picker any more. The island itself stays black.
-- **One switch is a row, not a moon:** a group with a single switch (*Sound*, *Updates*, *General* ...) shows it as a row of the cream card (its name and the switch); moons are only for two or more switches. Long lines of text on the card now wrap instead of being cut off.
-- **Turning into a planet, and parting:** pressing a capsule turns its rounded box into a circle while it flies to the middle (its writing fades into the planet's), and the switches part from the planet like drops: each is joined by a short bridge that pinches in and lets go as it moves away; going back, they are drawn in again the same way.
-- **A big or maximized window:** the whole scene (orbit, island, planet, card) grows and stays in the middle of the window instead of staying small at the top.
-- **Bubbles:** the planet and the moons float and wobble a little like bubbles, with a light rim and a small shine; a moon squishes when pressed; little bubbles rise from each satellite instead of the comet tail. A page opens with a soft *bloop*, a switch goes on with a *plip* and off with a *tok*, and closing a page has a soft closing sound (sound effects switch permitting).
+- **One switch is a row:** a group with a single switch shows it as a row of the cream card; round buttons are for two or more. Long lines of text on the card wrap instead of being cut off.
+- **Soft sounds:** a page opens with a soft *bloop*, a switch goes on with a *plip* and off with a *tok*, poking Bloop makes a *bloop*. A big or maximized window keeps the whole scene in the middle.
 - **The island shows it by itself:** choose *Karaoke* (or switch *Lyrics button* on) and the live island opens on its own and plays a few lines of lyrics the way you chose; the
   volume slider option opens it too. The demo buttons under the stage are gone: nothing to start by hand. While the island is open the satellites go a little wider, step back and dim.
 - **Other settings are shown off too:** switch on *Status pills*, *Copied pill*, *Download pill*, *Microphone and camera dot* or *Bluetooth

@@ -27,15 +27,15 @@ fn pages_and_toggle() {
 fn slider_and_radio() {
     let mut p = panel();
     p.set_page(2);
-    // a box slider: pressing it does NOT move it; the value follows how far the mouse is dragged from where it went down
+    // a tank of water: pressing it does NOT move it; the value follows how far the mouse is dragged up or down from where it went down
     let (cx, cy) = p.center_of(Id::CardSecs).expect("the slider");
     let before = p.s.card_secs;
     assert!(p.mouse_down(cx, cy).is_none(), "no jump on press");
     assert_eq!(p.s.card_secs, before);
-    let _ = p.mouse_move(cx - 400.0, cy);
-    assert_eq!(p.s.card_secs, 2, "dragged far left");
-    let _ = p.mouse_move(cx + 400.0, cy);
-    assert_eq!(p.s.card_secs, 20, "dragged far right");
+    let _ = p.mouse_move(cx, cy + 400.0);
+    assert_eq!(p.s.card_secs, 2, "dragged far down");
+    let _ = p.mouse_move(cx, cy - 400.0);
+    assert_eq!(p.s.card_secs, 20, "dragged far up");
     let _ = p.mouse_move(cx, cy);
     assert_eq!(p.s.card_secs, before, "back where it started: the same value");
     let _ = p.mouse_up(cx, cy);
@@ -74,8 +74,8 @@ fn the_preview_follows_the_settings() {
     let before = p.render().data().to_vec();
     let (cx, cy) = p.center_of(Id::Scale).expect("size slider");
     assert!(p.mouse_down(cx, cy).is_none());
-    let s = changed(p.mouse_move(cx + 120.0, cy)).expect("size slider");
-    let _ = p.mouse_up(cx + 120.0, cy);
+    let s = changed(p.mouse_move(cx, cy - 60.0)).expect("size slider");
+    let _ = p.mouse_up(cx, cy - 60.0);
     assert!(s.scale_pct != 100);
     for _ in 0..90 {
         p.tick(1.0 / 60.0);

@@ -225,7 +225,7 @@ def step3():
 # ------------------------------------------------------------ 4. settings
 def step4():
     src = Image.open(f"{IMG}/settings-general.png").convert("RGBA")
-    crop = src.crop((0, 150, 980, 700))
+    crop = src.crop((0, 120, 980, 700))
     sc = 0.95
     crop = crop.resize((int(crop.width * sc), int(crop.height * sc)), Image.LANCZOS)
     canvas = wallpaper(W, H).convert("RGBA")
@@ -233,18 +233,18 @@ def step4():
     shadowed(canvas, (ox - 6, oy - 6, ox + crop.width + 6, oy + crop.height + 6), 20, (0, 0, 0, 255), blur=16, offset=(0, 12), alpha=140)
     canvas.alpha_composite(crop, (ox, oy))
     d = ImageDraw.Draw(canvas)
-    # highlight the "Startup" round button of the General card: it is the first row of the card, around (490,599) in the original picture
+    # highlight the "Startup" round button of the General card: it is the first row of the card, around (587,343) in the original picture
     def tr(x, y):
-        return ((x - 0) * sc + ox, (y - 150) * sc + oy)
-    x0, y0 = tr(338, 568)
-    x1, y1 = tr(642, 630)
+        return ((x - 0) * sc + ox, (y - 120) * sc + oy)
+    x0, y0 = tr(385, 315)
+    x1, y1 = tr(790, 372)
     ring(d, (x0, y0, x1, y1), 22)
     badge(d, int(x0), int(y0), 1)
     d.text((44, 38), "Open Settings (click the tray icon), pick General, then:", font=font("Semibold", 26), fill=(255, 255, 255))
-    bx, by = int(x1) + 14, int(y0) - 70
+    bx, by = int(x1) - 330, int(y1) + 70
     d.rounded_rectangle((bx, by, bx + 330, by + 56), 24, fill=(0, 0, 0, 255))
     d.text((bx + 22, by + 12), "Starts Bloop with Windows", font=font("Semibold", 21), fill=(255, 255, 255))
-    d.line((x1 - 40, y0 + 4, bx + 40, by + 56), fill=ORANGE, width=4)
+    d.line((x0 + 200, y1 + 38, bx + 165, by), fill=ORANGE, width=4)
     return canvas.convert("RGB")
 
 

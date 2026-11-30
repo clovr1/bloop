@@ -87,7 +87,9 @@ pub enum Id {
     Close,
     /// a small planet round a page's capsule: one group of the page's settings
     Group(u8),
-    /// the planet a page has become (pressing it zooms back out)
+    /// Bloop while he is at home (poking him makes him squish)
+    Poke,
+    /// Bloop while a page is open (pressing him goes back)
     Planet,
 }
 
@@ -116,6 +118,17 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
 }
 
 /// The same thing, whatever its number (the three radio options are one row, the themes one row).
+/// A little number for an id (it only shifts the waves of the water a bit).
+fn id_num(id: Id) -> u32 {
+    match id {
+        Id::CardSecs => 1,
+        Id::Scale => 2,
+        Id::Speed => 3,
+        Id::Volume => 4,
+        _ => 5,
+    }
+}
+
 fn same_kind(a: Id, b: Id) -> bool {
     std::mem::discriminant(&a) == std::mem::discriminant(&b)
 }
@@ -219,6 +232,11 @@ pub struct Panel {
     /// how far the zoom into the open page has gone (0..1), and which page it is
     zoom_t: f32,
     zoom_page: u8,
+    /// where the mouse is (logical px) for Bloop's eyes, when he was last poked or a switch was flipped, and how much the water in the tanks is sloshing
+    mouse_l: Option<(f32, f32)>,
+    bounce_t: f32,
+    slosh: f32,
+    drag_y0: f32,
     /// how far each satellite has stepped aside along the orbit to leave the open card free (radians), and where it is going
     sat_shift: [f32; 6],
     sat_shift_target: [f32; 6],
@@ -483,6 +501,10 @@ impl Panel {
             open_k: 0.0,
             zoom_t: 0.0,
             zoom_page: 0,
+            mouse_l: None,
+            bounce_t: -10.0,
+            slosh: 0.0,
+            drag_y0: 0.0,
             sat_shift: [0.0; 6],
             sat_shift_target: [0.0; 6],
             demo_open_until: None,
@@ -1037,6 +1059,15 @@ impl Panel {
                 self.open_k = target;
             }
         }
+        if self.slosh > 0.01 {
+            self.slosh *= (-dt * 2.2).exp();
+            moving = true;
+        } else {
+            self.slosh = 0.0;
+        }
+        if self.t_anim - self.bounce_t < 0.9 {
+            moving = true;
+        }
         let now = self.t_anim;
         self.ripples.retain(|r| now - r.t0 < 0.55);
         if !self.ripples.is_empty() {
@@ -1410,7 +1441,6 @@ impl Panel {
         let (pw, ph) = (pm.width(), pm.height());
         self.restore_bg(&mut pm, 0, ph);
         self.hot.clear();
-        self.update_shifts();
         let (w, h) = (self.w, self.h);
         let rows = self.rows();
 
@@ -1427,23 +1457,24 @@ impl Panel {
         let cream = [242, 234, 216];
         let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = ([251, 247, 237], [243, 236, 220], [221, 209, 183], [27, 26, 23], [122, 114, 96]);
         let (acc, on_acc) = ([255, 106, 26], [26, 14, 6]);
-        // the small cream card under the planet: the things that are not switches (sliders, options, buttons) of the open group
-        let has_extras = (self.zoom_t > 0.001 || self.open) && self.has_extras();
+        // the cream card of the open page: tabs for its groups, then its switches (round buttons), tanks, options and buttons
         let ze = self.zoom_e();
-        let pe = { let x = ((ze - 0.35) / 0.65).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
-        let fade = if self.open { ((self.page_anim - 0.5) / 0.3).clamp(0.0, 1.0).min(pe) } else { pe };
-        let open = has_extras;
+        let fade = if self.open { ((self.page_anim - 0.3) / 0.35).clamp(0.0, 1.0).min(ze) } else { ze };
+        let fade = fade * (1.0 - 0.96 * self.open_k);
+        let open = self.zoom_t > 0.001 || self.open;
         let bob = 0.0f32;
         // the card is drawn on a layer of its own, so that its part over the stage can be put back over the moving island
         let mut card_base = None;
         let mut card_region = (0, 0, 0, 0);
+        let (card_x0, cw, _, card_top0) = self.open_layout(sy);
         let sw_ = cw + 36.0;
-        let (pcx, pcy) = self.planet_center(sy);
-        let sx = pcx - sw_ / 2.0;
-        let card_top = pcy + 66.0 + bob;
+        let sx = card_x0 + (1.0 - fade) * 36.0;
+        let card_top = card_top0 + bob;
         let ml = sx + 18.0;
+        let tabs = groups(self.page);
+        let tabs_h = if tabs.len() > 1 { 40.0 } else { 0.0 };
         if open {
-            let sh_h = self.sheet_h.max(60.0);
+            let sh_h = self.sheet_h.max(80.0);
             self.card_rect = (sx, card_top, sw_, sh_h);
             card_region = (((sx - 30.0) * s).floor() as i32, ((card_top - 30.0) * s).floor() as i32, ((sw_ + 60.0) * s).ceil() as i32, ((sh_h + 80.0) * s).ceil() as i32);
             if let Some(layer) = self.take_layer(pw, ph, card_region) {
@@ -1453,13 +1484,29 @@ impl Panel {
             rr(&mut pm, s, sx - 1.0, card_top - 1.0, sw_ + 2.0, sh_h + 2.0, 25.0, EDGE, 0.8 * fade);
             rr(&mut pm, s, sx, card_top, sw_, sh_h, 24.0, cream, fade);
             self.card_hot.0 = self.hot.len();
+            // the tabs of the groups
+            if tabs.len() > 1 {
+                let mut tx = ml;
+                for (i, (name, _)) in tabs.iter().enumerate() {
+                    let id = Id::Group(i as u8);
+                    let sel = self.group as usize == i;
+                    let hov = self.hover == Some(id);
+                    let nw = self.fonts.measure(Weight::Semibold, name, 12.0 * s) / s;
+                    let w_ = nw + 28.0;
+                    rr(&mut pm, s, tx - 1.0, card_top + 13.0, w_ + 2.0, 30.0, 15.0, if sel { acc } else { EDGE }, fade);
+                    rr(&mut pm, s, tx, card_top + 14.0, w_, 28.0, 14.0, if sel { acc } else if hov { CARD_HOVER } else { CARD }, fade);
+                    self.fonts.draw(&mut pm, Weight::Semibold, name, (tx + 14.0) * s, (card_top + 32.5) * s, 12.0 * s, if sel { on_acc } else { TEXT }, fade);
+                    self.hot.push(Hot { id, x: tx, y: card_top + 14.0, w: w_, h: 28.0 });
+                    tx += w_ + 8.0;
+                }
+            }
         } else {
             self.card_rect = (0.0, 0.0, 0.0, 0.0);
         }
         let _ = (CARD, TEXT, DIM);
         let pieces = if open { self.pieces(&rows) } else { Vec::new() };
         let mut x = ml;
-        let mut y = card_top + 14.0 + (1.0 - fade) * 14.0;
+        let mut y = card_top + 16.0 + tabs_h + (1.0 - fade) * 14.0;
         let mut card_end = card_top;
         // while the card is still growing the settings are drawn on their own layer, which fades in
         let mut under = None;
@@ -1471,9 +1518,6 @@ impl Panel {
         let mut line_h = 0.0f32;
         let gap = 8.0;
         for (i, pc) in pieces.iter().enumerate() {
-            if matches!(pc, Piece::Icon { .. }) {
-                continue;
-            }
             let (iw, ih, newline) = match pc {
                 Piece::Heading(_) => (cw, 22.0, true),
                 Piece::Text(t) => {
@@ -1482,7 +1526,7 @@ impl Panel {
                 }
                 Piece::Chip { .. } => (cw, 40.0, false),
                 Piece::Action { label, .. } => (self.fonts.measure(Weight::Semibold, label, 13.0 * s) / s + 32.0, 34.0, false),
-                Piece::Dial { .. } => (cw, 46.0, false),
+                Piece::Dial { .. } => (92.0, 178.0, false),
                 Piece::Orb(..) => (54.0, 62.0, false),
                 Piece::Icon { .. } => (56.0, 64.0, false),
             };
@@ -1500,7 +1544,7 @@ impl Panel {
                 x = ml;
                 line_h = 0.0;
             }
-            let k = ((self.page_anim - 0.5 - 0.03 * i as f32) / 0.3).clamp(0.0, 1.0);
+            let k = ((self.page_anim - 0.35 - 0.03 * i as f32) / 0.3).clamp(0.0, 1.0);
             let off = 22.0 * (1.0 - k).powi(3);
             let oy = y + off;
             match pc {
@@ -1556,25 +1600,94 @@ impl Panel {
                     self.hot.push(Hot { id: *id, x, y: oy, w: iw, h: ih });
                 }
                 Piece::Dial { id, label, v, lo, hi, val, unit } => {
-                    // a box slider: the level is shown by how much of the box is filled; drag sideways
+                    // a tank of water: the level is the value; drag it up and down (the water sloshes), bubbles rise in it
                     let frac = ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
                     let held = self.drag == Some(*id);
                     let hov = self.hover == Some(*id);
-                    let (bx, by, bw, bh) = (x, oy, iw, ih);
-                    rr(&mut pm, s, bx - 1.0, by - 1.0, bw + 2.0, bh + 2.0, 13.0, if held { acc } else { EDGE }, 1.0);
-                    rr(&mut pm, s, bx, by, bw, bh, 12.0, if hov || held { CARD_HOVER } else { CARD }, 1.0);
-                    self.text_mid(&mut pm, Weight::Semibold, label, bx + 12.0, by + 14.0, 13.0, TEXT);
+                    let (gx, gy, gw, gh) = (x + (iw - 62.0) / 2.0, oy, 62.0f32, 132.0f32);
+                    let (wp, hp) = ((gw * s).ceil() as u32, (gh * s).ceil() as u32);
+                    if let (Some(mut tp), Some(mut mask)) = (Pixmap::new(wp, hp), Mask::new(wp, hp)) {
+                        let r = gw / 2.0 * s;
+                        if let Some(full) = crate::gfx::rrect(0.0, 0.0, wp as f32, hp as f32, [r; 4]) {
+                            mask.fill_path(&full, tiny_skia::FillRule::Winding, true, Transform::identity());
+                            let mut glass = Paint::default();
+                            glass.set_color_rgba8(40, 38, 34, 255);
+                            glass.anti_alias = true;
+                            tp.fill_path(&full, &glass, tiny_skia::FillRule::Winding, Transform::identity(), None);
+                            // the water
+                            let top_y = ((gh - 12.0) * (1.0 - frac) + 6.0).clamp(6.0, gh) * s;
+                            let amp = (1.3 + 4.5 * self.slosh) * s;
+                            let phase = self.t_anim * 2.4 + (id_num(*id) as f32);
+                            let mut pb = PathBuilder::new();
+                            let mut foam = PathBuilder::new();
+                            let steps = 20;
+                            for i in 0..=steps {
+                                let px = wp as f32 * i as f32 / steps as f32;
+                                let py = top_y + amp * (px / wp as f32 * std::f32::consts::TAU * 1.25 + phase).sin();
+                                if i == 0 {
+                                    pb.move_to(px, py);
+                                    foam.move_to(px, py);
+                                } else {
+                                    pb.line_to(px, py);
+                                    foam.line_to(px, py);
+                                }
+                            }
+                            pb.line_to(wp as f32, hp as f32);
+                            pb.line_to(0.0, hp as f32);
+                            pb.close();
+                            if let Some(water) = pb.finish() {
+                                let mut wpaint = Paint::default();
+                                wpaint.set_color_rgba8(255, 122, 36, 255);
+                                wpaint.anti_alias = true;
+                                tp.fill_path(&water, &wpaint, tiny_skia::FillRule::Winding, Transform::identity(), Some(&mask));
+                            }
+                            if let Some(fl) = foam.finish() {
+                                let mut fpaint = Paint::default();
+                                fpaint.set_color_rgba8(255, 214, 170, 200);
+                                fpaint.anti_alias = true;
+                                tp.stroke_path(&fl, &fpaint, &Stroke { width: 1.6 * s, ..Default::default() }, Transform::identity(), Some(&mask));
+                            }
+                            // bubbles rising in the water
+                            if frac > 0.12 {
+                                for j in 0..3 {
+                                    let ph = (self.t_anim * 0.35 + j as f32 / 3.0 + id_num(*id) as f32 * 0.17).fract();
+                                    let bx = wp as f32 * (0.28 + 0.22 * j as f32) + (self.t_anim * 1.6 + j as f32 * 2.0).sin() * 3.0 * s;
+                                    let by = hp as f32 - ph * (hp as f32 - top_y - 6.0 * s);
+                                    let mut bb = PathBuilder::new();
+                                    bb.push_circle(bx, by, (1.8 + j as f32 * 0.8) * s);
+                                    if let Some(bp) = bb.finish() {
+                                        let mut bpaint = Paint::default();
+                                        bpaint.set_color_rgba8(255, 240, 220, (200.0 * (1.0 - ph)) as u8);
+                                        bpaint.anti_alias = true;
+                                        tp.stroke_path(&bp, &bpaint, &Stroke { width: 1.1 * s, ..Default::default() }, Transform::identity(), Some(&mask));
+                                    }
+                                }
+                            }
+                            // the glass: its rim and a little shine
+                            let mut rim = Paint::default();
+                            let rc = if held { [255, 122, 36] } else if hov { [190, 178, 150] } else { [96, 90, 78] };
+                            rim.set_color_rgba8(rc[0], rc[1], rc[2], 255);
+                            rim.anti_alias = true;
+                            tp.stroke_path(&full, &rim, &Stroke { width: 3.0 * s, ..Default::default() }, Transform::identity(), None);
+                            let mut shine = PathBuilder::new();
+                            shine.move_to(gw * 0.2 * s, gh * 0.22 * s);
+                            shine.line_to(gw * 0.2 * s, gh * 0.5 * s);
+                            if let Some(sp) = shine.finish() {
+                                let mut spaint = Paint::default();
+                                spaint.set_color_rgba8(255, 255, 255, 70);
+                                spaint.anti_alias = true;
+                                tp.stroke_path(&sp, &spaint, &Stroke { width: 2.4 * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), Some(&mask));
+                            }
+                        }
+                        blit_over(&mut pm, &tp, (gx * s).round() as i32, (gy * s).round() as i32);
+                    }
+                    let lab = self.fonts.fit(Weight::Semibold, label, 11.5 * s, (iw + 6.0) * s);
+                    let lw = self.fonts.measure(Weight::Semibold, &lab, 11.5 * s) / s;
+                    self.fonts.draw(&mut pm, Weight::Semibold, &lab, (x + (iw - lw) / 2.0) * s, (oy + gh + 14.0) * s, 11.5 * s, TEXT, 1.0);
                     let vt = if unit.is_empty() { val.clone() } else { format!("{val} {unit}") };
-                    let vw = self.fonts.measure(Weight::Bold, &vt, 13.0 * s) / s;
-                    self.text_mid(&mut pm, Weight::Bold, &vt, bx + bw - 12.0 - vw, by + 14.0, 13.0, TEXT);
-                    // the level: a thin track with a round handle
-                    let (tx0, tw, ty) = (bx + 14.0, bw - 28.0, by + bh - 13.0);
-                    rr(&mut pm, s, tx0, ty - 2.0, tw, 4.0, 2.0, mix(EDGE, TEXT, 0.12), 1.0);
-                    rr(&mut pm, s, tx0, ty - 2.0, (tw * frac).max(4.0), 4.0, 2.0, acc, 1.0);
-                    let hr = if held { 7.5 } else { 6.5 };
-                    rr(&mut pm, s, tx0 + tw * frac - hr - 1.5, ty - hr - 1.5, 2.0 * hr + 3.0, 2.0 * hr + 3.0, hr + 1.5, if hov || held { CARD_HOVER } else { CARD }, 1.0);
-                    rr(&mut pm, s, tx0 + tw * frac - hr, ty - hr, 2.0 * hr, 2.0 * hr, hr, acc, 1.0);
-                    self.hot.push(Hot { id: *id, x: bx, y: by, w: bw, h: bh });
+                    let vw = self.fonts.measure(Weight::Bold, &vt, 12.5 * s) / s;
+                    self.fonts.draw(&mut pm, Weight::Bold, &vt, (x + (iw - vw) / 2.0) * s, (oy + gh + 30.0) * s, 12.5 * s, acc, 1.0);
+                    self.hot.push(Hot { id: *id, x, y: oy, w: iw, h: ih });
                 }
                 Piece::Icon { id, label, glyph, on } => {
                     let t = self.want(*id, if *on { 1.0 } else { 0.0 });
@@ -1652,7 +1765,7 @@ impl Panel {
                     let hint = hint.splitn(2, ": ").last().unwrap_or("").to_string();
                     let hint = self.fonts.fit(Weight::Regular, &hint, 12.0 * s, (w - 80.0) * s);
                     let hw = self.fonts.measure(Weight::Regular, &hint, 12.0 * s) / s;
-                    self.fonts.draw(&mut pm, Weight::Regular, &hint, (w / 2.0 - hw / 2.0) * s, (if open { card_top + self.sheet_h + 24.0 } else { pcy + 190.0 }) * s, 12.0 * s, pal.dim, 1.0);
+                    self.fonts.draw(&mut pm, Weight::Regular, &hint, (w / 2.0 - hw / 2.0) * s, (card_top + self.sheet_h + 26.0) * s, 12.0 * s, pal.dim, 1.0);
                 }
             }
         }
@@ -1729,18 +1842,19 @@ impl Panel {
             let pal = self.pal();
             let t = "Pick a page. The island answers.";
             let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
-            let ty = (self.orbit_geom().1 + sy + 58.0) * s;
+            let ty = (self.mascot_home(sy).1 + 112.0) * s;
             let a = 0.75 * (1.0 - self.zoom_e());
             if a > 0.01 {
                 self.fonts.draw(pm, Weight::Regular, t, (self.w / 2.0) * s - tw / 2.0, ty, 12.5 * s, pal.dim, a);
             }
         }
         self.draw_links(pm, sy);
+        self.draw_mascot(pm, sy);
         self.draw_satellites(pm, sy);
         let w = self.w;
-        // the island: its resting pill in the very middle of the orbit (its picture starts a little higher)
+        // the island: at the top, over Bloop (its picture starts a little higher)
         let off = (crate::ui::TOP + 20.0) * (self.preview_sc / s);
-        let pill_y = self.orbit_geom().1 + (122.0 + self.stage_dy() - self.orbit_geom().1) * self.zoom_e();
+        let pill_y = self.pill_y();
         let top = pill_y - off - 30.0 * self.open_k;
         self.draw_stage(pm, SIDE_COL, top + sy, w - 2.0 * SIDE_COL, (STAGE_Y + self.stage_h() - top).max(60.0));
     }
@@ -1751,63 +1865,60 @@ impl Panel {
         (self.t_anim * 1.25).sin() * 2.2
     }
 
-    /// The middle of the island and the size of the orbit the satellites go round on (logical px, without the scroll).
-    fn orbit_geom(&self) -> (f32, f32, f32, f32) {
-        let rx = (self.w / 2.0 - SAT_W / 2.0 - 12.0).min(400.0 + self.stage_dy() * 0.9).max(120.0);
-        // while the island is open the orbit is a little wider
-        let wide = (self.w / 2.0 - SAT_W / 2.0 - 4.0).max(rx);
-        let dy = self.stage_dy();
-        (self.w / 2.0, STAGE_Y + 215.0 + dy, rx + (wide - rx).min(rx * 0.08) * self.open_k, (176.0 + dy * 0.85).min(400.0))
+    /// Where the island sits (centre y, logical, without the scroll): at the top of the stage, whatever the page.
+    fn pill_y(&self) -> f32 {
+        STAGE_Y + 60.0 + self.stage_dy()
     }
 
-    /// Where a page's satellite is now (its top left corner): on the orbit, six of them evenly round the island.
+    /// Bloop's place when nothing is open (centre, logical, with the scroll).
+    fn mascot_home(&self, sy: f32) -> (f32, f32) {
+        (self.w / 2.0, STAGE_Y + 292.0 + self.stage_dy() + sy)
+    }
+
+    /// The open page: x of its card, the card's inner width, x of Bloop's place at its side, y of the card's top (with the scroll).
+    fn open_layout(&self, sy: f32) -> (f32, f32, f32, f32) {
+        let w = self.w;
+        let cw = (w - 170.0 - 60.0 - 36.0).clamp(250.0, 400.0);
+        let total = 170.0 + 24.0 + cw + 36.0;
+        let left = ((w - total) / 2.0).max(8.0);
+        (left + 194.0, cw, left + 85.0, STAGE_Y + 118.0 + self.stage_dy() + sy)
+    }
+
+    /// Bloop's place now: at home, or at the side of the open card (centre x, centre y, size).
+    fn mascot_now(&self, sy: f32) -> (f32, f32, f32) {
+        let e = self.zoom_e();
+        let (hx, hy) = self.mascot_home(sy);
+        let (_, _, ox, top) = self.open_layout(sy);
+        let oy = top + 112.0;
+        (hx + (ox - hx) * e, hy + (oy - hy) * e, 1.0 - 0.22 * e)
+    }
+
+    /// Where a page's label is (its top left corner): round Bloop, three on each side, level with the part of him it belongs to.
     fn sat_pos(&self, page: u8, sy: f32) -> (f32, f32) {
-        let (cx, cy, rx, ry) = self.orbit_geom();
+        let (mx, my) = self.mascot_home(sy);
+        let (side, row) = match page {
+            2 => (-1.0f32, 0usize),
+            1 => (-1.0, 1),
+            3 => (-1.0, 2),
+            4 => (1.0, 0),
+            0 => (1.0, 1),
+            _ => (1.0, 2),
+        };
+        let off = (SAT_W / 2.0 + 56.0 + 66.0).min(self.w / 2.0 - SAT_W / 2.0 - 12.0).max(SAT_W / 2.0 + 70.0);
         let i = page as f32;
-        let a = self.orbit + (210.0 + 60.0 * i).to_radians() + self.sat_shift[(page as usize).min(5)];
-        // (and the ones below the island step down, the ones above a little up, out of the open island's way)
-        let (x, y) = (cx + rx * a.cos() - SAT_W / 2.0, cy + sy + ry * a.sin() - SAT_H / 2.0);
-        // arriving: from the middle of the island (they are drawn behind it) out to their places
+        let bob = (self.t_anim * 0.9 + i * 1.3).sin() * 3.0;
+        let (x, y) = (mx + side * off - SAT_W / 2.0, my + [-88.0f32, 4.0, 96.0][row] + bob - SAT_H / 2.0);
+        // arriving: out of Bloop, one after another, with a little overshoot
         let q = ((self.t_anim - 0.08 - 0.07 * i) / 0.65).clamp(0.0, 1.0);
         let e = if q >= 1.0 { 1.0 } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
-        let (mx, my) = (cx - SAT_W / 2.0, cy + sy - SAT_H / 2.0);
-        (mx + (x - mx) * e, my + (y - my) * e)
+        let (cx, cy) = (mx - SAT_W / 2.0, my - SAT_H / 2.0);
+        (cx + (x - cx) * e, cy + (y - cy) * e)
     }
 
     /// How far the zoom into the open page has come (eased, 0..1).
     fn zoom_e(&self) -> f32 {
         let t = self.zoom_t.clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
-    }
-
-    /// The middle of the planet the open page has become.
-    fn planet_center(&self, sy: f32) -> (f32, f32) {
-        (self.w / 2.0, STAGE_Y + 310.0 + self.stage_dy() + sy)
-    }
-
-    /// The switches of the open group (they are the planet's moons): id, name, picture, on.
-    fn moon_items(&self) -> Vec<(Id, &'static str, u8, bool)> {
-        let rows = self.rows();
-        if !self.switches_are_moons(&rows) {
-            return Vec::new();
-        }
-        rows.iter()
-            .filter(|r| self.in_group(r))
-            .filter_map(|r| match r {
-                Row::Toggle(id, _, _, on) => {
-                    let (l, g) = icon_for(*id);
-                    Some((*id, l, g, *on))
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Has the open group anything that is not a switch (sliders, options, buttons)? Those go on a small card under the planet.
-    fn has_extras(&self) -> bool {
-        let rows = self.rows();
-        let moons = self.switches_are_moons(&rows);
-        rows.iter().any(|r| self.in_group(r) && (!matches!(r, Row::Toggle(..)) || !moons))
     }
 
     /// A line of text broken into lines that fit `width` (logical px) at `size`: at spaces, and after " - " if it fits better.
@@ -1830,11 +1941,6 @@ impl Panel {
         lines
     }
 
-    /// Two or more switches in the open group are moons; a single one is only a row on the card.
-    fn switches_are_moons(&self, rows: &[Row]) -> bool {
-        rows.iter().filter(|r| self.in_group(r) && matches!(r, Row::Toggle(..))).count() >= 2
-    }
-
     fn set_hot(&mut self, hot: Hot) {
         match self.hot.iter_mut().find(|r| r.id == hot.id) {
             Some(r) => *r = hot,
@@ -1842,275 +1948,170 @@ impl Panel {
         }
     }
 
-    /// The planet the open page has become, its moons (the switches), the tabs of its groups and the way back. Drawn with the stage.
-    fn draw_planet_layer(&mut self, pm: &mut Pixmap, sy: f32) {
+    /// The switches of the open group: id, name, picture, on (two or more of them are round buttons on the card; a single one is a row).
+    fn moon_items(&self) -> Vec<(Id, &'static str, u8, bool)> {
+        let rows = self.rows();
+        rows.iter()
+            .filter(|r| self.in_group(r))
+            .filter_map(|r| match r {
+                Row::Toggle(id, _, _, on) => {
+                    let (l, g) = icon_for(*id);
+                    Some((*id, l, g, *on))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn switches_are_moons(&self, rows: &[Row]) -> bool {
+        rows.iter().filter(|r| self.in_group(r) && matches!(r, Row::Toggle(..))).count() >= 2
+    }
+
+    /// Bloop: a soap bubble with a thin cream rim, a shine, two dots for eyes that follow the mouse and a small orange smile.
+    /// He wobbles, squishes when he is poked or a switch is flipped, and blinks now and then.
+    fn draw_mascot(&mut self, pm: &mut Pixmap, sy: f32) {
+        let s = self.scale;
+        let (mx, my, k) = self.mascot_now(sy);
+        let t = self.t_anim;
+        let my = my + (t * 1.2).sin() * 3.0;
+        let age = t - self.bounce_t;
+        let (sq, happy) = if (0.0..0.8).contains(&age) { ((age * 13.0).sin() * (1.0 - age / 0.8) * 0.1, 1.0 - age / 0.8) } else { (0.0, 0.0) };
+        let wob = (t * 1.7).sin() * 0.025;
+        let r = 56.0 * k;
+        let (rw, rh) = (r * (1.0 + sq + wob), r * (1.0 - sq - wob));
+        let cream = [242, 234, 216];
+        let orange = [255, 122, 36];
+        // a soft shadow on the floor
+        rr(pm, s, mx - r * 0.62, my + r + 10.0 * k, r * 1.24, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35);
+        // the bubble: a faint cream fill, a thin rim, a second fainter ring a little out
+        rr(pm, s, mx - rw - 4.0, my - rh - 4.0, 2.0 * rw + 8.0, 2.0 * rh + 8.0, rh + 4.0, cream, 0.06);
+        rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, cream, 0.95);
+        rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, [15, 15, 14], 1.0);
+        rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, cream, 0.05);
+        // the shine, up on the left
+        {
+            let mut pb = PathBuilder::new();
+            let (sx0, sy0) = (mx - rw * 0.46, my - rh * 0.5);
+            pb.push_oval(match tiny_skia::Rect::from_xywh((sx0 - 10.0 * k) * s, (sy0 - 5.5 * k) * s, 20.0 * k * s, 11.0 * k * s) { Some(r) => r, None => return });
+            if let Some(p) = pb.finish() {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(255, 255, 255, 120);
+                paint.anti_alias = true;
+                pm.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::from_rotate_at(-35.0, sx0 * s, sy0 * s), None);
+            }
+        }
+        // the eyes: two dots that follow the mouse (a little way), and blink
+        let ph = t % 4.3;
+        let blink = if ph < 0.13 { ((ph - 0.065).abs() / 0.065).clamp(0.0, 1.0) } else { 1.0 };
+        let (look_x, look_y) = match self.mouse_l {
+            Some((px, py)) => {
+                let (vx, vy) = (px - mx, py - my);
+                let d = (vx * vx + vy * vy).sqrt().max(1.0);
+                let f = (d / 220.0).min(1.0);
+                (vx / d * f * 9.0 * k, vy / d * f * 7.0 * k)
+            }
+            None => (0.0, 0.0),
+        };
+        for sd in [-1.0f32, 1.0] {
+            let (ex, ey) = (mx + sd * 20.0 * k + look_x, my - 6.0 * k + look_y);
+            let (ew, eh) = (13.0 * k, 13.0 * k * blink.max(0.1));
+            rr(pm, s, ex - ew / 2.0, ey - eh / 2.0, ew, eh, ew.min(eh) / 2.0, cream, 1.0);
+        }
+        // the smile (bigger right after a poke)
+        {
+            let (cx, cy) = (mx + look_x * 0.5, my + 22.0 * k + look_y * 0.4);
+            let mut pb = PathBuilder::new();
+            pb.move_to((cx - 15.0 * k) * s, cy * s);
+            pb.quad_to(cx * s, (cy + (13.0 + 10.0 * happy) * k) * s, (cx + 15.0 * k) * s, cy * s);
+            if let Some(p) = pb.finish() {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(orange[0], orange[1], orange[2], 255);
+                paint.anti_alias = true;
+                pm.stroke_path(&p, &paint, &Stroke { width: 4.2 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
+            }
+        }
+        // two little bubbles beside him
+        for (i, (dx, dy, br)) in [(-0.9f32, -0.55f32, 3.2f32), (0.95, -0.8, 2.4)].iter().enumerate() {
+            let fl = (t * 0.9 + i as f32 * 2.3).sin() * 3.0;
+            let mut pb = PathBuilder::new();
+            pb.push_circle((mx + dx * r) * s, (my + dy * r + fl) * s, br * k * s);
+            if let Some(p) = pb.finish() {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(cream[0], cream[1], cream[2], 150);
+                paint.anti_alias = true;
+                pm.stroke_path(&p, &paint, &Stroke { width: 1.3 * s, ..Default::default() }, Transform::identity(), None);
+            }
+        }
+        // pressing him: a poke when he is at home, the way back when a page is open
+        self.hot.retain(|r| r.id != Id::Planet && r.id != Id::Poke);
+        let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r - 8.0, y: my - r - 8.0, w: 2.0 * r + 16.0, h: 2.0 * r + 16.0 };
+        self.hot.push(hot);
+    }
+
+    /// The way back (bottom left) while a page is open.
+    fn draw_scene_layer(&mut self, pm: &mut Pixmap, sy: f32) {
         let ze = self.zoom_e();
         if ze <= 0.001 && !self.open {
             return;
         }
         let s = self.scale;
         let pal = self.pal();
-        let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
-        let page = self.zoom_page.min(5);
-        let col = self.cat_color(page);
-        let lum = |c: [u8; 3]| c[0] as f32 * 0.299 + c[1] as f32 * 0.587 + c[2] as f32 * 0.114;
-        let on_col: [u8; 3] = if lum(col) > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
-        let pe = { let x = ((ze - 0.35) / 0.65).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
-        let (pcx, pcy) = self.planet_center(sy);
-        let dim = 1.0 - 0.65 * self.open_k;
-        let live = self.open;
-        if live {
-            self.set_hot(Hot { id: Id::Planet, x: pcx - 52.0, y: pcy - 52.0, w: 104.0, h: 104.0 });
-        }
-        // the moons: the switches of the open group
-        let items = self.moon_items();
-        let extras = self.has_extras();
-        let n = items.len();
-        let dy = self.stage_dy();
-        let (rx, ry) = (((self.w / 2.0 - 90.0).min(215.0 + dy * 0.35)).max(120.0), 125.0f32 + dy * 0.2);
-        for (i, (id, label, glyph, on)) in items.into_iter().enumerate() {
-            let ang = if extras { -180.0 + (i as f32 + 1.0) * 180.0 / (n as f32 + 1.0) } else { -90.0 + 360.0 * (i as f32 + 0.5) / n as f32 - 180.0 }.to_radians();
-            let (tx, ty) = (pcx + rx * ang.cos(), pcy + ry * ang.sin());
-            let q = if self.open { ((self.page_anim - 0.55 - 0.07 * i as f32) / 0.5).clamp(0.0, 1.0) } else { ((ze - 0.3) / 0.6).clamp(0.0, 1.0) };
-            let k = if q >= 1.0 || !self.open { q } else { let u = q - 1.0; 1.0 + 2.70158 * u * u * u + 1.70158 * u * u };
-            let (mx, my) = (pcx + (tx - pcx) * k, pcy + (ty - pcy) * k);
-            let alpha = q.min(pe) * dim;
-            if live {
-                self.set_hot(Hot { id, x: tx - 30.0, y: ty - 30.0, w: 60.0, h: 78.0 });
-            }
-            if alpha <= 0.01 {
-                continue;
-            }
-            let t = self.want(id, if on { 1.0 } else { 0.0 });
-            let e = t * t * (3.0 - 2.0 * t);
-            let hov = self.hover == Some(id);
-            // it is joined to the planet by a short bridge that pinches in and lets go as the drop moves away (the other way round when it goes back)
-            {
-                let t0 = self.want(id, if on { 1.0 } else { 0.0 });
-                let e0 = t0 * t0 * (3.0 - 2.0 * t0);
-                let bridge_col = mix(mix(CARD_HOVER, TEXT, 0.03), col, e0);
-                let (dx, dy_) = (mx - pcx, my - pcy);
-                let d = (dx * dx + dy_ * dy_).sqrt();
-                let rm = 27.0 * k.clamp(0.1, 1.1);
-                let rp_ = 52.0;
-                let (d0, d1) = (rp_ * 0.55, rp_ + rm + 30.0);
-                if d > 1.0 && d < d1 && pe > 0.0 {
-                    let sprog = ((d - d0) / (d1 - d0)).clamp(0.0, 1.0);
-                    let (ux, uy) = (dx / d, dy_ / d);
-                    let (nx, ny) = (-uy, ux);
-                    let hw = rm * 0.95 * (1.0 - sprog).powf(1.25);
-                    let hwe = (hw * 1.7).max(3.0).min(rm * 0.98).min(rp_ * 0.9);
-                    let ac = (rp_ * rp_ - hwe * hwe).max(0.0).sqrt();
-                    let bc = (rm * rm - hwe * hwe).max(0.0).sqrt();
-                    let a1 = (pcx + ux * ac + nx * hwe, pcy + uy * ac + ny * hwe);
-                    let a2 = (pcx + ux * ac - nx * hwe, pcy + uy * ac - ny * hwe);
-                    let b1 = (mx - ux * bc + nx * hwe, my - uy * bc + ny * hwe);
-                    let b2 = (mx - ux * bc - nx * hwe, my - uy * bc - ny * hwe);
-                    let (midx, midy) = ((a1.0 + b1.0) / 2.0, (a1.1 + b1.1) / 2.0);
-                    let c1 = (midx - nx * (hwe - hw), midy - ny * (hwe - hw));
-                    let (midx2, midy2) = ((a2.0 + b2.0) / 2.0, (a2.1 + b2.1) / 2.0);
-                    let c2 = (midx2 + nx * (hwe - hw), midy2 + ny * (hwe - hw));
-                    let mut pb = PathBuilder::new();
-                    pb.move_to(a1.0 * s, a1.1 * s);
-                    pb.quad_to(c1.0 * s, c1.1 * s, b1.0 * s, b1.1 * s);
-                    pb.line_to(b2.0 * s, b2.1 * s);
-                    pb.quad_to(c2.0 * s, c2.1 * s, a2.0 * s, a2.1 * s);
-                    pb.close();
-                    if let Some(path) = pb.finish() {
-                        let mut paint = Paint::default();
-                        paint.set_color_rgba8(bridge_col[0], bridge_col[1], bridge_col[2], (255.0 * pe * dim) as u8);
-                        paint.anti_alias = true;
-                        pm.fill_path(&path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
-                    }
-                }
-            }
-            let squish = if hov && self.down == Some(id) { 0.9 } else { 1.0 };
-            let r = (if hov { 29.0 } else { 27.0 }) * k.clamp(0.1, 1.1) * squish;
-            // each one floats a little on its own beat, and wobbles
-            let ph = self.t_anim * 1.2 + i as f32 * 1.9;
-            let my = my + ph.sin() * 2.0;
-            let (rw, rh) = (r * (1.0 + 0.03 * (ph * 1.4).sin()), r * (1.0 - 0.03 * (ph * 1.4).sin()));
-            for (g, drop, a) in [(5.0, 6.0, 0.07f32), (2.0, 3.0, 0.1)] {
-                rr(pm, s, mx - rw - g, my - rh + drop - g * 0.4, 2.0 * (rw + g), 2.0 * (rh + g * 0.6), rh + g, [0, 0, 0], a * alpha);
-            }
-            let off = mix(CARD_HOVER, TEXT, if hov { 0.1 } else { 0.03 });
-            let fill = mix(off, col, e);
-            let rim = mix(mix(EDGE, TEXT, 0.15), mix(col, [255, 255, 255], 0.4), e);
-            rr(pm, s, mx - rw - 1.5, my - rh - 1.5, 2.0 * rw + 3.0, 2.0 * rh + 3.0, rh + 1.5, rim, alpha * (0.55 + 0.3 * e));
-            rr(pm, s, mx - rw, my - rh, 2.0 * rw, 2.0 * rh, rh, fill, alpha);
-            crate::glyphs::draw(pm, glyph, mx * s, my * s, 24.0 * s, mix(DIM, on_col, e), fill);
-            let lab = self.fonts.fit(Weight::Regular, label, 10.5 * s, 92.0 * s);
-            let lw = self.fonts.measure(Weight::Regular, &lab, 10.5 * s) / s;
-            self.fonts.draw(pm, Weight::Regular, &lab, (mx - lw / 2.0) * s, (my + r + 15.0) * s, 10.5 * s, if on { TEXT } else { DIM }, alpha);
-        }
-        // the planet: the satellite's rounded box turns into a circle while it flies to the middle (its writing fades into the planet's)
-        {
-            let m = { let u = (ze / 0.7).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-            let (sx0, sy0) = self.sat_pos(page, sy);
-            let (c0x, c0y) = (sx0 + SAT_W / 2.0, sy0 + SAT_H / 2.0);
-            let (mcx, mcy) = (c0x + (pcx - c0x) * m, c0y + (pcy - c0y) * m);
-            let r = 52.0;
-            let wob = (self.t_anim * 1.7).sin() * 0.03 * m;
-            let (bw, bh) = ((SAT_W + (2.0 * r - SAT_W) * m) * (1.0 + wob), (SAT_H + (2.0 * r - SAT_H) * m) * (1.0 - wob));
-            let rad = (18.0 + (r - 18.0) * m).min(bw / 2.0).min(bh / 2.0);
-            for (g, a) in [(18.0, 0.04f32), (9.0, 0.07)] {
-                rr(pm, s, mcx - bw / 2.0 - g, mcy - bh / 2.0 - g, bw + 2.0 * g, bh + 2.0 * g, rad + g, col, a * m);
-            }
-            rr(pm, s, mcx - bw / 2.0 - 2.0, mcy - bh / 2.0 - 2.0, bw + 4.0, bh + 4.0, rad + 2.0, mix(col, [255, 255, 255], 0.45), 0.55 * m);
-            rr(pm, s, mcx - bw / 2.0, mcy - bh / 2.0, bw, bh, rad, col, 1.0);
-            // the capsule's own picture (icon, name, line) fades out on it
-            let ca = 1.0 - (m * 2.2).clamp(0.0, 1.0);
-            if ca > 0.01 {
-                if let Some((kk, small)) = self.sat_cache[page as usize].take() {
-                    let (px, py) = ((mcx - SAT_W / 2.0 - 16.0) * s, (mcy - SAT_H / 2.0 - 16.0) * s);
-                    blit_alpha(pm, &small, px.round() as i32, py.round() as i32, ca);
-                    self.sat_cache[page as usize] = Some((kk, small));
-                }
-            }
-            let ga = ((m - 0.6) / 0.4).clamp(0.0, 1.0);
-            if ga > 0.0 {
-                rr(pm, s, mcx - r * 0.62, mcy - r * 0.62, r * 0.34, r * 0.2, r * 0.1, [255, 255, 255], 0.3 * ga);
-                self.draw_glyph(pm, page as usize, mcx, mcy - 9.0, 26.0, on_col, col);
-                let name = PAGES[page as usize];
-                let nw = self.fonts.measure(Weight::Bold, name, 11.5 * s) / s;
-                self.fonts.draw(pm, Weight::Bold, name, (mcx - nw / 2.0) * s, (mcy + 21.0) * s, 11.5 * s, on_col, ga);
-            }
-        }
-        // the tabs of the groups (under the island)
-        let g = groups(page);
-        if g.len() > 1 {
-            let widths: Vec<f32> = g.iter().map(|(n, _)| self.fonts.measure(Weight::Semibold, n, 11.5 * s) / s + 28.0).collect();
-            let total: f32 = widths.iter().sum::<f32>() + 8.0 * (g.len() as f32 - 1.0);
-            let mut x = pcx - total / 2.0;
-            let y = STAGE_Y + 112.0 + self.stage_dy() + sy;
-            for (i, (name, _)) in g.iter().enumerate() {
-                let id = Id::Group(i as u8);
-                let sel = self.group as usize == i;
-                let hov = self.hover == Some(id);
-                let w_ = widths[i];
-                let base = mix(CARD, TEXT, if hov { 0.14 } else { 0.05 });
-                let a = pe * dim.max(0.5);
-                rr(pm, s, x - 1.4, y - 1.4, w_ + 2.8, 29.0, 14.5, if sel { col } else { EDGE }, a);
-                rr(pm, s, x, y, w_, 26.0, 13.0, if sel { mix(base, col, 0.3) } else { base }, a);
-                let nw = self.fonts.measure(Weight::Semibold, name, 11.5 * s) / s;
-                self.fonts.draw(pm, Weight::Semibold, name, (x + (w_ - nw) / 2.0) * s, (y + 17.5) * s, 11.5 * s, if sel { TEXT } else { DIM }, a);
-                if live {
-                    self.set_hot(Hot { id, x, y, w: w_, h: 26.0 });
-                }
-                x += w_ + 8.0;
-            }
-        }
-        // the way back
-        {
-            let a = ((ze - 0.6) / 0.4).clamp(0.0, 1.0);
-            let (bx, by) = (24.0, STAGE_Y + self.stage_h() - 44.0 + sy);
-            let hov = self.hover == Some(Id::Close) && false;
-            let _ = hov;
-            rr(pm, s, bx - 1.0, by - 1.0, 100.0, 34.0, 13.0, EDGE, a);
-            rr(pm, s, bx, by, 98.0, 32.0, 12.0, CARD, a);
-            self.fonts.draw(pm, Weight::Semibold, "\u{2039}  Back", (bx + 20.0) * s, (by + 21.0) * s, 12.5 * s, TEXT, a);
-            if live {
-                self.set_hot(Hot { id: Id::Close, x: bx, y: by, w: 98.0, h: 32.0 });
-            }
-            if a <= 0.0 {
-                return;
-            }
+        let (CARD, EDGE, TEXT) = (pal.card, pal.edge, pal.text);
+        let a = ((ze - 0.6) / 0.4).clamp(0.0, 1.0);
+        let (bx, by) = (24.0, STAGE_Y + self.stage_h() - 44.0 + sy);
+        rr(pm, s, bx - 1.0, by - 1.0, 100.0, 34.0, 13.0, EDGE, a);
+        rr(pm, s, bx, by, 98.0, 32.0, 12.0, CARD, a);
+        self.fonts.draw(pm, Weight::Semibold, "\u{2039}  Back", (bx + 20.0) * s, (by + 21.0) * s, 12.5 * s, TEXT, a);
+        if self.open {
+            self.set_hot(Hot { id: Id::Close, x: bx, y: by, w: 98.0, h: 32.0 });
         }
     }
 
-    /// The room the live island takes when it is open (x, y, w, h, without the scroll): the satellites and the card keep out of it.
-    fn island_open_rect(&self) -> (f32, f32, f32, f32) {
-        let k = self.preview_sc / self.scale;
-        let (icx, icy, _, _) = self.orbit_geom();
-        let off = (crate::ui::TOP + 20.0) * k;
-        (icx - 235.0 * k - 12.0, icy - off - 30.0 - 12.0, 470.0 * k + 24.0, 230.0 * k + 24.0)
-    }
-
-    /// The other satellites step aside along the orbit, out of the way of the open card (and of the small planets): where each should go.
-    fn update_shifts(&mut self) {
-        let island_open = self.preview.is_open() || self.demo_open_until.is_some();
-        if self.open || !island_open {
-            self.sat_shift_target = [0.0; 6];
-            return;
-        }
-        let sy = -self.scroll;
-        let mut blockers: Vec<(f32, f32, f32, f32)> = Vec::new();
-        let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
-        let mut active = usize::MAX;
-        if island_open {
-            let r = self.island_open_rect();
-            blockers.push((r.0, r.1 + sy, r.2, r.3));
-        }
-        let (icx, icy, rx, ry) = self.orbit_geom();
-        let box_at = |a: f32| (icx + rx * a.cos() - SAT_W / 2.0 - 6.0, icy + sy + ry * a.sin() - SAT_H / 2.0 - 6.0, SAT_W + 12.0, SAT_H + 12.0);
-        let inter = |a: &(f32, f32, f32, f32), b: &(f32, f32, f32, f32)| a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
-        let mut target = [0.0f32; 6];
-        let mut movers = Vec::new();
-        for i in 0..6 {
-            if i == active {
-                continue;
-            }
-            let a0 = self.orbit + (210.0 + 60.0 * i as f32).to_radians();
-            if blockers.iter().any(|b| inter(&box_at(a0), b)) {
-                movers.push(i);
-            } else {
-                placed.push(box_at(a0));
-            }
-        }
-        for i in movers {
-            let a0 = self.orbit + (210.0 + 60.0 * i as f32).to_radians();
-            let mut best = None;
-            'search: for step in 1..=40 {
-                for sign in [1.0f32, -1.0] {
-                    let d = sign * step as f32 * 3.0f32.to_radians();
-                    let b = box_at(a0 + d);
-                    if blockers.iter().all(|bl| !inter(&b, bl)) && placed.iter().all(|p| !inter(&b, p)) {
-                        best = Some(d);
-                        break 'search;
-                    }
-                }
-            }
-            match best {
-                Some(d) => {
-                    target[i] = d;
-                    placed.push(box_at(a0 + d));
-                }
-                None => placed.push(box_at(a0)),
-            }
-        }
-        self.sat_shift_target = target;
-    }
-
-    /// Two rings round the island that breathe, and a dashed line from it to each satellite; the dashes run towards the island.
-    /// (Drawn into a picture of just the stage's rows and then put over the window, so nothing can spill below the stage.)
+    /// A thin line from each page's label to the part of Bloop it belongs to, and little bubbles that rise from the labels.
     fn draw_links(&mut self, pm: &mut Pixmap, sy: f32) {
         let s = self.scale;
         let pal = self.pal();
-        let w = self.w;
-        let t = self.t_anim;
-        let (ocx, ocy, orx, ory) = self.orbit_geom();
-        let _ = (w, t);
-        // little bubbles rise from each satellite, one after another, and fade as they go up
+        let (mx, my) = self.mascot_home(sy);
         let arrive = ((self.t_anim - 0.5) / 0.6).clamp(0.0, 1.0) * (1.0 - self.zoom_e());
-        if arrive > 0.0 {
-            for page in 0..6u8 {
-                let col = mix(pal.text, self.cat_color(page), 0.6);
-                let (bx, by) = self.sat_pos(page, sy);
-                let (cx, top) = (bx + SAT_W / 2.0, by + 4.0);
-                for j in 0..5 {
-                    let ph = (self.t_anim * 0.22 + j as f32 * 0.2 + page as f32 * 0.137).fract();
-                    let x = cx + (j as f32 - 2.0) * 22.0 + (self.t_anim * 1.3 + j as f32 * 2.1 + page as f32).sin() * 5.0;
-                    let y = top - ph * 64.0;
-                    let r = 2.2 + (j % 3) as f32 * 1.3 + ph * 1.8;
-                    let a = (ph * 4.0).min(1.0) * (1.0 - ph) * 0.8 * arrive * (1.0 - 0.6 * self.open_k);
-                    let mut pb = PathBuilder::new();
-                    pb.push_circle(x * s, y * s, r * s);
-                    if let Some(p) = pb.finish() {
-                        let mut paint = Paint::default();
-                        paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * a) as u8);
-                        paint.anti_alias = true;
-                        pm.stroke_path(&p, &paint, &Stroke { width: 1.1 * s, ..Default::default() }, Transform::identity(), None);
-                    }
+        if arrive <= 0.0 {
+            return;
+        }
+        // (where on his body: ear, belly, foot / eye, mouth, hand)
+        let parts: [(f32, f32); 6] = [(46.0, 6.0), (-52.0, -4.0), (-40.0, -38.0), (-38.0, 38.0), (40.0, -34.0), (38.0, 38.0)];
+        for page in 0..6u8 {
+            let (bx, by) = self.sat_pos(page, sy);
+            let left = page == 1 || page == 2 || page == 3;
+            let (ax, ay) = (if left { bx + SAT_W } else { bx }, by + SAT_H / 2.0);
+            let (px, py) = (mx + parts[page as usize].0, my + parts[page as usize].1);
+            let mut pb = PathBuilder::new();
+            pb.move_to(ax * s, ay * s);
+            let midx = (ax + px) / 2.0;
+            pb.cubic_to(midx * s, ay * s, midx * s, py * s, px * s, py * s);
+            if let Some(p) = pb.finish() {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(pal.text[0], pal.text[1], pal.text[2], (255.0 * 0.2 * arrive) as u8);
+                paint.anti_alias = true;
+                pm.stroke_path(&p, &paint, &Stroke { width: 1.3 * s, ..Default::default() }, Transform::identity(), None);
+            }
+        }
+        // little bubbles rise from each label, one after another, and fade as they go up
+        for page in 0..6u8 {
+            let col = mix(pal.text, self.cat_color(page), 0.6);
+            let (bx, by) = self.sat_pos(page, sy);
+            let (cx, top) = (bx + SAT_W / 2.0, by + 4.0);
+            for j in 0..5 {
+                let ph = (self.t_anim * 0.22 + j as f32 * 0.2 + page as f32 * 0.137).fract();
+                let x = cx + (j as f32 - 2.0) * 22.0 + (self.t_anim * 1.3 + j as f32 * 2.1 + page as f32).sin() * 5.0;
+                let y = top - ph * 64.0;
+                let r = 2.2 + (j % 3) as f32 * 1.3 + ph * 1.8;
+                let a = (ph * 4.0).min(1.0) * (1.0 - ph) * 0.8 * arrive * (1.0 - 0.6 * self.open_k);
+                let mut pb = PathBuilder::new();
+                pb.push_circle(x * s, y * s, r * s);
+                if let Some(p) = pb.finish() {
+                    let mut paint = Paint::default();
+                    paint.set_color_rgba8(col[0], col[1], col[2], (255.0 * a) as u8);
+                    paint.anti_alias = true;
+                    pm.stroke_path(&p, &paint, &Stroke { width: 1.1 * s, ..Default::default() }, Transform::identity(), None);
                 }
             }
         }
@@ -2185,19 +2186,18 @@ impl Panel {
             let lift_k = self.sat_hov[page as usize];
             let (x, y0) = self.sat_pos(page, sy);
             let y = y0 - 3.0 * k - 3.0 * lift_k;
-            // zooming into a page: it flies to the middle and becomes the planet, the others go back and fade
+            // opening a page: the label of it slips into Bloop (shrinking into his belly), the others fade
             let ze = self.zoom_e();
             let (mut x, mut y, mut alpha) = (x, y, 1.0f32);
             if ze > 0.0 {
-                let (icx, icy, _, _) = self.orbit_geom();
                 if page == self.zoom_page.min(5) {
-                    // (drawn with the planet: see draw_planet_layer)
-                    alpha = 0.0;
+                    let (mx, my) = self.mascot_home(sy);
+                    let m = { let u = (ze / 0.55).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+                    x += (mx - SAT_W / 2.0 - x) * m;
+                    y += (my - SAT_H / 2.0 - y) * m;
+                    alpha = 1.0 - (ze / 0.5).clamp(0.0, 1.0);
                 } else {
-                    let out = 1.0 + 0.22 * ze;
-                    x = icx + (x + SAT_W / 2.0 - icx) * out - SAT_W / 2.0;
-                    y = icy + sy + (y + SAT_H / 2.0 - icy - sy) * out - SAT_H / 2.0;
-                    alpha = 1.0 - ze;
+                    alpha = 1.0 - (ze / 0.7).clamp(0.0, 1.0);
                 }
             }
             // a ring that spreads from the satellite that was just chosen
@@ -2238,7 +2238,7 @@ impl Panel {
                 self.hot.retain(|r| r.id != id);
             }
         }
-        self.draw_planet_layer(pm, sy);
+        self.draw_scene_layer(pm, sy);
     }
 
     /// An arc of a circle, from `a0` to `a1` degrees (0 = right, going clockwise on the screen), with round ends.
@@ -2361,7 +2361,7 @@ impl Panel {
                         Some((a, b)) => (a.to_string(), b.to_string()),
                         None => (text.clone(), String::new()),
                     };
-                    out.push(Piece::Dial { id: *id, label: title.to_string(), v: *v, lo: *lo, hi: *hi, val, unit });
+                    out.push(Piece::Dial { id: *id, label: match id { Id::CardSecs => "Card time".to_string(), Id::Speed => "Speed".to_string(), Id::Scale => "Size".to_string(), _ => title.to_string() }, v: *v, lo: *lo, hi: *hi, val, unit });
                 }
                 Row::Radio(title, _, chosen, opts) => {
                     out.push(Piece::Heading(title.to_string()));
@@ -2473,6 +2473,7 @@ impl Panel {
     }
 
     pub fn leave(&mut self) {
+        self.mouse_l = None;
         if self.hover.is_some() {
             self.needs_full = true;
         }
@@ -2507,6 +2508,7 @@ impl Panel {
 
     pub fn mouse_move(&mut self, x: f32, y: f32) -> Option<Act> {
         self.last_input = self.t_anim;
+        self.mouse_l = Some((x / self.scale, y / self.scale));
         let before = self.hover;
         self.hover = self.hit_at(x, y);
         if before != self.hover || self.drag.is_some() {
@@ -2541,7 +2543,7 @@ impl Panel {
         self.hover = id;
         self.down = id;
         if let Some(i) = id {
-            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close | Id::Planet | Id::Group(_)) {
+            if !matches!(i, Id::Nav(_) | Id::Quit | Id::Logo | Id::Save | Id::Discard | Id::Close | Id::Planet | Id::Poke | Id::Group(_)) {
                 if let Some(r) = self.hot.iter().find(|r| r.id == i) {
                     let rect = (r.x, r.y, r.w, r.h);
                     self.ripples.push(Ripple { x: x / self.scale, y: y / self.scale, t0: self.t_anim, rect });
@@ -2561,6 +2563,13 @@ impl Panel {
                 } else {
                     self.set_page(n);
                 }
+                self.down = None;
+                None
+            }
+            Some(Id::Poke) => {
+                self.bounce_t = self.t_anim;
+                self.preview.play_sound(crate::ui::Sound::Bubble);
+                self.needs_full = true;
                 self.down = None;
                 None
             }
@@ -2586,6 +2595,7 @@ impl Panel {
                 // pressing a slider does not move it: it only starts a drag, and the value follows how far the mouse then moves
                 self.drag = Some(id);
                 self.drag_x0 = x;
+                self.drag_y0 = y;
                 self.drag_v0 = self.slider_value(id);
                 None
             }
@@ -2716,6 +2726,7 @@ impl Panel {
         self.sync_preview();
         if let Some(id) = released {
             // a soft "bloop" for a switch: a plip when it goes on, a tok when it goes off
+            self.bounce_t = self.t_anim;
             if let Some((_, _, _, on)) = self.moon_items().into_iter().find(|m| m.0 == id) {
                 self.preview.play_sound(if on { crate::ui::Sound::Bubble } else { crate::ui::Sound::Pause });
             }
@@ -2747,10 +2758,10 @@ impl Panel {
 
     fn set_slider(&mut self, id: Id, x: f32, _y: f32) -> Option<Act> {
         let r = self.hot.iter().find(|r| r.id == id)?;
-        // moving the mouse the width of the box covers the whole range, starting from where the value was when the mouse went down
-        let sw = (r.w - 28.0).max(40.0);
+        // moving the mouse up the height of the water covers the whole range, starting from where the value was when the mouse went down
+        let _ = (r, x);
         let (lo, hi) = Self::slider_range(id);
-        let v = (self.drag_v0 + (x - self.drag_x0) / self.scale / sw * (hi - lo)).clamp(lo, hi).round() as u32;
+        let v = (self.drag_v0 + (self.drag_y0 - _y) / self.scale / 110.0 * (hi - lo)).clamp(lo, hi).round() as u32;
         let slot = match id {
             Id::CardSecs => &mut self.s.card_secs,
             Id::Scale => &mut self.s.scale_pct,
@@ -2761,7 +2772,9 @@ impl Panel {
         if *slot == v {
             return None;
         }
+        let moved = (*slot as f32 - v as f32).abs() / (hi - lo);
         *slot = v;
+        self.slosh = (self.slosh + 2.0 * moved + 0.1).min(1.0);
         self.sync_preview();
         Some(Act::Changed(self.s.clone()))
     }
