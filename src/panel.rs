@@ -1579,9 +1579,14 @@ impl Panel {
             if let Some(layer) = self.take_layer(pw, ph, card_region) {
                 card_base = Some(std::mem::replace(&mut pm, layer));
             }
-            rr(&mut pm, s, sx - 7.0, card_top - 1.0, sw_ + 14.0, sh_h + 14.0, 30.0, [0, 0, 0], 0.16 * fade);
-            rr(&mut pm, s, sx - 1.0, card_top - 1.0, sw_ + 2.0, sh_h + 2.0, 25.0, EDGE, 0.8 * fade);
-            rr(&mut pm, s, sx, card_top, sw_, sh_h, 24.0, cream, fade);
+            // the card comes up as a solid thing (it grows a little and is opaque at once: nothing shows through it), its contents fade in
+            let ca = (fade * 5.0).min(1.0);
+            let g = 0.88 + 0.12 * fade;
+            let (gw, gh) = (sw_ * g, sh_h * g);
+            let (gx, gy) = (sx + (sw_ - gw) / 2.0, card_top + (sh_h - gh) / 2.0);
+            rr(&mut pm, s, gx - 7.0, gy - 1.0, gw + 14.0, gh + 14.0, 30.0, [0, 0, 0], 0.16 * ca);
+            rr(&mut pm, s, gx - 1.0, gy - 1.0, gw + 2.0, gh + 2.0, 25.0, EDGE, 0.8 * ca);
+            rr(&mut pm, s, gx, gy, gw, gh, 24.0, cream, ca);
             self.card_hot.0 = self.hot.len();
             // the tabs of the groups
             if tabs.len() > 1 {
@@ -2216,9 +2221,9 @@ impl Panel {
             }
         }
         // pressing him: a poke when he is at home, the way back when a page is open
-        self.hot.retain(|r| r.id != Id::Planet && r.id != Id::Poke);
+        // (replaced where it is, never taken out and put at the end: that would shift the places of the card's own buttons in the list)
         let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r - 8.0, y: my - r - 8.0, w: 2.0 * r + 16.0, h: 2.0 * r + 16.0 };
-        self.hot.push(hot);
+        self.set_hot(hot);
     }
 
     /// The way back (bottom left) while a page is open.
@@ -2407,8 +2412,6 @@ impl Panel {
                     Some(r) => *r = hot,
                     None => self.hot.push(hot),
                 }
-            } else {
-                self.hot.retain(|r| r.id != id);
             }
         }
         self.draw_scene_layer(pm, sy);
@@ -2609,12 +2612,37 @@ impl Panel {
         self.stage_valid = true;
         let (Some(mut st), Some(bg)) = (self.stage_pm.take(), self.stage_bg.as_ref()) else { return };
         st.data_mut().copy_from_slice(bg.data());
-        // a maximized window under the island
+        // a maximized window under the island: a window the width of the stage, its title bar at the very top (the island sits in it), the app's icon and
+        // title on the left, minimize / maximize / close on the right, and the first lines of its page below, fading out
         if self.demo_max {
-            rr(&mut st, s, 0.0, 0.0, w, 34.0, 0.0, [52, 55, 70], 1.0);
-            rr(&mut st, s, 14.0, 14.0, 70.0, 7.0, 3.5, [90, 94, 112], 1.0);
-            for i in 0..3 {
-                rr(&mut st, s, w - 24.0 - i as f32 * 20.0, 12.0, 10.0, 10.0, 5.0, [90, 94, 112], 1.0);
+            let bar = [46, 44, 40];
+            let body = [30, 29, 27];
+            let ink = [120, 114, 100];
+            rr(&mut st, s, 0.0, 0.0, w, 36.0, 0.0, bar, 1.0);
+            rr(&mut st, s, 0.0, 36.0, w, 96.0, 0.0, body, 1.0);
+            rr(&mut st, s, 0.0, 35.0, w, 1.0, 0.0, [70, 66, 58], 1.0);
+            rr(&mut st, s, 14.0, 11.0, 14.0, 14.0, 4.0, [255, 122, 36], 1.0);
+            rr(&mut st, s, 36.0, 15.0, 84.0, 6.0, 3.0, ink, 0.9);
+            rr(&mut st, s, 128.0, 15.0, 44.0, 6.0, 3.0, ink, 0.45);
+            // the three window buttons
+            let cx = w - 22.0;
+            rr(&mut st, s, cx - 82.0, 17.2, 10.0, 1.6, 0.8, [190, 184, 168], 1.0);
+            rr(&mut st, s, cx - 46.0, 13.0, 10.0, 10.0, 2.0, [190, 184, 168], 1.0);
+            rr(&mut st, s, cx - 44.8, 14.2, 7.6, 7.6, 1.2, bar, 1.0);
+            let mut pb = tiny_skia::PathBuilder::new();
+            pb.move_to((cx - 5.0) * s, 13.0 * s);
+            pb.line_to((cx + 5.0) * s, 23.0 * s);
+            pb.move_to((cx + 5.0) * s, 13.0 * s);
+            pb.line_to((cx - 5.0) * s, 23.0 * s);
+            if let Some(p) = pb.finish() {
+                let mut paint = tiny_skia::Paint::default();
+                paint.set_color_rgba8(190, 184, 168, 255);
+                paint.anti_alias = true;
+                st.stroke_path(&p, &paint, &tiny_skia::Stroke { width: 1.6 * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, tiny_skia::Transform::identity(), None);
+            }
+            // the first lines of the page
+            for (i, (lw, a)) in [(0.46f32, 0.55f32), (0.62, 0.42), (0.36, 0.3), (0.54, 0.2)].iter().enumerate() {
+                rr(&mut st, s, 24.0, 56.0 + i as f32 * 18.0, w * lw, 7.0, 3.5, ink, *a);
             }
         }
         // (the stage's top edge is the top edge of the screen: the island's own picture starts there)
@@ -2962,6 +2990,13 @@ impl Panel {
             self.render();
             self.render();
         }
+        let r = self.hot.iter().find(|r| r.id == id)?;
+        Some(((r.x + r.w / 2.0) * self.scale, (r.y + r.h / 2.0) * self.scale))
+    }
+
+    /// The middle of a control that is on show now, in window pixels (nothing is brought up for it).
+    pub fn center_of_hot(&mut self, id: Id) -> Option<(f32, f32)> {
+        self.render();
         let r = self.hot.iter().find(|r| r.id == id)?;
         Some(((r.x + r.w / 2.0) * self.scale, (r.y + r.h / 2.0) * self.scale))
     }

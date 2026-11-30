@@ -73,31 +73,28 @@ fn main() {
     p.set_page(3);
     run(&mut p, 2.0);
     shot(&mut p, format!("{out}/stage_big_open.png"));
-    // a page opened: Bloop peeks out from behind the card, from different sides
+    // the maximized-window demo (the notch under a maximized window)
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 1.5);
-    p.set_page(1);
+    p.set_page(3);
+    run(&mut p, 1.0);
+    let _ = p.press(Id::MaxOpt(2));
+    let _ = p.press(Id::MaxOpt(0));
+    run(&mut p, 1.6);
+    shot(&mut p, format!("{out}/stage_maxdemo.png"));
+    // a page opening: the first moments
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut p, 1.5);
+    p.set_page(3);
     let mut frames: Vec<tiny_skia::Pixmap> = Vec::new();
     let mut t = 0.0f32;
-    for target in [1.6f32, 3.4, 5.2, 7.0, 9.4, 11.2] {
+    for target in [0.1f32, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1.0, 1.3, 1.8, 2.6] {
         while t < target {
             p.tick(1.0 / 60.0);
             t += 1.0 / 60.0;
         }
         p.render();
         frames.push(p.render().clone());
-    }
-    // pressing the tab "Lyrics": the round buttons pop away and the new ones grow
-    p.press(Id::Group(1));
-    for target in [0.1f32, 0.2, 0.35, 0.5, 0.7, 1.4] {
-        let mut tt = 0.0f32;
-        while tt < target {
-            p.tick(1.0 / 60.0);
-            tt += 1.0 / 60.0;
-        }
-        p.render();
-        frames.push(p.render().clone());
-        let _ = tt;
     }
     let (fw, fh) = (frames[0].width() / 2, frames[0].height() / 2);
     let mut sheet = tiny_skia::Pixmap::new(fw * 3, fh * 4).unwrap();

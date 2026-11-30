@@ -31,6 +31,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   does not move the card: the round buttons pop away one by one like bubbles and the new ones swell in, and the card eases to its new height. Options and buttons are on the card too.
   Point at a button to read what it does. *Back* (or Bloop) goes back. The island in this window is only shown, never touched: it opens by itself to
   show what you changed (lyrics, a notification, a pill ...) while the card is put away.
+- **The maximized-window demo is a proper window:** under the notch there is now a window with its title bar (app icon, title, minimize / maximize / close) and the first lines of its page, instead of a plain grey bar.
+- **Fixed: buttons of the card did not react:** while Bloop floated, the list of places to press was reshuffled every picture, so one or two of the card's buttons or tabs could stop answering. They always answer now (a test clicks every label, tab and button with a real mouse).
 - **One look, in the colours of Bloop:** the settings window is black like the island, flat (no coloured glows, no rainbow), with cream cards and one orange accent; there is no theme picker any more. The island itself stays black.
 - **One switch is a row:** a group with a single switch shows it as a row of the cream card; round buttons are for two or more. Long lines of text on the card wrap instead of being cut off.
 - **Soft sounds:** a page opens with a soft *bloop*, a switch goes on with a *plip* and off with a *tok*, poking Bloop makes a *bloop*. A big or maximized window keeps the whole scene in the middle.
