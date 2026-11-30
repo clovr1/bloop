@@ -413,15 +413,6 @@ ol.tut p { grid-column: 1 / -1; margin: 0; color: var(--dim); font-size: 15.5px;
 @keyframes h-wipe { 0%, 0.8% { background-position: 100% 0; } 6%, 6.2% { background-position: 0 0; } 7.2%, 100% { background-position: 100% 0; } }
 
 
-/* themes */
-html.theming, html.theming * { transition: background-color .6s ease, color .6s ease, border-color .6s ease, fill .6s ease !important; }
-.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.sw { appearance: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); padding: 0; cursor: pointer; position: relative; background: var(--c); transition: transform .2s cubic-bezier(.3,1.6,.5,1), border-color .2s; }
-.sw:hover { transform: scale(1.14); }
-.sw[aria-pressed="true"] { border-color: var(--ink); transform: scale(1.1); }
-.sw[aria-pressed="true"]::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; border: 2px solid var(--ink); opacity: .55; }
-.sw:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-
 /* what's new */
 ol.news { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; position: relative; }
 @media (max-width: 960px) { ol.news { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -514,7 +505,7 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
       <div class="feat"><div class="dot"></div><h3>Notifications that fit</h3><p>Messages appear as a card, or as a small bubble beside the music pill. Click one to unfold it. Windows' own pop-ups stay hidden while Bloop is running.</p></div>
       <div class="feat"><div class="dot"></div><h3>Status pills</h3><p>Wi-Fi, Bluetooth, airplane mode, hotspot, night light, energy saver, Do Not Disturb and battery each get their own pill and a soft sound. Connect a speaker, headphones or a controller and its picture floats in.</p></div>
       <div class="feat"><div class="dot"></div><h3>Knows what you are doing</h3><p>With a maximized window it shrinks into a slim notch on the top edge. In full screen it tucks away, and peeks out when you move the mouse to the top.</p></div>
-      <div class="feat"><div class="dot"></div><h3>Yours to tweak</h3><p>A settings window with a live preview of the island, six colour themes, adjustable size and speed, and soft sound effects you can turn off. Changes wait for Save.</p></div>
+      <div class="feat"><div class="dot"></div><h3>Yours to tweak</h3><p>A settings window built round Bloop himself: pick a page and he pops into a card of round switches and tanks of water you drag for size, speed and volume, while the island shows what each setting does. Soft sound effects you can turn off. Changes wait for Save.</p></div>
     </div>
   </div>
 </section>
@@ -594,7 +585,6 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
         </div>
         <div class="box">
           <h3>Make it yours</h3>
-          <div class="swatches" id="themes" role="group" aria-label="Colour theme of this page"></div>
           <div class="seg" role="group" aria-label="Lyrics style" id="styles"><button data-style="smooth" aria-pressed="true">Smooth</button><button data-style="karaoke" aria-pressed="false">Karaoke</button></div>
           <label class="rng"><span>Size</span><output id="sizev">100 %</output><input type="range" id="size" min="80" max="140" value="100"></label>
           <label class="rng"><span>Animation speed</span><output id="spdv">100 %</output><input type="range" id="spd" min="50" max="200" value="100"></label>
@@ -626,7 +616,7 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
       </li>
       <li>
         <img src="img/tut-4-settings.png" alt="The Settings window, General page, with the Start with Windows switch highlighted" width="1000" height="620" loading="lazy">
-        <div class="tb"><span class="n">4</span><h3>Make it yours</h3><p>Click the tray icon to open <b>Settings</b>. On the General page, turn on <b>Start with Windows</b> if you want it there every day. To remove Bloop: right-click the tray icon and choose <b>Quit Bloop</b>, then delete the file.</p></div>
+        <div class="tb"><span class="n">4</span><h3>Make it yours</h3><p>Click the tray icon to open <b>Settings</b> and press <b>General</b>: Bloop pops into a card. Turn on <b>Start with Windows</b> if you want it there every day. To remove Bloop: right-click the tray icon and choose <b>Quit Bloop</b>, then delete the file.</p></div>
       </li>
     </ol>
   </div>
@@ -1161,35 +1151,6 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
       d._anim.oncancel = function () { d.style.overflow = ""; };
     });
   });
-})();
-</script>
-<script>
-// Pick a theme in the demo and the whole page takes its colours (the six themes of the app).
-(function () {
-  var THEMES = [{"name": "Bloop", "accent": "#ff5c28", "vars": null}, {"name": "Midnight", "accent": "#60cdff", "vars": {"--bg": "#272727", "--bg2": "#202020", "--card": "#313131", "--line": "#404040", "--ink": "#ffffff", "--dim": "#a6a6a6", "--orange": "#60cdff", "--orange-ink": "#000000", "--night": "#0b0b0e", "--acc": "96,205,255"}}, {"name": "Aurora", "accent": "#34e2a8", "vars": {"--bg": "#122225", "--bg2": "#0e1b1e", "--card": "#192f32", "--line": "#2a494d", "--ink": "#ebfffa", "--dim": "#8ab0ac", "--orange": "#34e2a8", "--orange-ink": "#001c14", "--night": "#0b0b0e", "--acc": "52,226,168"}}, {"name": "Sunset", "accent": "#ff8c52", "vars": {"--bg": "#291e20", "--bg2": "#21181a", "--card": "#37282a", "--line": "#523c3e", "--ink": "#fff4ee", "--dim": "#bc9c94", "--orange": "#ff8c52", "--orange-ink": "#280e00", "--night": "#0b0b0e", "--acc": "255,140,82"}}, {"name": "Grape", "accent": "#b68cff", "vars": {"--bg": "#201b2f", "--bg2": "#1a1626", "--card": "#2b243f", "--line": "#443b62", "--ink": "#f6f2ff", "--dim": "#a49ac4", "--orange": "#b68cff", "--orange-ink": "#180834", "--night": "#0b0b0e", "--acc": "182,140,255"}}, {"name": "Rose", "accent": "#ff70a6", "vars": {"--bg": "#2b1c26", "--bg2": "#22161e", "--card": "#3a2633", "--line": "#583c4e", "--ink": "#fff0f7", "--dim": "#be98ac", "--orange": "#ff70a6", "--orange-ink": "#30041a", "--night": "#0b0b0e", "--acc": "255,112,166"}}, {"name": "Daylight", "accent": "#0067e0", "vars": {"--bg": "#f6f7fa", "--bg2": "#eceef2", "--card": "#ffffff", "--line": "#dadee8", "--ink": "#181c26", "--dim": "#646c7c", "--orange": "#0067e0", "--orange-ink": "#ffffff", "--night": "#121214", "--acc": "0,103,224"}}];
-  var box = document.getElementById("themes");
-  if (!box) return;
-  var root = document.documentElement, current = 0;
-  function apply(i, animate) {
-    var t = THEMES[i];
-    if (animate) { root.classList.add("theming"); setTimeout(function () { root.classList.remove("theming"); }, 800); }
-    THEMES.forEach(function (x) { if (x.vars) Object.keys(x.vars).forEach(function (k) { root.style.removeProperty(k); }); });
-    if (t.vars) { Object.keys(t.vars).forEach(function (k) { root.style.setProperty(k, t.vars[k]); }); root.style.colorScheme = t.name === "Daylight" ? "light" : "dark"; }
-    else root.style.colorScheme = "";
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.vars ? t.vars["--bg"] : "#f4eee1";
-    current = i;
-    Array.prototype.forEach.call(box.children, function (b, j) { b.setAttribute("aria-pressed", String(j === i)); });
-    try { localStorage.setItem("bloop-theme", String(i)); } catch (e) {}
-  }
-  THEMES.forEach(function (t, i) {
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "sw"; b.style.setProperty("--c", t.accent); b.title = t.name; b.setAttribute("aria-label", t.name + " theme");
-    b.addEventListener("click", function () { apply(i, true); });
-    box.appendChild(b);
-  });
-  var saved = 0;
-  try { saved = parseInt(localStorage.getItem("bloop-theme") || "0", 10) || 0; } catch (e) {}
-  apply(Math.min(Math.max(saved, 0), THEMES.length - 1), false);
 })();
 </script>
 </body>

@@ -2225,7 +2225,7 @@ impl Panel {
             let pal = self.pal();
             let t = "Pick a page. The island answers.";
             let tw = self.fonts.measure(Weight::Regular, t, 12.5 * s);
-            let ty = (self.mascot_home(sy).1 + 96.0) * s;
+            let ty = (self.mascot_home(sy).1 + 190.0) * s;
             let a = 0.75 * (1.0 - { let u = (self.zoom_t / 0.2).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) });
             if a > 0.01 {
                 self.fonts.draw(pm, Weight::Regular, t, (self.w / 2.0) * s - tw / 2.0, ty, 12.5 * s, pal.dim, a);

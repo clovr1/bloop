@@ -39,11 +39,11 @@ window at the top edge of the screen and everything inside it by itself.
 | <img src="docs/img/status.png" alt="Status pills" width="420"> | **Status pills** for Wi-Fi, Bluetooth, airplane mode, hotspot, night light, energy saver, Do Not Disturb and battery, each with its own soft sound. A Bluetooth speaker, headphones or controller floats in with its own picture. |
 
 More: a **Copied** pill when you copy text, a picture or files (it never shows what was copied), a **dot** beside the island while a program uses the microphone or camera, a **download** pill with the file's name and size, a little **face** in the resting pill whose eyes follow your mouse, and that blinks and smiles, a slim **notch** under maximized windows, the island **tucks away** in full screen (and peeks out when you move the mouse to the
-top edge), **six colour themes**, adjustable size and animation speed, and a settings window with a **live preview** where nothing
+top edge), adjustable size and animation speed, and a settings window built round **Bloop himself** (pick a page and he pops into a card of round switches and tanks of water to drag) with a **live island** that shows what each setting does, where nothing
 changes until you press Save.
 
 <p align="center">
-  <img src="docs/img/settings-music.png" alt="The settings window" width="620">
+  <img src="docs/img/settings-home.png" alt="The settings window: Bloop in the middle, the pages going round him" width="620">
 </p>
 
 ## Install
