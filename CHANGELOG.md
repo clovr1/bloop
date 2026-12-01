@@ -14,6 +14,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   them exactly. Otherwise, as before, only the start of each line is known, so the singing of a line is estimated, but now it is spread over the
   words partly by their syllables (a long word takes a little longer than a short one) and smoothed, so the wipe keeps a steady pace without
   stopping or racing from word to word, and it runs a hair ahead of the clock.
+  How fast a line is sung is no longer a fixed guess: it is worked out from the song's own lines (lines are mostly sung one after the other, so the
+  time to the next line says how fast this song goes), so a fast song gets a fast wipe and a slow one a slow wipe.
 - **Bloop minds his own business when the mouse is away:** with the mouse outside the settings window he does not follow it: he looks around by
   himself now and then (and his eyes ease to where they look instead of jumping). A window that is not in front is drawn about 25 times a second
   (it was 5), so his blinks and glances stay smooth.

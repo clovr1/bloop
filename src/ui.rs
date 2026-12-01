@@ -322,6 +322,8 @@ pub struct Ui {
     lyr_key: String,
     lyr_synced: bool,
     lyr_lines: Vec<Line>,
+    /// how long a letter takes to sing in this song (seconds), found from its lines
+    lyr_rate: f32,
     lyr_blocks: Vec<LyrBlock>,
     lyr_total: f32,
     lyr_layout_w: f32,
@@ -554,6 +556,7 @@ impl Ui {
             lyr_key: String::new(),
             lyr_synced: false,
             lyr_lines: Vec::new(),
+            lyr_rate: 0.085,
             lyr_blocks: Vec::new(),
             lyr_total: 0.0,
             lyr_layout_w: 0.0,
@@ -752,6 +755,7 @@ impl Ui {
         match found {
             Some(f) if !f.lines.is_empty() => {
                 self.lyr_synced = f.synced;
+                self.lyr_rate = lyrics::sing_rate(&f.lines);
                 self.lyr_lines = f.lines;
                 self.lyr_status = LyrStatus::Ready;
                 self.lyr_layout_w = 0.0; // laid out on the next tick
@@ -795,7 +799,7 @@ impl Ui {
         let line = &self.lyr_lines[i];
         let next_t = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(line.t + 6.0);
         let pos = self.position() as f32 + 0.15 + LYRICS_SHIFT;
-        (line.sung_chars(next_t, pos), line.letters().max(1) as f32)
+        (line.sung_chars(next_t, pos, self.lyr_rate), line.letters().max(1) as f32)
     }
 
     fn lyr_view(&self) -> bool {

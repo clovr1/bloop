@@ -38,7 +38,7 @@ impl Line {
     /// With times for the pieces of the line (enhanced LRC) the singing follows them. Without, a plain synced file only says where a line
     /// starts, so how long it takes to sing is estimated from its length and never more than the gap to the next line, and it is spread over
     /// the words by their syllables (a long word takes longer than a short one, a comma leaves a breath, the last word is often held).
-    pub fn sung_chars(&self, next_t: f32, pos: f32) -> f32 {
+    pub fn sung_chars(&self, next_t: f32, pos: f32, rate: f32) -> f32 {
         if self.segs.len() >= 2 {
             return self.sung_timed(next_t, pos);
         }
@@ -48,7 +48,7 @@ impl Line {
         }
         let letters = self.letters() as f32;
         let gap = (next_t - self.t).max(0.3);
-        let est = (letters * 0.105 + 0.5).max(0.8);
+        let est = (letters * rate + 0.25).max(0.8);
         let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
         // (a little ahead of the clock: a wipe that is behind the voice looks late, one a hair ahead looks right)
         let pos = pos + 0.1;
@@ -111,6 +111,25 @@ impl Line {
         }
         done.min(self.letters() as f32)
     }
+}
+
+/// How long a letter takes to sing in this song (seconds): lines are mostly sung one after the other, so the time from the start of a line to the
+/// start of the next, spread over its letters, says how fast this song goes. The middle value of all the lines is taken (a line before a long
+/// instrumental break would give a far too slow rate, a very short one a wrong one). Few lines to go by: an ordinary pace.
+pub fn sing_rate(lines: &[Line]) -> f32 {
+    let mut rates: Vec<f32> = Vec::new();
+    for w in lines.windows(2) {
+        let gap = w[1].t - w[0].t;
+        let letters = w[0].letters() as f32;
+        if letters >= 6.0 && (1.0..9.0).contains(&gap) {
+            rates.push(((gap * 0.93 - 0.25) / letters).max(0.0));
+        }
+    }
+    if rates.len() < 4 {
+        return 0.085;
+    }
+    rates.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    rates[rates.len() / 2].clamp(0.05, 0.14)
 }
 
 /// About how many syllables a word has (for spreading the singing of a line over its words): groups of vowels, a silent final e does not count,
@@ -376,25 +395,25 @@ mod tests {
         assert_eq!(l[0].end, Some(12.0));
         assert!(l[1].segs.is_empty());
         // before the line nothing is sung, in the middle of "Hel" a part of it, at the end all ten letters
-        assert_eq!(l[0].sung_chars(12.0, 9.0), 0.0);
-        assert!((l[0].sung_chars(12.0, 10.25) - 1.5).abs() < 1e-3);
-        assert!((l[0].sung_chars(12.0, 10.5) - 3.0).abs() < 1e-3);
-        assert!((l[0].sung_chars(12.0, 11.0) - 5.0).abs() < 1e-3, "\"Hello\" is sung");
-        assert!((l[0].sung_chars(12.0, 11.5) - 7.5).abs() < 1e-3, "half way through the last word");
-        assert!((l[0].sung_chars(12.0, 12.5) - 10.0).abs() < 1e-3);
+        assert_eq!(l[0].sung_chars(12.0, 9.0, 0.085), 0.0);
+        assert!((l[0].sung_chars(12.0, 10.25, 0.085) - 1.5).abs() < 1e-3);
+        assert!((l[0].sung_chars(12.0, 10.5, 0.085) - 3.0).abs() < 1e-3);
+        assert!((l[0].sung_chars(12.0, 11.0, 0.085) - 5.0).abs() < 1e-3, "\"Hello\" is sung");
+        assert!((l[0].sung_chars(12.0, 11.5, 0.085) - 7.5).abs() < 1e-3, "half way through the last word");
+        assert!((l[0].sung_chars(12.0, 12.5, 0.085) - 10.0).abs() < 1e-3);
     }
 
     #[test]
     fn without_word_times_the_line_is_spread_over_its_words_evenly_enough() {
         let l = parse_lrc("[00:10.00] I am wandering, wandering\n[00:20.00] next");
         let n = l[0].letters() as f32;
-        let sung = n * 0.105 + 0.5;
+        let sung = n * 0.105 + 0.25;
         // starts empty, ends full, never goes back
-        assert_eq!(l[0].sung_chars(20.0, 9.0), 0.0);
+        assert_eq!(l[0].sung_chars(20.0, 9.0, 0.085), 0.0);
         let mut prev = 0.0;
         let mut speeds = Vec::new();
         for k in 1..=60 {
-            let c = l[0].sung_chars(20.0, 10.0 + sung * k as f32 / 60.0 - 0.1);
+            let c = l[0].sung_chars(20.0, 10.0 + sung * k as f32 / 60.0 - 0.1, 0.105);
             assert!(c >= prev - 1e-4 && c <= n + 1e-4);
             speeds.push(c - prev);
             prev = c;
@@ -405,6 +424,22 @@ mod tests {
         for (i, sp) in speeds.iter().enumerate().skip(6).take(48) {
             assert!(*sp > mean * 0.45 && *sp < mean * 2.0, "step {i}: {sp} against {mean}");
         }
+    }
+
+    #[test]
+    fn the_pace_of_a_song_is_found_from_its_lines() {
+        // a fast song: 4 s lines of 48 letters, one after the other; a slow one: 4 s lines of 20 letters; and an instrumental break in the middle
+        let fast: Vec<Line> = (0..10).map(|i| Line::plain(10.0 + i as f32 * 4.0, "x".repeat(48))).collect();
+        let slow: Vec<Line> = (0..10).map(|i| Line::plain(10.0 + i as f32 * 4.0, "x".repeat(20))).collect();
+        let (rf, rs) = (sing_rate(&fast), sing_rate(&slow));
+        assert!(rf < 0.08 && rs > 0.15f32.min(0.14) - 0.02 && rf < rs, "fast {rf}, slow {rs}");
+        let mut with_break = fast.clone();
+        with_break[5].t += 30.0;
+        for l in with_break.iter_mut().skip(6) {
+            l.t += 30.0;
+        }
+        assert!((sing_rate(&with_break) - rf).abs() < 0.01, "a break does not change the pace");
+        assert_eq!(sing_rate(&fast[..3]), 0.085, "too few lines: an ordinary pace");
     }
 
     #[test]
