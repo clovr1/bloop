@@ -699,7 +699,17 @@ impl Ui {
 
     // ---------- input ----------
 
-    pub fn set_media(&mut self, m: MediaInfo) {
+    pub fn set_media(&mut self, mut m: MediaInfo) {
+        // The position the system reports is a little different every time (a player hands it over in whole or half seconds, at moments of its
+        // own): taken as it comes, the lyrics would jump a little back and forth, sometimes ahead of the singer and sometimes behind. During the
+        // same song, playing on, a new position only pulls ours a third of the way: the small errors average out, a real jump (a seek) is taken at once.
+        if self.media.active && m.active && self.media.playing && m.playing && self.media.title == m.title && self.media.artist == m.artist {
+            let expect = self.position();
+            let delta = m.pos - expect;
+            if delta.abs() < 1.5 {
+                m.pos = expect + delta * 0.3;
+            }
+        }
         self.media = m;
         self.media_at = Instant::now();
         if !self.media.active {
@@ -1370,7 +1380,7 @@ impl Ui {
     }
 
     /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the *Lyrics timing* setting
-    /// (30 on the slider is no move at all; the setting starts at 50, 2 s earlier).
+    /// (30 on the slider is no move at all; the setting starts at 32, 0.2 s earlier).
     fn lyrics_offset(&self) -> f32 {
         (self.cfg.lyrics_shift as f32 - 30.0) * 0.1
     }
