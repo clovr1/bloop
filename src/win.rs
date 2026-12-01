@@ -147,6 +147,25 @@ fn settings_path() -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from(base).join("DynamicIsland").join("settings.ini"))
 }
 
+/// `%APPDATA%\DynamicIsland\lyric_timing.txt`: how much each song's words were moved with the small buttons of the lyrics view
+fn lyric_offsets_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("APPDATA")?;
+    Some(std::path::PathBuf::from(base).join("DynamicIsland").join("lyric_timing.txt"))
+}
+
+fn load_lyric_offsets() -> String {
+    lyric_offsets_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
+}
+
+fn save_lyric_offsets(text: &str) {
+    if let Some(p) = lyric_offsets_path() {
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(p, text);
+    }
+}
+
 fn load_settings() -> Settings {
     settings_path().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| Settings::parse(&t)).unwrap_or_default()
 }
@@ -534,6 +553,12 @@ impl App {
             Hit::LyricsToggle => {
                 self.ui.toggle_lyrics();
                 self.start_lyrics_lookup();
+            }
+            Hit::LyrNudge(d) => {
+                self.ui.nudge_lyrics(d);
+                if let Some(text) = self.ui.take_lyric_offsets() {
+                    save_lyric_offsets(&text);
+                }
             }
             Hit::LyricLine(t) => media::command(&self.shared, Cmd::Seek(t as f64)),
             Hit::PlayPause => {
@@ -1283,6 +1308,7 @@ pub fn run() {
         let scale = dpi_scale * settings.scale_pct as f32 / 100.0;
         let mut ui = Ui::new(scale);
         ui.set_settings(&settings);
+        ui.set_lyric_offsets(&load_lyric_offsets());
         let (pw, ph) = ui.size_px();
         let (pw, ph) = (pw as i32, ph as i32);
         let sw = GetSystemMetrics(SM_CXSCREEN);

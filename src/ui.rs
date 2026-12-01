@@ -5,7 +5,7 @@ use crate::anim::{clamp01, lerp, smooth, Curve, Tween, EASE, H_EXPAND, SPRING, S
 use crate::gfx::{self, Fonts, Weight};
 use crate::lyrics::{self, Found, Line};
 use crate::settings::{MaxMode, Settings};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 use tiny_skia::{Color, FillRule, Mask, Pixmap, PixmapPaint, Transform};
 
@@ -246,6 +246,8 @@ pub enum Hit {
     Volume(f32),
     /// a line of the notification list (home view)
     HomeRow(usize),
+    /// the small timing buttons of the lyrics view: -1 / +1 move this song's words a tenth of a second later / earlier, 0 puts them back
+    LyrNudge(i8),
     /// "Clear" in the home view
     HomeClear,
 }
@@ -352,6 +354,10 @@ pub struct Ui {
     t_real: f32,
     /// the lyrics are being scrolled by hand (mouse wheel) until this time
     lyr_manual_until: f32,
+    /// how much this song's words are moved (seconds, + = earlier), by the song's name, as set with the small buttons of the lyrics view
+    lyr_song_off: HashMap<String, f32>,
+    lyr_nudge_at: f32,
+    lyr_offsets_dirty: bool,
     // ----- touch feedback (all of it as in the Electron version) -----
     /// 0..1: the whole island is pressed in a little
     press_pill: Tween,
@@ -577,6 +583,9 @@ impl Ui {
             speed: 1.0,
             t_real: 0.0,
             lyr_manual_until: 0.0,
+            lyr_song_off: HashMap::new(),
+            lyr_nudge_at: -100.0,
+            lyr_offsets_dirty: false,
             press_pill: Tween::new(0.0),
             btn_hover: [Tween::new(0.0); 5],
             btn_press: [Tween::new(0.0); 5],
@@ -1389,7 +1398,63 @@ impl Ui {
     /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the *Lyrics timing* setting
     /// (30 on the slider is no move at all; the setting starts at 23, 0.7 s later).
     fn lyrics_offset(&self) -> f32 {
-        (self.cfg.lyrics_shift as f32 - 30.0) * 0.1
+        (self.cfg.lyrics_shift as f32 - 30.0) * 0.1 + self.song_offset()
+    }
+
+    /// The move of this song's words set with the small buttons of the lyrics view (seconds, + = earlier).
+    fn song_offset(&self) -> f32 {
+        self.lyr_song_off.get(&self.lyr_key).copied().unwrap_or(0.0)
+    }
+
+    /// The line that is lit now (for tests): empty before the first line.
+    pub fn line_for_test(&mut self) -> String {
+        self.update_lyric_line();
+        match self.lyr_idx {
+            i if i >= 0 => self.lyr_lines[i as usize].text.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// Move this song's words a tenth of a second earlier (+1) or later (-1), or back to where they were (0). Remembered for the song.
+    pub fn nudge_lyrics(&mut self, d: i8) {
+        if self.lyr_key.is_empty() {
+            return;
+        }
+        let new = if d == 0 { 0.0 } else { ((self.song_offset() * 10.0).round() + d as f32).clamp(-60.0, 60.0) / 10.0 };
+        if new == 0.0 {
+            self.lyr_song_off.remove(&self.lyr_key);
+        } else {
+            self.lyr_song_off.insert(self.lyr_key.clone(), new);
+        }
+        self.lyr_nudge_at = self.t;
+        self.lyr_offsets_dirty = true;
+        // (the line to be lit is worked out again at once)
+        self.lyr_idx = -2;
+    }
+
+    /// The moves of the songs, one per line ("seconds, tab, the song's name"), when they changed since last asked (to be kept in a file).
+    pub fn take_lyric_offsets(&mut self) -> Option<String> {
+        if !self.lyr_offsets_dirty {
+            return None;
+        }
+        self.lyr_offsets_dirty = false;
+        let mut rows: Vec<(&String, &f32)> = self.lyr_song_off.iter().collect();
+        rows.sort_by(|a, b| a.0.cmp(b.0));
+        Some(rows.iter().map(|(k, v)| format!("{:.1}\t{}\n", v, k)).collect())
+    }
+
+    /// Put back the moves kept in a file (see `take_lyric_offsets`).
+    pub fn set_lyric_offsets(&mut self, text: &str) {
+        self.lyr_song_off.clear();
+        for line in text.lines().take(2000) {
+            if let Some((v, k)) = line.split_once('\t') {
+                if let Ok(v) = v.trim().parse::<f32>() {
+                    if v != 0.0 && !k.is_empty() {
+                        self.lyr_song_off.insert(k.to_string(), v.clamp(-6.0, 6.0));
+                    }
+                }
+            }
+        }
     }
 
     pub fn position(&self) -> f64 {
@@ -1938,6 +2003,18 @@ impl Ui {
         if self.mode() == Mode::Open && self.w.x > 340.0 {
             let l = self.open_layout();
             let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
+            // the small timing buttons of the lyrics view (in the header, left of the way back)
+            if self.lyr_k.x > 0.5 && self.lyr_synced && self.lyr_status == LyrStatus::Ready && (ry - 39.0).abs() <= 14.0 {
+                if (rx - (l.ow - 146.0)).abs() <= 13.0 {
+                    return Hit::LyrNudge(-1);
+                }
+                if (rx - (l.ow - 74.0)).abs() <= 13.0 {
+                    return Hit::LyrNudge(1);
+                }
+                if rx >= l.ow - 132.0 && rx <= l.ow - 88.0 {
+                    return Hit::LyrNudge(0);
+                }
+            }
             if rx >= 20.0 && rx <= l.ow - 70.0 && ry >= 14.0 && ry <= 72.0 {
                 return Hit::OpenSource; // the cover and the title
             }
@@ -2085,7 +2162,7 @@ impl Ui {
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::LyrNudge(_))
     }
 
     /// Mouse wheel over the lyrics: scroll by hand (the lyrics stop following the song for a few seconds).
@@ -2704,7 +2781,47 @@ impl Ui {
             gfx::fill_icon(&mut self.pm, &ic.lyrics_bubble, bx, by, 22.0 * sc * s, false, WHITE, a * k_in);
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, bx, by, 22.0 * sc * s, 1.7, BLACK, a * k_in);
             self.draw_lyrics_area(x0, y0, h, a * k_in);
+            self.draw_nudge(x0, y0, lay.ow, a * k_in);
         }
+    }
+
+    /// The small timing buttons in the header of the lyrics view: "-", this song's move, "+". They show while the mouse is over the header (and
+    /// for a moment after a press), so the words can be moved earlier or later for a song that does not fit; the move is kept for that song.
+    fn draw_nudge(&mut self, x0: f32, y0: f32, ow: f32, a: f32) {
+        if !(self.lyr_synced && self.lyr_status == LyrStatus::Ready) {
+            return;
+        }
+        let s = self.scale;
+        let hover = match self.cursor {
+            Some((cx, cy)) => {
+                let r = self.pill_rect();
+                let (rx, ry) = (cx / s - r.0, cy / s - r.1 - self.pad.x);
+                rx >= 0.0 && rx <= ow && ry >= 0.0 && ry <= 72.0
+            }
+            None => false,
+        };
+        let flash = clamp01((self.lyr_nudge_at + 2.0 - self.t) / 0.5);
+        let vis = if hover { 1.0 } else { flash };
+        let al = a * vis;
+        if al < 0.02 {
+            return;
+        }
+        let off = self.song_offset();
+        const GRAY: [u8; 3] = [142, 142, 147];
+        // (a dark patch over the end of a long title)
+        gfx::fill_rrect(&mut self.pm, (x0 + ow - 164.0) * s, (y0 + 24.0) * s, 104.0 * s, 30.0 * s, [15.0 * s; 4], [0, 0, 0], al * 0.94);
+        for (cx, plus) in [(ow - 146.0, false), (ow - 74.0, true)] {
+            let (px, py) = ((x0 + cx) * s, (y0 + 39.0) * s);
+            gfx::fill_rrect(&mut self.pm, px - 12.0 * s, py - 12.0 * s, 24.0 * s, 24.0 * s, [12.0 * s; 4], [44, 44, 46], al);
+            gfx::fill_rrect(&mut self.pm, px - 5.0 * s, py - 1.0 * s, 10.0 * s, 2.0 * s, [1.0 * s; 4], WHITE, al);
+            if plus {
+                gfx::fill_rrect(&mut self.pm, px - 1.0 * s, py - 5.0 * s, 2.0 * s, 10.0 * s, [1.0 * s; 4], WHITE, al);
+            }
+        }
+        let text = if off == 0.0 { "0.0 s".to_string() } else { format!("{:+.1} s", off) };
+        let tw = self.fonts.measure(Weight::Semibold, &text, 12.0 * s);
+        let col = if off == 0.0 { GRAY } else { WHITE };
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &text, (x0 + ow - 110.0) * s - tw / 2.0, (y0 + 43.2) * s, 12.0 * s, col, al);
     }
 
     /// The lines of the song, scrolling so that the one being sung is lit.

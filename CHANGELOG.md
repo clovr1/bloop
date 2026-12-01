@@ -5,6 +5,12 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 ## Unreleased
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
+- **Fix the timing of one song, once:** in the lyrics view, while the mouse is over the header, two small buttons appear left of the lyrics button:
+  **-** and **+** with this song's move between them (+ = the words come earlier, - = later, a tenth of a second per press; press the number to put
+  it back). It is remembered for that song (`lyric_timing.txt` in `%APPDATA%\DynamicIsland`) and added to the *Lyrics timing* setting, which stays
+  the move for every song. The timed lyrics for a song differ from one upload to the next by a few tenths of a second, so one move cannot fit all songs.
+- **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
+  best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
 - **Lyrics timing is back, and steadier:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0). There is a
   *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, starting 0.7 s later than the file's own times (the value that fitted when it was tried on a real PC). If the words come
   too late, fill it up (+ = earlier); too early, empty it. It is a new setting, so a value saved by an older version is not used. The song's

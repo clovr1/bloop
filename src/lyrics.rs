@@ -312,11 +312,24 @@ pub fn pick_best(list: &Value, duration: f64) -> Option<Found> {
             return None;
         }
         if duration > 0.0 {
-            c.sort_by(|a, b| {
-                let da = (a.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0) - duration).abs();
-                let db = (b.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0) - duration).abs();
-                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-            });
+            let diff = |x: &Value| (x.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0) - duration).abs();
+            c.sort_by(|a, b| diff(a).partial_cmp(&diff(b)).unwrap_or(std::cmp::Ordering::Equal));
+            if key == "syncedLyrics" {
+                // Many people upload timed lyrics for the same song, and the ones for a recording of the same length can still differ by a few
+                // tenths of a second per line. Of those about as close as the best one, the one in the form the music apps themselves show is
+                // taken: with the backing vocals in brackets, "(yeah)", and with the most words in all.
+                let best = diff(c[0]);
+                let close = c.iter().take_while(|x| diff(x) <= best + 1.5).count();
+                let score = |x: &Value| -> (usize, usize) {
+                    let s = field(x, key).unwrap_or_default();
+                    let brackets = s.lines().filter(|l| l.contains('(') && l.contains(')')).count();
+                    (brackets, s.len())
+                };
+                c[..close].sort_by(|a, b| {
+                    let (sa, sb) = (score(a), score(b));
+                    sb.0.cmp(&sa.0).then(sb.1.cmp(&sa.1)).then(diff(a).partial_cmp(&diff(b)).unwrap_or(std::cmp::Ordering::Equal))
+                });
+            }
         }
         field(c[0], key)
     };
@@ -482,6 +495,20 @@ mod tests {
         assert!(!p.synced && p.lines.len() == 2);
         assert!(pick_best(&json!([]), 100.0).is_none());
     }
+    #[test]
+    fn among_equally_close_versions_the_one_with_backing_vocals_is_taken() {
+        let v = json!([
+            {"duration": 129.0, "syncedLyrics": "[01:26.59] If you know me, then I'm gonna go the cheaper way"},
+            {"duration": 128.5, "syncedLyrics": "[01:26.87] If you know me, then I'm gonna go the cheaper way (go the cheaper way)"},
+            {"duration": 60.0, "syncedLyrics": "[00:10.00] some other cut (yeah)"},
+        ]);
+        let f = pick_best(&v, 129.0).unwrap();
+        assert!(f.lines[0].text.contains("(go the cheaper way)"), "{:?}", f.lines[0]);
+        // a version of another length is never taken just for its brackets
+        let g = pick_best(&v, 60.0).unwrap();
+        assert!(g.lines[0].text.contains("other cut"));
+    }
+
     #[test]
     fn current_line() {
         let l = parse_lrc("[00:05.00] a\n[00:10.00] b");
