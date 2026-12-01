@@ -250,6 +250,13 @@ pub struct Panel {
     bounce_t: f32,
     /// when he was last woken from his sleep (for the start)
     woke_t: f32,
+    /// where his eyes are looking now (they ease towards where they want to look) and when that was last moved
+    look_cur: (f32, f32),
+    /// the mouse outside the window (logical px, may be negative or past the edges), where it was before, and when it last moved: only the eyes and the sleep care
+    far_mouse: Option<(f32, f32)>,
+    far_prev: (f32, f32),
+    last_far: f32,
+    look_t: f32,
     slosh: f32,
     drag_y0: f32,
     /// the group whose things are on show (the group pressed takes over after the old things have popped away), and when it was pressed
@@ -572,6 +579,11 @@ impl Panel {
             mouse_l: None,
             bounce_t: -10.0,
             woke_t: -100.0,
+            look_cur: (0.0, 0.0),
+            far_mouse: None,
+            far_prev: (0.0, 0.0),
+            last_far: -100.0,
+            look_t: 0.0,
             slosh: 0.0,
             drag_y0: 0.0,
             group_shown: 0,
@@ -1307,7 +1319,7 @@ impl Panel {
 
     /// How asleep Bloop is by the clock alone (0 awake .. 1 asleep): after 20 seconds of nothing from the mouse his eyes close.
     fn bloop_sleep_raw(&self) -> f32 {
-        let u = ((self.t_anim - self.last_input - BLOOP_SLEEP_AFTER) / 2.4).clamp(0.0, 1.0);
+        let u = ((self.t_anim - self.last_input.max(self.last_far) - BLOOP_SLEEP_AFTER) / 2.4).clamp(0.0, 1.0);
         u * u * (3.0 - 2.0 * u)
     }
 
@@ -1316,6 +1328,23 @@ impl Panel {
         let age = self.t_anim - self.woke_t;
         let opening = if (0.0..0.5).contains(&age) { let u = age / 0.5; 1.0 - u * u * (3.0 - 2.0 * u) } else { 0.0 };
         self.bloop_sleep_raw().max(opening)
+    }
+
+    /// Where the mouse is while it is outside the window (physical px in the window's own coordinates; None: it is not known). Bloop looks
+    /// that way, and a mouse that moves out there keeps him awake and wakes him.
+    pub fn far_mouse(&mut self, p: Option<(f32, f32)>) {
+        match p {
+            Some((x, y)) => {
+                let (lx, ly) = (x / self.scale, y / self.scale);
+                if (lx - self.far_prev.0).abs() + (ly - self.far_prev.1).abs() > 8.0 {
+                    self.wake_bloop();
+                    self.last_far = self.t_anim;
+                    self.far_prev = (lx, ly);
+                }
+                self.far_mouse = Some((lx, ly));
+            }
+            None => self.far_mouse = None,
+        }
     }
 
     /// The mouse is back: if he was asleep he wakes with a start.
@@ -1341,7 +1370,8 @@ impl Panel {
         }
         if !self.active && self.t_anim > 2.0 {
             // (behind another window: the ring still turns, but there is no need for more than a few pictures a second)
-            return Some(200);
+            // (and still smooth enough for his blinks and glances; asleep he needs less)
+            return Some(if self.bloop_sleepy() > 0.5 { 100 } else { 40 });
         }
         if self.open && self.tank_seen && self.zoom_t > 0.9 && self.card_hide < 0.5 {
             return Some(if self.t_anim - self.last_input < 1.5 { 16 } else { 40 });
@@ -2548,20 +2578,33 @@ impl Panel {
         let (fx, fy) = (mx + fdx, my + fdy);
         // he looks at the mouse; when it is not about, at the card
         let (open_x, open_w, _, open_top) = self.open_layout(sy);
-        let target = match self.mouse_l {
+        let target = match self.mouse_l.or(self.far_mouse) {
             Some(p) => Some(p),
             None if ze > 0.5 => Some((open_x + (open_w + 36.0) / 2.0, open_top + self.sheet_disp / 2.0)),
             None => None,
         };
-        let (look_x, look_y) = match target {
+        let goal = match target {
             Some((px, py)) => {
                 let (vx, vy) = (px - fx, py - fy);
                 let d = (vx * vx + vy * vy).sqrt().max(1.0);
                 let f = (d / 220.0).min(1.0);
-                (vx / d * f * 9.0 * k, vy / d * f * 7.0 * k)
+                (vx / d * f, vy / d * f)
+            }
+            // the mouse is not about: he looks around by himself, now and then (and straight ahead when he sleeps)
+            None if sl < 0.5 => {
+                const SPOTS: [(f32, f32); 8] = [(0.0, 0.0), (-0.85, 0.15), (0.0, 0.0), (0.8, -0.25), (0.15, 0.7), (0.0, 0.0), (0.9, 0.3), (-0.6, -0.6)];
+                let seg = (t / 2.4).floor();
+                let h = ((seg * 12.9898).sin() * 43758.5453).fract().abs();
+                SPOTS[(h * 8.0) as usize % 8]
             }
             None => (0.0, 0.0),
         };
+        // (the eyes ease to where they want to look: nothing jumps when the mouse leaves or comes back)
+        let dt_ = (t - self.look_t).clamp(0.0, 0.1);
+        self.look_t = t;
+        let ease = 1.0 - (-dt_ * 9.0).exp();
+        self.look_cur = (self.look_cur.0 + (goal.0 - self.look_cur.0) * ease, self.look_cur.1 + (goal.1 - self.look_cur.1) * ease);
+        let (look_x, look_y) = (self.look_cur.0 * 9.0 * k, self.look_cur.1 * 7.0 * k);
         let bars_a = 1.0 - ((sl - 0.45) / 0.35).clamp(0.0, 1.0);
         let arc_a = ((sl - 0.5) / 0.4).clamp(0.0, 1.0);
         for sd in [-1.0f32, 1.0] {
@@ -3127,6 +3170,7 @@ impl Panel {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> Option<Act> {
         self.wake_bloop();
         self.last_input = self.t_anim;
+        self.far_mouse = None;
         self.mouse_l = Some((x / self.scale, y / self.scale));
         let before = self.hover;
         self.hover = self.hit_at(x, y);

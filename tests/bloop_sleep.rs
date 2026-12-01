@@ -59,3 +59,36 @@ fn he_does_not_sleep_while_the_mouse_moves() {
     let b = p.render().clone();
     assert!(diff(&a, &b, 400, 420, 180, 120) < 400, "still awake");
 }
+
+#[test]
+fn a_mouse_outside_the_window_is_followed_and_keeps_him_awake() {
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut p, 2.0);
+    // the mouse far to the left of the window, moving about for 30 seconds: he never falls asleep
+    for i in 0..60 {
+        p.far_mouse(Some((-400.0 - (i % 2) as f32 * 30.0, 400.0)));
+        run(&mut p, 0.5);
+    }
+    let left = p.render().clone();
+    for i in 0..60 {
+        p.far_mouse(Some((1500.0 + (i % 2) as f32 * 30.0, 400.0)));
+        run(&mut p, 0.05);
+    }
+    run(&mut p, 1.0);
+    let right = p.render().clone();
+    // (he is awake and his eyes have turned from one side to the other)
+    assert!(diff(&left, &right, 400, 420, 180, 120) > 60, "the eyes follow a mouse outside the window");
+}
+
+#[test]
+fn with_no_mouse_about_he_looks_around_by_himself() {
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut p, 3.0);
+    let mut pics = Vec::new();
+    for _ in 0..6 {
+        run(&mut p, 2.4);
+        pics.push(p.render().clone());
+    }
+    let moved = pics.windows(2).filter(|w| diff(&w[0], &w[1], 400, 420, 180, 120) > 40).count();
+    assert!(moved >= 2, "his eyes wander now and then while nobody is about ({moved} glances)");
+}
