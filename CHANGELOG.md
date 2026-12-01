@@ -6,7 +6,7 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
 - **Lyrics timing is back, and steadier:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0). There is a
-  *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, starting 0.2 s earlier than the file's own times. If the words come
+  *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, starting 0.5 s earlier than the file's own times. If the words come
   too late, fill it up (+ = earlier); too early, empty it. It is a new setting, so a value saved by an older version is not used. The song's
   position the system reports is a little different each time, which made the lyrics jump back and forth by a fraction of a second (now and
   then ahead of the singer, now and then behind): it is smoothed now, a seek is still followed at once.
@@ -14,6 +14,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   could use up before a browser had handed the picture over, and then stayed grey. It now keeps trying for a minute and a half (looking again every
   second or so while it is missing) and also reads WebP, GIF and BMP pictures, not only JPEG and PNG. When it cannot get one, the reason is in the
   log (`bloop.log` in the temp folder).
+- **A two-row lyric line no longer cuts off the next one:** when the lit line wraps into two rows, the line after it used to be cut in half by the
+  island's lower edge. The view now moves up until the next line fits whole. The karaoke wipe also runs a little further ahead of the clock.
 - **Karaoke lyrics follow the words:** the bright wipe of the Karaoke lyrics style now goes letter by letter along the line, in the small pill and in
   the open player. When the lyrics file has the times of the words (the "enhanced" LRC format, `<00:12.30>` before a word or syllable) it follows
   them exactly. Otherwise, as before, only the start of each line is known, so the singing of a line is estimated, but now it is spread over the

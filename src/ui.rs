@@ -841,7 +841,12 @@ impl Ui {
         let area_h = self.open_height() - 72.0 - 12.0;
         let target = if idx >= 0 {
             let b = &self.lyr_blocks[idx as usize];
-            (b.top + b.h / 2.0 - area_h / 2.0).max(0.0)
+            // the lit line goes in the middle, so there is a line before it and one after it; but a line that wraps into two rows is tall, and in the
+            // middle the line after it would be cut off in half by the island's lower edge: it is moved up until the next line fits whole
+            let next_h = self.lyr_blocks.get(idx as usize + 1).map(|n| n.h).unwrap_or(0.0);
+            let mid = area_h / 2.0 - b.h / 2.0;
+            let top_in_view = mid.min(area_h - 4.0 - b.h - next_h).max(6.0).min(mid.max(6.0));
+            (b.top - top_in_view).max(0.0)
         } else {
             0.0
         };
@@ -1380,7 +1385,7 @@ impl Ui {
     }
 
     /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the *Lyrics timing* setting
-    /// (30 on the slider is no move at all; the setting starts at 32, 0.2 s earlier).
+    /// (30 on the slider is no move at all; the setting starts at 35, 0.5 s earlier).
     fn lyrics_offset(&self) -> f32 {
         (self.cfg.lyrics_shift as f32 - 30.0) * 0.1
     }

@@ -50,8 +50,8 @@ impl Line {
         let gap = (next_t - self.t).max(0.3);
         let est = (letters * rate + 0.25).max(0.8);
         let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
-        // (a little ahead of the clock: a wipe that is behind the voice looks late, one a hair ahead looks right)
-        let pos = pos + 0.1;
+        // (a little ahead of the clock: a wipe that is behind the voice looks late, one a little ahead looks right)
+        let pos = pos + 0.25;
         let at = |p: f32| -> f32 { self.spread(&words, letters, ((p - self.t) / sung).clamp(0.0, 1.0)) };
         // the speed changes from word to word, and a wipe that jerks on every word looks stuck: it is smoothed over a short stretch of time on
         // both sides of now (the stretch shrinks towards the two ends of the line, so that it starts at nothing and ends with all of it)
