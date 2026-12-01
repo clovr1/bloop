@@ -51,7 +51,7 @@ impl Line {
         let est = (letters * rate + 0.25).max(0.8);
         // (a line followed soon by the next is sung over the whole gap, so when the singer slows down the wipe slows with them; after a longer
         // pause the estimate is used, and the wipe waits for the next line)
-        let sung = if gap <= est * 1.7 { gap * 0.93 } else { est.min(gap * 0.93) };
+        let sung = if gap <= est * 2.0 { gap * 0.93 } else { est.min(gap * 0.93) };
         // (a little ahead of the clock: a wipe that is behind the voice looks late, one a little ahead looks right)
         let pos = pos + 0.25;
         let at = |p: f32| -> f32 { self.spread(&words, letters, ((p - self.t) / sung).clamp(0.0, 1.0)) };
@@ -77,11 +77,18 @@ impl Line {
         let syl_total: f32 = words.iter().map(|w| syllables(w)).sum();
         let n_total: f32 = words.iter().map(|w| w.chars().count() as f32).sum::<f32>().max(1.0);
         let _ = letters;
+        // (the last word of a line is often held: it gets a bit more of the time, so the wipe does not rush to the end)
+        let last = words.len() - 1;
+        let raw = |i: usize, w: &&str| -> f32 {
+            let n = w.chars().count() as f32;
+            (0.65 * n / n_total + 0.35 * syllables(w) / syl_total.max(1.0)) * if i == last { 1.3 } else { 1.0 }
+        };
+        let share_total: f32 = words.iter().enumerate().map(|(i, w)| raw(i, w)).sum::<f32>().max(0.0001);
         let mut cum = 0.0f32;
         let mut chars = 0.0f32;
-        for w in words {
+        for (i, w) in words.iter().enumerate() {
             let n = w.chars().count() as f32;
-            let share = 0.65 * n / n_total + 0.35 * syllables(w) / syl_total.max(1.0);
+            let share = raw(i, w) / share_total;
             if u >= cum + share {
                 chars += n;
                 cum += share;
