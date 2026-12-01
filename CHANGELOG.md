@@ -5,9 +5,9 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 ## Unreleased
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
-- **Bloop is alive when the mouse is away:** with the mouse outside the settings window his eyes follow it anywhere on the screen (and it keeps him
-  awake), and with no mouse about he looks around by himself now and then. His eyes ease to where they look instead of jumping. A window that is
-  not in front is drawn about 25 times a second (it was 5), so his blinks and glances stay smooth.
+- **Bloop minds his own business when the mouse is away:** with the mouse outside the settings window he does not follow it: he looks around by
+  himself now and then (and his eyes ease to where they look instead of jumping). A window that is not in front is drawn about 25 times a second
+  (it was 5), so his blinks and glances stay smooth.
 - **Pill face sleeps:** when nothing happens for 20 seconds the resting pill's eyes close and two small *z* float up beside them. After
   90 seconds it sleeps deeply (the z's stop moving and the island wakes up less often to save power). Move the mouse and it wakes with
   eyes that open over half a second and a short "!". While the mouse keeps moving it never falls asleep.

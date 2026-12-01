@@ -252,10 +252,6 @@ pub struct Panel {
     woke_t: f32,
     /// where his eyes are looking now (they ease towards where they want to look) and when that was last moved
     look_cur: (f32, f32),
-    /// the mouse outside the window (logical px, may be negative or past the edges), where it was before, and when it last moved: only the eyes and the sleep care
-    far_mouse: Option<(f32, f32)>,
-    far_prev: (f32, f32),
-    last_far: f32,
     look_t: f32,
     slosh: f32,
     drag_y0: f32,
@@ -580,9 +576,6 @@ impl Panel {
             bounce_t: -10.0,
             woke_t: -100.0,
             look_cur: (0.0, 0.0),
-            far_mouse: None,
-            far_prev: (0.0, 0.0),
-            last_far: -100.0,
             look_t: 0.0,
             slosh: 0.0,
             drag_y0: 0.0,
@@ -1319,7 +1312,7 @@ impl Panel {
 
     /// How asleep Bloop is by the clock alone (0 awake .. 1 asleep): after 20 seconds of nothing from the mouse his eyes close.
     fn bloop_sleep_raw(&self) -> f32 {
-        let u = ((self.t_anim - self.last_input.max(self.last_far) - BLOOP_SLEEP_AFTER) / 2.4).clamp(0.0, 1.0);
+        let u = ((self.t_anim - self.last_input - BLOOP_SLEEP_AFTER) / 2.4).clamp(0.0, 1.0);
         u * u * (3.0 - 2.0 * u)
     }
 
@@ -1328,23 +1321,6 @@ impl Panel {
         let age = self.t_anim - self.woke_t;
         let opening = if (0.0..0.5).contains(&age) { let u = age / 0.5; 1.0 - u * u * (3.0 - 2.0 * u) } else { 0.0 };
         self.bloop_sleep_raw().max(opening)
-    }
-
-    /// Where the mouse is while it is outside the window (physical px in the window's own coordinates; None: it is not known). Bloop looks
-    /// that way, and a mouse that moves out there keeps him awake and wakes him.
-    pub fn far_mouse(&mut self, p: Option<(f32, f32)>) {
-        match p {
-            Some((x, y)) => {
-                let (lx, ly) = (x / self.scale, y / self.scale);
-                if (lx - self.far_prev.0).abs() + (ly - self.far_prev.1).abs() > 8.0 {
-                    self.wake_bloop();
-                    self.last_far = self.t_anim;
-                    self.far_prev = (lx, ly);
-                }
-                self.far_mouse = Some((lx, ly));
-            }
-            None => self.far_mouse = None,
-        }
     }
 
     /// The mouse is back: if he was asleep he wakes with a start.
@@ -2578,7 +2554,7 @@ impl Panel {
         let (fx, fy) = (mx + fdx, my + fdy);
         // he looks at the mouse; when it is not about, at the card
         let (open_x, open_w, _, open_top) = self.open_layout(sy);
-        let target = match self.mouse_l.or(self.far_mouse) {
+        let target = match self.mouse_l {
             Some(p) => Some(p),
             None if ze > 0.5 => Some((open_x + (open_w + 36.0) / 2.0, open_top + self.sheet_disp / 2.0)),
             None => None,
@@ -3170,7 +3146,6 @@ impl Panel {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> Option<Act> {
         self.wake_bloop();
         self.last_input = self.t_anim;
-        self.far_mouse = None;
         self.mouse_l = Some((x / self.scale, y / self.scale));
         let before = self.hover;
         self.hover = self.hit_at(x, y);

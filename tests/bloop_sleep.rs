@@ -61,23 +61,24 @@ fn he_does_not_sleep_while_the_mouse_moves() {
 }
 
 #[test]
-fn a_mouse_outside_the_window_is_followed_and_keeps_him_awake() {
+fn a_mouse_outside_the_window_is_not_followed() {
+    // (the window does not hear about a mouse that is outside it: after it leaves, his eyes go their own way whatever the mouse does)
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 2.0);
-    // the mouse far to the left of the window, moving about for 30 seconds: he never falls asleep
-    for i in 0..60 {
-        p.far_mouse(Some((-400.0 - (i % 2) as f32 * 30.0, 400.0)));
-        run(&mut p, 0.5);
-    }
-    let left = p.render().clone();
-    for i in 0..60 {
-        p.far_mouse(Some((1500.0 + (i % 2) as f32 * 30.0, 400.0)));
-        run(&mut p, 0.05);
-    }
+    p.mouse_move(100.0, 400.0);
     run(&mut p, 1.0);
-    let right = p.render().clone();
-    // (he is awake and his eyes have turned from one side to the other)
-    assert!(diff(&left, &right, 400, 420, 180, 120) > 60, "the eyes follow a mouse outside the window");
+    p.leave();
+    run(&mut p, 5.0);
+    let a = p.render().clone();
+    let mut q = Panel::new(1.0, Settings::default(), true, (980, 810));
+    run(&mut q, 2.0);
+    q.mouse_move(900.0, 400.0);
+    run(&mut q, 1.0);
+    q.leave();
+    run(&mut q, 5.0);
+    let b = q.render().clone();
+    // (where the mouse left does not decide where he looks afterwards)
+    assert!(diff(&a, &b, 400, 420, 180, 120) < 30, "he does not follow where the mouse went");
 }
 
 #[test]

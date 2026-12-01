@@ -401,13 +401,6 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                     let dt = now.duration_since(w.last).as_secs_f32().min(0.1);
                     w.last = now;
                     w.panel.tick(dt);
-                    // (the mouse outside the window: Bloop still looks at it)
-                    if !w.tracking {
-                        let mut pt = POINT::default();
-                        if GetCursorPos(&mut pt).is_ok() && ScreenToClient(hwnd, &mut pt).as_bool() {
-                            w.panel.far_mouse(Some((pt.x as f32, pt.y as f32)));
-                        }
-                    }
                     w.draw();
                 });
                 return LRESULT(0);
