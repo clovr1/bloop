@@ -71,7 +71,7 @@ impl Default for Settings {
             use_bubble: true,
             card_secs: 5,
             lyrics_button: true,
-            lyrics_shift: 20,
+            lyrics_shift: 30,
             lyrics_anim: 0,
             maximized: MaxMode::Notch,
             fullscreen_hide: true,
@@ -145,7 +145,7 @@ impl Settings {
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
                 "hide_windows_popups" => s.hide_windows_popups = parse_bool(v).unwrap_or(s.hide_windows_popups),
                 "lyrics_anim" => s.lyrics_anim = v.trim().parse().unwrap_or(0),
-                "lyrics_shift" => s.lyrics_shift = v.trim().parse().unwrap_or(20),
+                "lyrics_timing" => s.lyrics_shift = v.trim().parse().unwrap_or(30),
                 "device_pills" => s.device_pills = parse_bool(v).unwrap_or(s.device_pills),
                 "copied_pill" => s.copied_pill = parse_bool(v).unwrap_or(s.copied_pill),
                 "mascot" => s.mascot = parse_bool(v).unwrap_or(s.mascot),
@@ -167,7 +167,7 @@ impl Settings {
         self.speed_pct = self.speed_pct.clamp(50, 200);
         self.theme = 0; // (there is only one look now)
         self.volume = self.volume.min(100);
-        self.lyrics_shift = self.lyrics_shift.min(60);
+        self.lyrics_shift = self.lyrics_shift.min(80);
         // 0 smooth, 1 karaoke (older files had four styles: karaoke was 3, the others become smooth)
         self.lyrics_anim = if self.lyrics_anim >= 3 { 1 } else if self.lyrics_anim == 1 { 1 } else { 0 };
         // an "owner/repo" is letters, digits, - _ . and one slash; anything else is dropped
@@ -183,7 +183,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_shift = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_timing = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),

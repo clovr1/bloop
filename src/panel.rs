@@ -113,7 +113,7 @@ pub enum Act {
 /// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
-        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
+        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyricsShift, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
@@ -989,6 +989,7 @@ impl Panel {
                 Row::Toggle(Id::Pill, "Small pill while music plays", "Show the cover and equalizer at the top while a song plays", s.show_music_pill),
                 Row::Toggle(Id::PlayerFront, "Hide it while the music app is in front", "No need for the pill when the player's own window is open", s.hide_when_player_front),
                 Row::Toggle(Id::Lyrics, "Lyrics button", "Show a lyrics button in the player (lyrics come from lrclib.net)", s.lyrics_button),
+                Row::Slider(Id::LyricsShift, "Lyrics timing", "If the words come too late, move them earlier (+); too early, later (-)", s.lyrics_shift as f32, 0.0, 80.0, format!("{:+.1} s", (s.lyrics_shift as f32 - 30.0) * 0.1)),
                 Row::LyrAnims(s.lyrics_anim),
                 Row::Toggle(Id::PlayerVolume, "Volume slider in the player", "Change the volume of the music right from the open player", s.player_volume),
                 Row::Toggle(Id::Eq, "Equalizer in the cover's colour", "Otherwise the equalizer is white", s.accent_eq),
@@ -3393,7 +3394,7 @@ impl Panel {
             Id::CardSecs => (2.0, 20.0),
             Id::Scale => (80.0, 140.0),
             Id::Volume => (0.0, 100.0),
-            Id::LyricsShift => (0.0, 60.0),
+            Id::LyricsShift => (0.0, 80.0),
             _ => (50.0, 200.0),
         }
     }

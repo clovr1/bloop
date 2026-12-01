@@ -798,7 +798,7 @@ impl Ui {
         let i = self.lyr_idx as usize;
         let line = &self.lyr_lines[i];
         let next_t = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(line.t + 6.0);
-        let pos = self.position() as f32 + 0.15 + LYRICS_SHIFT;
+        let pos = self.position() as f32 + 0.15 + self.lyrics_offset();
         (line.sung_chars(next_t, pos, self.lyr_rate), line.letters().max(1) as f32)
     }
 
@@ -820,7 +820,7 @@ impl Ui {
         if !self.lyr_synced {
             return;
         }
-        let idx = lyrics::index_at(&self.lyr_lines, self.position() as f32 + 0.15 + LYRICS_SHIFT);
+        let idx = lyrics::index_at(&self.lyr_lines, self.position() as f32 + 0.15 + self.lyrics_offset());
         if idx == self.lyr_idx {
             return;
         }
@@ -1369,6 +1369,12 @@ impl Ui {
         }
     }
 
+    /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the *Lyrics timing* setting
+    /// (the slider's middle, 30, is no move at all).
+    fn lyrics_offset(&self) -> f32 {
+        (self.cfg.lyrics_shift as f32 - 30.0) * 0.1
+    }
+
     pub fn position(&self) -> f64 {
         let mut p = self.media.pos;
         if self.media.playing {
@@ -1705,7 +1711,7 @@ impl Ui {
             return None;
         }
         let pos = self.position() as f32;
-        let idx = lyrics::index_at(&self.lyr_lines, pos + 0.15 + LYRICS_SHIFT);
+        let idx = lyrics::index_at(&self.lyr_lines, pos + 0.15 + self.lyrics_offset());
         let (t, text) = if idx >= 0 { (self.lyr_lines[idx as usize].t, self.lyr_lines[idx as usize].text.clone()) } else { (0.0, String::new()) };
         Some(format!(
             "lyrics: song at {:.1} s of {:.0} s, lit line {} at {:.1} s \"{}\" ({} lines, first at {:.1} s, last at {:.1} s)",
@@ -2821,8 +2827,6 @@ fn sung_px(fonts: &mut Fonts, w: Weight, row: &str, c: f32, px: f32) -> f32 {
     }
 }
 
-/// The words come this many seconds before the song position the player reports (found by trying: it fits best).
-const LYRICS_SHIFT: f32 = -1.0;
 
 pub fn fmt_time(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
