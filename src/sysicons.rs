@@ -17,6 +17,8 @@ pub fn info(key: &str) -> (&'static str, [u8; 3]) {
         "nightlight" => ("Night Light", [255, 179, 64]),
         "energy" => ("Energy Saver", [255, 214, 10]),
         "clipboard" => ("Copied", [100, 210, 255]),
+        "microphone" => ("Microphone", [255, 159, 10]),
+        "camera" => ("Camera", [48, 209, 88]),
         _ => ("", [10, 132, 255]),
     }
 }
@@ -44,6 +46,11 @@ struct Shapes {
     dl_arrow: Path,
     dl_tray: Path,
     check: Path,
+    mic_body: Path,
+    mic_arc: Path,
+    mic_stem: Path,
+    cam_body: Path,
+    cam_side: Path,
 }
 
 fn circle(cx: f32, cy: f32, r: f32) -> Path {
@@ -88,6 +95,11 @@ fn shapes() -> &'static Shapes {
             dl_arrow: p("M12 4v10.5M7.4 10.2l4.6 4.6 4.6-4.6"),
             dl_tray: p("M5 19.5h14"),
             check: p("M5.5 12.8l4.2 4.2 8.8-9.5"),
+            mic_body: rrect(8.8, 2.6, 6.4, 11.6, [3.2; 4]).unwrap(),
+            mic_arc: p("M5.4 11.2a6.6 6.6 0 0 0 13.2 0"),
+            mic_stem: p("M12 17.8v3.3M8.4 21.1h7.2"),
+            cam_body: rrect(2.4, 6.6, 13.2, 10.8, [2.8; 4]).unwrap(),
+            cam_side: p("M17.2 10.6l4.6-3v9.2l-4.6-3z"),
         }
     })
 }
@@ -166,6 +178,15 @@ pub fn draw(pm: &mut Pixmap, key: &str, cx: f32, cy: f32, size: f32, rgb: [u8; 3
             stroke(pm, &sh.dl_tray, 2.2);
         }
         "check" => stroke(pm, &sh.check, 2.6),
+        "microphone" => {
+            fill(pm, &sh.mic_body);
+            stroke(pm, &sh.mic_arc, 1.9);
+            stroke(pm, &sh.mic_stem, 1.9);
+        }
+        "camera" => {
+            fill(pm, &sh.cam_body);
+            fill(pm, &sh.cam_side);
+        }
         "clipboard" => {
             stroke(pm, &sh.clip_board, 1.8);
             fill(pm, &sh.clip_tab);

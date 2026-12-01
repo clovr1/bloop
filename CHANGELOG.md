@@ -11,6 +11,11 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   one upload to the next by a few tenths of a second, so one move cannot fit all songs. There are no buttons: nothing is added to the island.
 - **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
   best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
+- **The microphone and camera pill has a picture:** when a program starts using the microphone or the camera, the pill that announces it now shows a
+  microphone (orange) or a camera (green) instead of a plain dot; then it goes, and only the small dot capsule beside the island stays (as before).
+- **Website: more in the scrolled island:** the status step now goes through Wi-Fi, a Bluetooth device and the battery as you scroll a little, the microphone
+  step shows the pill with the microphone and then the small dot capsule next to the resting island, the downloads step shows the download and then a
+  copied pill, and the notification has new text.
 - **Website: a light / dark button** in the top bar (it follows the system until it is pressed, then remembers the choice in the browser).
 - **Website: the scrolled stage has an entrance:** coming up the page, the dark screen grows from a rounded card to the whole screen, the island drops in from
   the top edge with a little bounce, and the caption and the step dots fade in once it is pinned (none of it with reduced motion).

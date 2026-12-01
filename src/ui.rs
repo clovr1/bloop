@@ -2535,10 +2535,12 @@ impl Ui {
                 self.fonts.draw(&mut self.pm, Weight::Semibold, kind, (x0 + w - 22.0) * s - tw, (cy + 5.2) * s, 14.5 * s, GRAY, a);
             }
             StatusData::Privacy { kind, app } => {
-                let (label, col) = if kind == "camera" { ("Camera", [48u8, 209, 88]) } else { ("Microphone", [255u8, 159, 10]) };
-                let r = 6.5 * (0.55 + 0.45 * pop);
-                gfx::fill_rrect(&mut self.pm, (x0 + 31.0 - r - 4.0) * s, (cy - r - 4.0) * s, (r + 4.0) * 2.0 * s, (r + 4.0) * 2.0 * s, [(r + 4.0) * s; 4], col, a * 0.22);
-                gfx::fill_rrect(&mut self.pm, (x0 + 31.0 - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], col, a);
+                let key = if kind == "camera" { "camera" } else { "microphone" };
+                let (label, col) = crate::sysicons::info(key);
+                // (a soft glow behind the icon, and the icon itself: a microphone, or a camera)
+                let r = 15.0 * (0.55 + 0.45 * pop);
+                gfx::fill_rrect(&mut self.pm, (x0 + 31.0 - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], col, a * 0.16);
+                crate::sysicons::draw(&mut self.pm, key, (x0 + 31.0) * s, cy * s, 22.0 * s, col, a, true, pop);
                 self.fonts.draw(&mut self.pm, Weight::Semibold, label, (x0 + 52.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
                 let lw = self.fonts.measure(Weight::Semibold, label, 15.0 * s) / s;
                 let max_w = (w - 52.0 - lw - 22.0 - 14.0).max(30.0);
