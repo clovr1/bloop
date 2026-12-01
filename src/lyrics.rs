@@ -2,11 +2,130 @@
 
 use serde_json::Value;
 
+/// A piece of a line that has its own start time (a word, or a syllable), from "enhanced" LRC: `[00:12.00] <00:12.00>Hel<00:12.30>lo <00:12.80>world`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Seg {
+    /// seconds from the start of the song
+    pub t: f32,
+    /// how many letters (not counting spaces) it holds
+    pub n: u32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     /// seconds from the start of the song (0 for plain, unsynced lyrics)
     pub t: f32,
     pub text: String,
+    /// the times of the line's own pieces, when the file has them (else empty: the singing is estimated, see `sung_chars`)
+    pub segs: Vec<Seg>,
+    /// when the line's last piece ends, when the file says so
+    pub end: Option<f32>,
+}
+
+impl Line {
+    pub fn plain(t: f32, text: String) -> Line {
+        Line { t, text, segs: Vec::new(), end: None }
+    }
+
+    /// How many letters the line has, not counting spaces.
+    pub fn letters(&self) -> usize {
+        self.text.chars().filter(|c| !c.is_whitespace()).count()
+    }
+
+    /// How many of the line's letters (spaces not counted; a part of a letter when the singer is in the middle of it) have been sung at `pos`
+    /// seconds. `next_t` is when the next line starts.
+    ///
+    /// With times for the pieces of the line (enhanced LRC) the singing follows them. Without, a plain synced file only says where a line
+    /// starts, so how long it takes to sing is estimated from its length and never more than the gap to the next line, and it is spread over
+    /// the words by their syllables (a long word takes longer than a short one, a comma leaves a breath, the last word is often held).
+    pub fn sung_chars(&self, next_t: f32, pos: f32) -> f32 {
+        if self.segs.len() >= 2 {
+            return self.sung_timed(next_t, pos);
+        }
+        let words: Vec<&str> = self.text.split_whitespace().collect();
+        if words.is_empty() {
+            return 0.0;
+        }
+        let letters = self.letters() as f32;
+        let gap = (next_t - self.t).max(0.3);
+        let est = (letters * 0.105 + 0.5).max(0.8);
+        let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
+        // each word: its weight (the time it is sung) and the breath after it
+        let last = words.len() - 1;
+        let mut spans: Vec<(f32, f32, f32)> = Vec::new(); // (letters, weight, breath)
+        for (i, w) in words.iter().enumerate() {
+            let n = w.chars().count() as f32;
+            let mut weight = syllables(w);
+            if i == last {
+                weight *= 1.35;
+            }
+            let breath = if w.ends_with(|c| matches!(c, ',' | ';' | ':' | '.' | '!' | '?' | '-' | '\u{2026}')) && i != last { 0.6 } else { 0.0 };
+            spans.push((n, weight, breath));
+        }
+        let total: f32 = spans.iter().map(|s| s.1 + s.2).sum();
+        let tau = ((pos - self.t) / sung).clamp(0.0, 1.0) * total;
+        let mut cum = 0.0;
+        let mut chars = 0.0;
+        for (n, weight, breath) in spans {
+            if tau >= cum + weight {
+                chars += n;
+                cum += weight + breath;
+            } else {
+                if tau > cum {
+                    chars += n * (tau - cum) / weight;
+                }
+                break;
+            }
+        }
+        // (the letters counted above include punctuation, which the line's letters do too)
+        chars.min(letters)
+    }
+
+    fn sung_timed(&self, next_t: f32, pos: f32) -> f32 {
+        let last = self.segs.len() - 1;
+        let end = self.end.unwrap_or_else(|| {
+            let n = self.segs[last].n as f32;
+            (self.segs[last].t + 0.35 + n * 0.12).min((next_t - 0.05).max(self.segs[last].t + 0.2))
+        });
+        let mut done = 0.0;
+        for (i, seg) in self.segs.iter().enumerate() {
+            let e = if i < last { self.segs[i + 1].t } else { end };
+            if pos >= e {
+                done += seg.n as f32;
+            } else {
+                if pos > seg.t && e > seg.t {
+                    done += seg.n as f32 * (pos - seg.t) / (e - seg.t);
+                }
+                break;
+            }
+        }
+        done.min(self.letters() as f32)
+    }
+}
+
+/// About how many syllables a word has (for spreading the singing of a line over its words): groups of vowels, a silent final e does not count,
+/// and every letter of Chinese, Japanese or Korean text is one.
+pub fn syllables(word: &str) -> f32 {
+    let mut groups = 0u32;
+    let mut in_vowel = false;
+    let mut wide = 0u32;
+    for c in word.chars() {
+        if (c as u32) >= 0x2E80 {
+            wide += 1;
+            in_vowel = false;
+            continue;
+        }
+        let v = matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y') || "áàâäãåéèêëíìîïóòôöõúùûüæœ".contains(c.to_lowercase().next().unwrap_or(' '));
+        if v && !in_vowel {
+            groups += 1;
+        }
+        in_vowel = v;
+    }
+    let lower = word.trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    if groups > 1 && lower.ends_with('e') && !lower.ends_with("le") && !lower.ends_with("ee") {
+        groups -= 1;
+    }
+    ((groups + wide).max(1)) as f32
 }
 
 #[derive(Clone, Debug)]
@@ -33,14 +152,67 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
         if stamps.is_empty() {
             continue;
         }
-        let txt = rest.trim().to_string();
+        let (txt, segs, end) = split_pieces(rest, stamps.first().copied().unwrap_or(0.0));
         for t in stamps {
-            out.push(Line { t, text: txt.clone() });
+            // (a line with several time stamps is sung again later: its pieces only fit the first one)
+            out.push(Line { t, text: txt.clone(), segs: segs.clone(), end });
         }
     }
     out.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
     out.truncate(600);
     out
+}
+
+/// The text of a line with the times of its pieces taken out: "<00:12.00>Hel<00:12.30>lo <00:12.80>world<00:13.40>" -> ("Hello world",
+/// the pieces, and the end time). Without `<..>` times the pieces are empty.
+fn split_pieces(rest: &str, line_t: f32) -> (String, Vec<Seg>, Option<f32>) {
+    if !rest.contains('<') {
+        return (rest.trim().to_string(), Vec::new(), None);
+    }
+    let mut text = String::new();
+    let mut segs: Vec<Seg> = Vec::new();
+    let mut end = None;
+    let mut start = line_t;
+    let mut cur = String::new();
+    let mut flush = |cur: &mut String, start: f32, segs: &mut Vec<Seg>, text: &mut String| {
+        let n = cur.chars().filter(|c| !c.is_whitespace()).count() as u32;
+        text.push_str(cur);
+        if n > 0 {
+            let t = segs.last().map(|s| s.t.max(start)).unwrap_or(start);
+            segs.push(Seg { t, n });
+        }
+        cur.clear();
+    };
+    let mut r = rest;
+    while let Some(i) = r.find('<') {
+        let Some(j) = r[i..].find('>') else { break };
+        let Some(t) = parse_stamp(&r[i + 1..i + j]) else {
+            // not a time: part of the words
+            cur.push_str(&r[..i + 1]);
+            r = &r[i + 1..];
+            continue;
+        };
+        cur.push_str(&r[..i]);
+        flush(&mut cur, start, &mut segs, &mut text);
+        start = t;
+        r = &r[i + j + 1..];
+    }
+    cur.push_str(r);
+    let tail_empty = cur.trim().is_empty();
+    if tail_empty {
+        // a time after the last words is when they end
+        if !segs.is_empty() {
+            end = Some(start);
+        }
+        text.push_str(&cur);
+    } else {
+        flush(&mut cur, start, &mut segs, &mut text);
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if segs.len() < 2 {
+        return (text, Vec::new(), None);
+    }
+    (text, segs, end)
 }
 
 fn parse_stamp(tag: &str) -> Option<f32> {
@@ -59,7 +231,7 @@ fn parse_stamp(tag: &str) -> Option<f32> {
 }
 
 pub fn parse_plain(text: &str) -> Vec<Line> {
-    text.lines().map(|l| Line { t: 0.0, text: l.trim().to_string() }).take(600).collect()
+    text.lines().map(|l| Line::plain(0.0, l.trim().to_string())).take(600).collect()
 }
 
 /// "Song (feat. X) - Remastered 2011" -> "Song"
@@ -185,6 +357,52 @@ mod tests {
         assert!((l[1].t - 65.0).abs() < 1e-3 && l[1].text == "again");
         assert!((l[2].t - 130.25).abs() < 1e-3);
     }
+    #[test]
+    fn enhanced_lrc_gives_the_times_of_the_words() {
+        let l = parse_lrc("[00:10.00] <00:10.00>Hel<00:10.50>lo <00:11.00>world<00:12.00>\n[00:12.00] plain line");
+        assert_eq!(l[0].text, "Hello world");
+        assert_eq!(l[0].segs.len(), 3);
+        assert_eq!(l[0].segs.iter().map(|s| s.n).collect::<Vec<_>>(), vec![3, 2, 5]);
+        assert_eq!(l[0].end, Some(12.0));
+        assert!(l[1].segs.is_empty());
+        // before the line nothing is sung, in the middle of "Hel" a part of it, at the end all ten letters
+        assert_eq!(l[0].sung_chars(12.0, 9.0), 0.0);
+        assert!((l[0].sung_chars(12.0, 10.25) - 1.5).abs() < 1e-3);
+        assert!((l[0].sung_chars(12.0, 10.5) - 3.0).abs() < 1e-3);
+        assert!((l[0].sung_chars(12.0, 11.0) - 5.0).abs() < 1e-3, "\"Hello\" is sung");
+        assert!((l[0].sung_chars(12.0, 11.5) - 7.5).abs() < 1e-3, "half way through the last word");
+        assert!((l[0].sung_chars(12.0, 12.5) - 10.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn without_word_times_the_line_is_spread_over_its_words() {
+        let l = parse_lrc("[00:10.00] I am wandering, wandering\n[00:20.00] next");
+        let n = l[0].letters() as f32;
+        // starts empty, ends full, never goes back
+        assert_eq!(l[0].sung_chars(20.0, 9.0), 0.0);
+        let mut prev = 0.0;
+        for k in 0..60 {
+            let c = l[0].sung_chars(20.0, 10.0 + k as f32 * 0.1);
+            assert!(c >= prev - 1e-4 && c <= n + 1e-4);
+            prev = c;
+        }
+        assert!((prev - n).abs() < 1e-3, "all of it is sung before the next line");
+        // "I" and "am" are two of the 9.65 units of time (syllables, a breath after the comma, a held last word): a fifth of the singing, and
+        // 3 of the 22 letters
+        let sung = 22.0 * 0.105 + 0.5;
+        let c = l[0].sung_chars(20.0, 10.0 + sung * 2.0 / 9.65);
+        assert!((c - 3.0).abs() < 0.3, "the two short words are sung in a fifth of the time ({c})");
+    }
+
+    #[test]
+    fn syllables_of_words() {
+        assert_eq!(syllables("love"), 1.0);
+        assert_eq!(syllables("wandering,"), 3.0);
+        assert_eq!(syllables("a"), 1.0);
+        assert_eq!(syllables("beautiful"), 3.0);
+        assert_eq!(syllables("\u{4f60}\u{597d}"), 2.0);
+    }
+
     #[test]
     fn titles_and_artists() {
         assert_eq!(clean_title("Song (feat. X) - Remastered 2011"), "Song");

@@ -785,22 +785,17 @@ impl Ui {
         self.lyrics_on && self.lyr_status == LyrStatus::Ready && self.lyr_synced
     }
 
-    /// How much of the lit line has been sung (0..1), for the karaoke wipe. A synced file only gives where a line starts, not where it ends, so the
-    /// time it takes to sing is estimated from its length (about 12 letters a second), and never longer than the gap to the next line: that way the
-    /// wipe has finished when the singer stops, and waits through a pause before the next line.
-    fn line_wipe(&self) -> f32 {
+    /// How much of the lit line has been sung, for the karaoke wipe: (letters sung so far, a part of one when the singer is in the middle of it;
+    /// letters in all). Follows the times of the words when the file has them, else spreads an estimate over the words (see `Line::sung_chars`).
+    fn line_sung(&self) -> (f32, f32) {
         if !(self.lyr_synced && self.lyr_idx >= 0 && (self.lyr_idx as usize) < self.lyr_lines.len()) {
-            return 1.0;
+            return (1.0, 1.0);
         }
         let i = self.lyr_idx as usize;
-        let t0 = self.lyr_lines[i].t;
-        let t1 = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(t0 + 6.0);
-        let letters = self.lyr_lines[i].text.chars().filter(|c| !c.is_whitespace()).count() as f32;
-        let gap = (t1 - t0).max(0.3);
-        let est = (letters * 0.105 + 0.5).max(0.8);
-        let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
+        let line = &self.lyr_lines[i];
+        let next_t = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(line.t + 6.0);
         let pos = self.position() as f32 + 0.15 + LYRICS_SHIFT;
-        ((pos - t0) / sung).clamp(0.0, 1.0)
+        (line.sung_chars(next_t, pos), line.letters().max(1) as f32)
     }
 
     fn lyr_view(&self) -> bool {
@@ -2292,8 +2287,10 @@ impl Ui {
                 if self.cfg.lyrics_anim == 1 && self.lyr_synced && self.lyr_idx >= 0 {
                     // karaoke: the words of the line turn bright one after the other, left to right
                     let soft = 12.0 * s;
-                    let edge = tx + tw * self.line_wipe();
-                    let edge = if self.line_wipe() >= 1.0 { tx + tw + soft } else { edge };
+                    let (c, n) = self.line_sung();
+                    // (the line may have been cut short with "..." to fit: then the letters no longer match, and the share of the width is used)
+                    let edge = if text == self.line_text { tx + sung_px(&mut self.fonts, Weight::Semibold, &text, c, px * s) } else { tx + tw * (c / n).min(1.0) };
+                    let edge = if c >= n { tx + tw + soft } else { edge };
                     self.fonts.draw_sweep(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, WHITE, ta, None, edge, soft, 0.42);
                 } else {
                     self.fonts.draw(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, WHITE, ta);
@@ -2709,7 +2706,7 @@ impl Ui {
                 // the lit line's progress (for the karaoke wipe). A synced file only gives where a line starts, not where it ends, so the time
                 // it takes to sing is estimated from its length (about 12 letters a second), and never longer than the gap to the next line:
                 // that way the wipe has finished when the singer stops, and waits through a pause before the next line.
-                let wipe = if style == 3 && self.lyr_synced && self.lyr_idx >= 0 { self.line_wipe() } else { 1.0 };
+                let sung = if style == 3 && self.lyr_synced && self.lyr_idx >= 0 { Some(self.line_sung()) } else { None };
                 for (i, b) in self.lyr_blocks.iter().enumerate() {
                     let by = top + b.top - scroll;
                     if by + b.h < top - 4.0 || by > bottom + 4.0 {
@@ -2729,9 +2726,9 @@ impl Ui {
                     // the other lines are smaller (scaled about their left-centre) and dimmer
                     let sk = if !self.lyr_synced { 1.0 } else if i as i32 == self.lyr_idx { lerp(dim_s, lit_s, lit) } else if i as i32 == self.lyr_prev { lerp(lit_s, dim_s, lit) } else { dim_s };
                     // karaoke: the words of the lit line turn bright one after the other
-                    let wipe_here = if style == 3 && i as i32 == self.lyr_idx { Some(wipe) } else { None };
-                    let total_w: f32 = if wipe_here.is_some() { b.rows.iter().map(|r| self.fonts.measure(Weight::Bold, r, px * sk * s)).sum() } else { 0.0 };
-                    let mut consumed = total_w * wipe_here.unwrap_or(1.0);
+                    let wipe_here = if style == 3 && i as i32 == self.lyr_idx { sung } else { None };
+                    // (the letters sung so far, handed from row to row)
+                    let mut left = wipe_here.map(|(c, _)| c).unwrap_or(0.0);
                     for (ri, row) in b.rows.iter().enumerate() {
                         let center = by + 5.0 + ri as f32 * lh + lh / 2.0;
                         let (rx, ry, rpx) = ((x0 + 26.0) * s, (center + 0.31 * px * sk) * s, px * sk * s);
@@ -2739,9 +2736,12 @@ impl Ui {
                             // the part of this row already "sung" is bright, the rest dimmer, with a soft edge that moves a pixel at a time
                             let rw = self.fonts.measure(Weight::Bold, row, rpx);
                             let soft = 16.0 * s;
-                            let edge = rx + consumed.min(rw) + if consumed > 0.0 && consumed < rw { 0.0 } else if consumed >= rw { soft } else { -soft };
+                            let letters = row.chars().filter(|c| !c.is_whitespace()).count() as f32;
+                            // (a row already sung is all bright, one not yet reached all dim, the one being sung is lit up to the letter)
+                            let consumed = if left >= letters { rw } else if left > 0.0 { sung_px(&mut self.fonts, Weight::Bold, row, left, rpx) } else { 0.0 };
+                            let edge = rx + consumed.min(rw) + if left >= letters { soft } else if left > 0.0 { 0.0 } else { -soft };
                             self.fonts.draw_sweep(&mut self.pm, Weight::Bold, row, rx, ry, rpx, WHITE, a, win, edge, soft, 0.42);
-                            consumed = (consumed - rw).max(0.0);
+                            left = (left - letters).max(0.0);
                         } else {
                             self.fonts.draw_faded(&mut self.pm, Weight::Bold, row, rx, ry, rpx, WHITE, a * la, win);
                         }
@@ -2785,6 +2785,36 @@ struct OpenLayout {
     lyr_btn: (f32, f32),
     /// the volume slider: x, y (centre line), width
     vol: Option<(f32, f32, f32)>,
+}
+
+/// How wide (in pixels) the first `c` letters of `row` are, spaces not counted; a part of a letter when `c` is not whole (the next letter is
+/// lit up a bit at a time). The part before the sung letters keeps its spaces.
+fn sung_px(fonts: &mut Fonts, w: Weight, row: &str, c: f32, px: f32) -> f32 {
+    let whole = c.floor() as usize;
+    let frac = c - c.floor();
+    let mut seen = 0;
+    let mut cut = 0; // byte index after the last sung letter
+    let mut next_end = None; // byte index after the next letter
+    for (i, ch) in row.char_indices() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        if seen < whole {
+            seen += 1;
+            cut = i + ch.len_utf8();
+        } else {
+            next_end = Some(i + ch.len_utf8());
+            break;
+        }
+    }
+    let w0 = if cut == 0 { 0.0 } else { fonts.measure(w, &row[..cut], px) };
+    match next_end {
+        Some(e) if frac > 0.0 => {
+            let w1 = fonts.measure(w, &row[..e], px);
+            w0 + (w1 - w0) * frac
+        }
+        _ => w0,
+    }
 }
 
 /// The words come this many seconds before the song position the player reports (found by trying: it fits best).
