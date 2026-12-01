@@ -7,7 +7,7 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
 - **Pill face sleeps:** when nothing happens for 20 seconds the resting pill's eyes close and two small *z* float up beside them. After
   90 seconds it sleeps deeply (the z's stop moving and the island wakes up less often to save power). Move the mouse and it wakes with
-  wide eyes and a small "!". While the mouse keeps moving it never falls asleep.
+  eyes that open over half a second and a short "!". While the mouse keeps moving it never falls asleep.
 - **Copied pill:** when you copy something, a small pill says *Copied* and what kind of thing it was (Text, Image or Files). It never shows
   or stores what was copied, and it stays quiet when the program asks not to be recorded (password managers do). Settings → Notifications.
 - **Pill face:** while nothing is playing the resting pill has a little face made of pills. Its eyes follow your mouse wherever it is on the
@@ -25,7 +25,7 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Clearing the notification list:** pressing *Clear* in the home view no longer empties it at once: the rows swipe out to the right one after
   another (the top one first, faster and faster, fading), then the island closes round a calm *All quiet*, with a soft tick.
 - **A new settings window, Bloop himself:** Bloop is a small pill, like the island, in the middle of the window (a thin cream rim, two tall pill eyes
-  that follow the mouse, a small orange smile; he wobbles, blinks, and squishes when you poke him or flip a switch; when the mouse is still for 20 seconds his eyes close and a couple of z's float up, and he wakes with a start when it moves), with the live island above him
+  that follow the mouse, a small orange smile; peeking out from behind an open card he is a round bubble; he wobbles, blinks, and squishes when you poke him or flip a switch; when the mouse is still for 20 seconds his eyes close and a couple of z's float up, and he wakes when it moves: the eyes open over half a second, with a small squish and a short "!"), with the live island above him
   and the six pages as labels going **round him on a slow ring** (evenly spaced, no lines at all; the ring turns about once a minute and a half, and each label pulls a trail of little bubbles behind it so the direction can be seen). The ring slows to a stop while the mouse is on a label (which then holds still, easy to press) and while a page is open. Press a label and Bloop swells a little and **pops** (an oval ring and little drops fly out), a cream circle comes out of where he was and grows into the page's card (solid from the first moment, about a second in all), the labels fly outward and fade, and he forms again
   **behind the card** (centred under the island) and **peeks out from behind it**: now from the left, now from the right, from the top or
   the bottom, or from a corner (he picks a place with room, stays a few seconds, ducks back and comes out somewhere else), looking at the mouse or at the card.

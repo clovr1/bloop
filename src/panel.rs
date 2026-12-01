@@ -311,7 +311,7 @@ pub struct Panel {
     /// the card's shadow, edge and cream body, made once for a size (key: width and height in pixels)
     card_chrome: Option<((u32, u32, u32), Pixmap)>,
     /// Bloop's body (the bubble: rim, fill and shine) for a few sizes, made once each (key: width and height in pixels)
-    mascot_bodies: Vec<((u32, u32, u32), Pixmap)>,
+    mascot_bodies: Vec<((u32, u32, u32, bool), Pixmap)>,
     /// the builder's extras (see developer.txt)
     dev: bool,
     /// a slider drag: where the mouse went down and what the value was then
@@ -363,7 +363,8 @@ const STAGE_H: f32 = 480.0;
 const SIDE_COL: f32 = 188.0;
 const SAT_W: f32 = 160.0;
 const SAT_H: f32 = 56.0;
-/// Bloop is a pill like the island: this much wider and this much lower than a circle of radius 56 (at size 1)
+/// At home Bloop is a pill like the island: this much wider and this much lower than a circle of radius 56 (at size 1). Peeking out from behind
+/// a card he is a round bubble.
 /// seconds without the mouse before Bloop falls asleep
 const BLOOP_SLEEP_AFTER: f32 = 20.0;
 const PILL_W: f32 = 1.34;
@@ -1304,16 +1305,24 @@ impl Panel {
         }
     }
 
-    /// How asleep Bloop is (0 awake .. 1 asleep): after 20 seconds of nothing from the mouse his eyes close.
-    fn bloop_sleepy(&self) -> f32 {
+    /// How asleep Bloop is by the clock alone (0 awake .. 1 asleep): after 20 seconds of nothing from the mouse his eyes close.
+    fn bloop_sleep_raw(&self) -> f32 {
         let u = ((self.t_anim - self.last_input - BLOOP_SLEEP_AFTER) / 2.4).clamp(0.0, 1.0);
         u * u * (3.0 - 2.0 * u)
     }
 
+    /// How asleep he looks: as above, but waking is not instant, the eyes take half a second to open.
+    fn bloop_sleepy(&self) -> f32 {
+        let age = self.t_anim - self.woke_t;
+        let opening = if (0.0..0.5).contains(&age) { let u = age / 0.5; 1.0 - u * u * (3.0 - 2.0 * u) } else { 0.0 };
+        self.bloop_sleep_raw().max(opening)
+    }
+
     /// The mouse is back: if he was asleep he wakes with a start.
     fn wake_bloop(&mut self) {
-        if self.bloop_sleepy() > 0.5 {
+        if self.bloop_sleep_raw() > 0.5 {
             self.woke_t = self.t_anim;
+            self.bounce_t = self.t_anim - 0.25;
             self.needs_full = true;
         }
     }
@@ -1337,7 +1346,7 @@ impl Panel {
         if self.open && self.tank_seen && self.zoom_t > 0.9 && self.card_hide < 0.5 {
             return Some(if self.t_anim - self.last_input < 1.5 { 16 } else { 40 });
         }
-        if self.t_anim - self.last_input < 0.6 {
+        if self.t_anim - self.last_input < 0.6 || self.t_anim - self.woke_t < 1.0 {
             return Some(16);
         }
         if self.anim.iter().any(|a| (a.2 - a.1).abs() > 0.001) {
@@ -2292,25 +2301,25 @@ impl Panel {
     fn peek_place(&self, side: u8, sy: f32) -> ((f32, f32), (f32, f32), (f32, f32)) {
         let (x0, cw, _, top) = self.open_layout(sy);
         let (w_, h_) = (cw + 36.0, self.sheet_disp.max(80.0));
-        let (rx, ry) = (56.0 * 0.8 * PILL_W, 56.0 * 0.8 * PILL_H);
+        let r = 56.0 * 0.8;
         let mid_y = top + h_ * 0.6;
         match side % 8 {
-            0 => ((x0 + 1.05 * rx, mid_y), (x0 - 0.1 * rx, mid_y), (-1.0, 0.0)),
-            1 => ((x0 + w_ - 1.05 * rx, mid_y), (x0 + w_ + 0.1 * rx, mid_y), (1.0, 0.0)),
-            2 => ((x0 + w_ * 0.25, top + 1.05 * ry), (x0 + w_ * 0.25, top - 0.1 * ry), (0.0, -1.0)),
-            3 => ((x0 + w_ * 0.75, top + 1.05 * ry), (x0 + w_ * 0.75, top - 0.1 * ry), (0.0, -1.0)),
-            4 => ((x0 + w_ * 0.25, top + h_ - 1.05 * ry), (x0 + w_ * 0.25, top + h_ + 0.1 * ry), (0.0, 1.0)),
-            5 => ((x0 + w_ * 0.75, top + h_ - 1.05 * ry), (x0 + w_ * 0.75, top + h_ + 0.1 * ry), (0.0, 1.0)),
-            6 => ((x0 + 1.0 * rx, top + 1.0 * ry), (x0 - 0.02 * rx, top - 0.02 * ry), (-0.7, -0.7)),
-            _ => ((x0 + w_ - 1.0 * rx, top + 1.0 * ry), (x0 + w_ + 0.02 * rx, top - 0.02 * ry), (0.7, -0.7)),
+            0 => ((x0 + 1.05 * r, mid_y), (x0 - 0.1 * r, mid_y), (-1.0, 0.0)),
+            1 => ((x0 + w_ - 1.05 * r, mid_y), (x0 + w_ + 0.1 * r, mid_y), (1.0, 0.0)),
+            2 => ((x0 + w_ * 0.2, top + 1.05 * r), (x0 + w_ * 0.2, top - 0.1 * r), (0.0, -1.0)),
+            3 => ((x0 + w_ * 0.8, top + 1.05 * r), (x0 + w_ * 0.8, top - 0.1 * r), (0.0, -1.0)),
+            4 => ((x0 + w_ * 0.2, top + h_ - 1.05 * r), (x0 + w_ * 0.2, top + h_ + 0.1 * r), (0.0, 1.0)),
+            5 => ((x0 + w_ * 0.8, top + h_ - 1.05 * r), (x0 + w_ * 0.8, top + h_ + 0.1 * r), (0.0, 1.0)),
+            6 => ((x0 + 1.0 * r, top + 1.0 * r), (x0 - 0.02 * r, top - 0.02 * r), (-0.7, -0.7)),
+            _ => ((x0 + w_ - 1.0 * r, top + 1.0 * r), (x0 + w_ + 0.02 * r, top - 0.02 * r), (0.7, -0.7)),
         }
     }
 
     /// Is there room outside the card for him to peek from this place?
     fn peek_fits(&self, side: u8, sy: f32) -> bool {
         let (_, (px, py), _) = self.peek_place(side, sy);
-        let (rx, ry) = (56.0 * 0.8 * PILL_W, 56.0 * 0.8 * PILL_H);
-        px - rx >= 6.0 && px + rx <= self.w - 6.0 && py - ry >= STAGE_Y + 40.0 + self.stage_dy() + sy && py + ry <= STAGE_Y + self.stage_h() - 6.0 + sy
+        let r = 56.0 * 0.8;
+        px - r >= 6.0 && px + r <= self.w - 6.0 && py - r >= STAGE_Y + 40.0 + self.stage_dy() + sy && py + r <= STAGE_Y + self.stage_h() - 6.0 + sy
     }
 
     /// Bloop's place now: at home, or behind the open card (peeking out of it); centre x, centre y, size, and how far his face is shifted.
@@ -2325,7 +2334,7 @@ impl Panel {
         let pe = if self.peek_state == 0 { back(t) } else { sm(t) };
         let (tx, ty) = (hid.0 + (pk.0 - hid.0) * pe, hid.1 + (pk.1 - hid.1) * pe);
         let r = 56.0 * 0.8;
-        let (shx, shy) = (0.78 * r * PILL_W * pe.clamp(0.0, 1.0), 0.78 * r * PILL_H * pe.clamp(0.0, 1.0));
+        let sh = 0.78 * r * pe.clamp(0.0, 1.0);
         // a little swell just before the pop
         let swell = 1.0 + 0.14 * (std::f32::consts::PI * (zt / 0.14).clamp(0.0, 1.0)).sin();
         if self.open {
@@ -2336,11 +2345,11 @@ impl Panel {
                 (hx, hy, 0.0, 0.0, 0.0)
             } else {
                 // he forms again, peeking out from behind the card
-                (tx, ty, 0.8, dir.0 * shx, dir.1 * shy)
+                (tx, ty, 0.8, dir.0 * sh, dir.1 * sh)
             }
         } else if zt > 0.85 {
             // the card is being put away: he pops away from where he peeks
-            (tx, ty, 0.8 * sm((zt - 0.85) / 0.15), dir.0 * shx, dir.1 * shy)
+            (tx, ty, 0.8 * sm((zt - 0.85) / 0.15), dir.0 * sh, dir.1 * sh)
         } else if zt > 0.3 {
             (hx, hy, 0.0, 0.0, 0.0)
         } else {
@@ -2434,6 +2443,10 @@ impl Panel {
         let (mx, my, k, fdx, fdy) = self.mascot_now(sy);
         let t = self.t_anim;
         let ze = self.zoom_e();
+        // at home he is a pill; peeking out from behind the open card he is a round bubble
+        let zt_ = self.zoom_t.clamp(0.0, 1.0);
+        let round = if self.open { zt_ >= 0.84 } else { zt_ > 0.85 };
+        let (pw, ph_) = if round { (1.0, 1.0) } else { (PILL_W, PILL_H) };
         // the pop: the bubble bursts into a ring and little drops that fly out and fade (just as the card comes out of him)
         if self.open && self.zoom_t > 0.12 && self.zoom_t < 0.66 {
             let p = ((self.zoom_t - 0.14) / 0.46).clamp(0.0, 1.0);
@@ -2476,23 +2489,23 @@ impl Panel {
         }
         let sl = self.bloop_sleepy();
         let wake_age = t - self.woke_t;
-        let start = if (0.0..0.9).contains(&wake_age) { 1.0 - wake_age / 0.9 } else { 0.0 };
+        let start = if (0.1..1.0).contains(&wake_age) { let u = (wake_age - 0.1) / 0.9; (std::f32::consts::PI * u).sin().powf(0.8) } else { 0.0 };
         let my = my + (t * (1.2 - 0.7 * sl)).sin() * 3.0 * (1.0 - 0.4 * sl);
         let age = t - self.bounce_t;
         let (sq, happy) = if (0.0..0.8).contains(&age) { ((age * 13.0).sin() * (1.0 - age / 0.8) * 0.1, 1.0 - age / 0.8) } else { (0.0, 0.0) };
         let wob = (t * 1.7).sin() * 0.025;
         let r = 56.0 * k;
-        let (rw, rh) = (r * PILL_W * (1.0 + sq + wob), r * PILL_H * (1.0 - sq - wob));
+        let (rw, rh) = (r * pw * (1.0 + sq + wob), r * ph_ * (1.0 - sq - wob));
         let cream = [242, 234, 216];
         let orange = [255, 122, 36];
         // a soft shadow on the floor (only when he is at home)
         if ze < 0.5 {
-            rr(pm, s, mx - r * 0.8, my + r * PILL_H + 10.0 * k, r * 1.6, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35 * (1.0 - ze * 2.0));
+            rr(pm, s, mx - r * 0.62 * pw.min(1.3), my + r * ph_ + 10.0 * k, r * 1.24 * pw.min(1.3), 9.0 * k, 4.5 * k, [0, 0, 0], 0.35 * (1.0 - ze * 2.0));
         }
         // the pill (a faint cream fill, a thin rim and the dark body): kept as a picture for each size (to the pixel) it takes
         {
             let (wpx, hpx) = ((rw * s).round().max(4.0) as u32, (rh * s).round().max(4.0) as u32);
-            let key = (wpx, hpx, s.to_bits());
+            let key = (wpx, hpx, s.to_bits(), round);
             let idx = match self.mascot_bodies.iter().position(|(k, _)| *k == key) {
                 Some(i) => i,
                 None => {
@@ -2504,6 +2517,20 @@ impl Panel {
                     rr(&mut body, 1.0, cx_ - bw_ - 1.5, cy_ - bh_ - 1.5, 2.0 * bw_ + 3.0, 2.0 * bh_ + 3.0, bh_ + 1.5, cream, 0.95);
                     rr(&mut body, 1.0, cx_ - bw_, cy_ - bh_, 2.0 * bw_, 2.0 * bh_, bh_, [15, 15, 14], 1.0);
                     rr(&mut body, 1.0, cx_ - bw_, cy_ - bh_, 2.0 * bw_, 2.0 * bh_, bh_, cream, 0.05);
+                    if round {
+                        // the shine, up on the left (the bubble)
+                        let mut pb = PathBuilder::new();
+                        let (sx0, sy0) = (cx_ - bw_ * 0.46, cy_ - bh_ * 0.5);
+                        if let Some(rect) = tiny_skia::Rect::from_xywh(sx0 - 10.0 * k * s, sy0 - 5.5 * k * s, 20.0 * k * s, 11.0 * k * s) {
+                            pb.push_oval(rect);
+                            if let Some(p) = pb.finish() {
+                                let mut paint = Paint::default();
+                                paint.set_color_rgba8(255, 255, 255, 120);
+                                paint.anti_alias = true;
+                                body.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::from_rotate_at(-35.0, sx0, sy0), None);
+                            }
+                        }
+                    }
                     if self.mascot_bodies.len() >= 48 {
                         self.mascot_bodies.clear();
                     }
@@ -2538,8 +2565,10 @@ impl Panel {
         let bars_a = 1.0 - ((sl - 0.45) / 0.35).clamp(0.0, 1.0);
         let arc_a = ((sl - 0.5) / 0.4).clamp(0.0, 1.0);
         for sd in [-1.0f32, 1.0] {
-            let (ex, ey) = (fx + sd * 21.0 * k + look_x, fy - 5.0 * k + look_y);
-            let (ew, eh) = (10.0 * k * (1.0 + 0.2 * start), 21.0 * k * blink.max(0.1) * (1.0 + 0.3 * start));
+            let (ex, ey) = if round { (fx + sd * 20.0 * k + look_x, fy - 6.0 * k + look_y) } else { (fx + sd * 21.0 * k + look_x, fy - 5.0 * k + look_y) };
+            let (ew0, eh0) = if round { (13.0, 13.0) } else { (10.0, 21.0) };
+            // (opening, the eyes are narrow first, then they widen with the start)
+            let (ew, eh) = (ew0 * k * (1.0 + 0.2 * start), eh0 * k * blink.max(0.1) * (1.0 + 0.3 * start) * (1.0 - 0.5 * sl));
             if bars_a > 0.01 {
                 rr(pm, s, ex - ew / 2.0, ey - eh / 2.0, ew, eh, ew.min(eh) / 2.0, cream, bars_a);
             }
@@ -2558,19 +2587,20 @@ impl Panel {
         }
         // the smile (bigger right after a poke; a small one asleep)
         {
-            let (cx, cy) = (fx + look_x * 0.5, fy + 16.0 * k + look_y * 0.4);
+            let (cx, cy) = (fx + look_x * 0.5, fy + if round { 22.0 } else { 16.0 } * k + look_y * 0.4);
+            let (hw, dp) = if round { (15.0, 13.0) } else { (9.0, 7.0) };
             let mut pb = PathBuilder::new();
-            pb.move_to((cx - 9.0 * k) * s, cy * s);
-            pb.quad_to(cx * s, (cy + (7.0 + 8.0 * happy - 4.0 * sl) * k) * s, (cx + 9.0 * k) * s, cy * s);
+            pb.move_to((cx - hw * k) * s, cy * s);
+            pb.quad_to(cx * s, (cy + (dp + 0.8 * dp * happy - 0.4 * dp * sl) * k) * s, (cx + hw * k) * s, cy * s);
             if let Some(p) = pb.finish() {
                 let mut paint = Paint::default();
                 paint.set_color_rgba8(orange[0], orange[1], orange[2], 255);
                 paint.anti_alias = true;
-                pm.stroke_path(&p, &paint, &Stroke { width: 3.4 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
+                pm.stroke_path(&p, &paint, &Stroke { width: if round { 4.2 } else { 3.4 } * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
             }
         }
         // asleep (at home): two z's float up from his head; just woken: a small "!"
-        if ze < 0.3 {
+        if ze < 0.3 && !round {
             let zt = t % 3.2;
             if sl > 0.9 {
                 for (j, size) in [(0.0f32, 13.0f32), (0.45, 19.0)] {
@@ -2588,7 +2618,7 @@ impl Panel {
         for (i, (dx, dy, br)) in [(-0.9f32, -0.55f32, 3.2f32), (0.95, -0.8, 2.4)].iter().enumerate().filter(|_| ze < 0.3) {
             let fl = (t * 0.9 + i as f32 * 2.3).sin() * 3.0;
             let mut pb = PathBuilder::new();
-            pb.push_circle((mx + dx * r * PILL_W) * s, (my + dy * r * PILL_H + fl) * s, br * k * s);
+            pb.push_circle((mx + dx * r * pw) * s, (my + dy * r * ph_ + fl) * s, br * k * s);
             if let Some(p) = pb.finish() {
                 let mut paint = Paint::default();
                 paint.set_color_rgba8(cream[0], cream[1], cream[2], 150);
@@ -2605,7 +2635,7 @@ impl Panel {
                 r.h = 0.0;
             }
         } else {
-            let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r * PILL_W - 8.0, y: my - r * PILL_H - 8.0, w: 2.0 * r * PILL_W + 16.0, h: 2.0 * r * PILL_H + 16.0 };
+            let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r * pw - 8.0, y: my - r * ph_ - 8.0, w: 2.0 * r * pw + 16.0, h: 2.0 * r * ph_ + 16.0 };
             self.set_hot(hot);
         }
     }

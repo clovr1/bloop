@@ -55,7 +55,8 @@ fn it_falls_asleep_after_twenty_seconds_and_wakes_with_a_start() {
     // the mouse moves: it wakes, with a start (a small ! beside the eyes), and awake it is not dozing any more
     ui.set_look(Some((300.0, 100.0)));
     ui.set_look(Some((10.0, 10.0)));
-    run(&mut ui, 0.15);
+    // (the eyes open over half a second, and the ! is at its strongest about half a second in)
+    run(&mut ui, 0.55);
     let (_, side) = whites(&mut ui);
     assert!(side > awake_side + 4, "the ! shows ({side})");
     run(&mut ui, 1.5);

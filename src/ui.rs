@@ -1593,7 +1593,7 @@ impl Ui {
                 Need::Slow
             } else if self.face_napping() {
                 Need::Nap
-            } else if self.face_sleepy() >= 0.999 {
+            } else if self.face_sleep_raw() >= 0.999 {
                 Need::Doze
             } else {
                 Need::Idle
@@ -1644,12 +1644,20 @@ impl Ui {
 
     /// 0 awake .. 1 asleep: after twenty seconds of nothing happening it nods off.
     fn face_sleepy(&self) -> f32 {
+        // (waking is not instant: for half a second the eyes are still opening)
+        let age = self.t_real - self.face_woke;
+        let opening = if (0.0..0.5).contains(&age) { 1.0 - smooth(age / 0.5) } else { 0.0 };
+        self.face_sleep_raw().max(opening)
+    }
+
+    /// The same by the clock alone.
+    fn face_sleep_raw(&self) -> f32 {
         smooth((self.t_real - self.face_poke - FACE_SLEEP_AFTER) / 2.4)
     }
 
     /// Is the face asleep and still floating its z's (it stops after a while)?
     fn face_napping(&self) -> bool {
-        self.face_sleepy() >= 0.999 && self.t_real - self.face_poke - FACE_SLEEP_AFTER < FACE_NAP_FOR
+        self.face_sleep_raw() >= 0.999 && self.t_real - self.face_poke - FACE_SLEEP_AFTER < FACE_NAP_FOR
     }
 
     /// Is something about the face moving right now (a blink, a glance, falling asleep, a smile)? A little ahead of time, so the faster timer is
@@ -1664,7 +1672,7 @@ impl Ui {
         let turning = self.face_turning();
         let _ = (gx, gy);
         // fast asleep: no blinks, no glances, only a smile or eyes still turning
-        if sleepy >= 0.999 {
+        if self.face_sleep_raw() >= 0.999 {
             return self.face_happy > 0.0 || turning || self.t_real - self.face_woke < 1.0;
         }
         blink < if cyc % 3 == 2 { 0.7 } else { 0.34 } || (self.look_target.is_none() && glance < 0.34) || self.face_happy > 0.0 || (sleepy > 0.0 && sleepy < 1.0) || turning
@@ -1725,7 +1733,7 @@ impl Ui {
             let moved = (x - self.look_prev.0).abs() + (y - self.look_prev.1).abs();
             if moved > 8.0 {
                 // (asleep: waking gives it a start)
-                if self.face_sleepy() > 0.5 {
+                if self.face_sleep_raw() > 0.5 {
                     self.face_woke = self.t_real;
                 }
                 self.face_poke = self.t_real;
@@ -1782,10 +1790,10 @@ impl Ui {
         let sleepy = self.face_sleepy();
         // waking up gives a start: the eyes go wide and a small ! shows for a moment
         let wake_age = self.t_real - self.face_woke;
-        let start = if (0.0..0.9).contains(&wake_age) { let u = 1.0 - wake_age / 0.9; u * u } else { 0.0 };
+        let start = if (0.1..1.0).contains(&wake_age) { let u = (wake_age - 0.1) / 0.9; (std::f32::consts::PI * u).sin().powf(0.8) } else { 0.0 };
         let ew = (5.6 + 0.9 * near) * (1.0 + 0.12 * start);
         // looking up opens the eyes a little wider, looking down squints them
-        let eh = lerp(2.6, 12.5 + 1.6 * near, open) * (1.0 + 0.07 * (-vy).max(0.0) - 0.16 * vy.max(0.0)) * (1.0 + 0.4 * start);
+        let eh = lerp(2.6, 12.5 + 1.6 * near, open) * (1.0 + 0.07 * (-vy).max(0.0) - 0.16 * vy.max(0.0)) * (1.0 + 0.4 * start) * (1.0 - 0.5 * sleepy);
         // (asleep, the bars give way to closed eyes, little arcs)
         let bars_a = 1.0 - ((sleepy - 0.45) / 0.35).clamp(0.0, 1.0);
         let sign = if look >= 0.0 { 1.0f32 } else { -1.0 };
