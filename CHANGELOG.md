@@ -5,10 +5,10 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 ## Unreleased
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
-- **Lyrics timing is back, and starts 1 s earlier:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0), which
-  was too late on some computers. There is a *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, and it starts in the middle,
-  with no shift at all (the words are 1 s earlier than before). If the words still come too late, fill it up (+ = earlier). It is a new setting, so a
-  value saved by an older version is not used.
+- **Lyrics timing is back, and starts 3 s earlier:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0), which
+  was far too late on some computers (browser players especially). There is a *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s
+  earlier, and it starts 2 s earlier than the lyrics file's own times (3 s earlier than before). If the words still come too late, fill it up
+  (+ = earlier); too early, empty it. It is a new setting, so a value saved by an older version is not used.
 - **Album art that arrives late (or in another format):** the island used to try for a song's picture 8 times, which a song change's burst of events
   could use up before a browser had handed the picture over, and then stayed grey. It now keeps trying for a minute and a half (looking again every
   second or so while it is missing) and also reads WebP, GIF and BMP pictures, not only JPEG and PNG. When it cannot get one, the reason is in the

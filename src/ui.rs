@@ -1370,7 +1370,7 @@ impl Ui {
     }
 
     /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the *Lyrics timing* setting
-    /// (the slider's middle, 30, is no move at all).
+    /// (30 on the slider is no move at all; the setting starts at 50, 2 s earlier).
     fn lyrics_offset(&self) -> f32 {
         (self.cfg.lyrics_shift as f32 - 30.0) * 0.1
     }
