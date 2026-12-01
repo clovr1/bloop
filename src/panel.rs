@@ -248,6 +248,8 @@ pub struct Panel {
     /// where the mouse is (logical px) for Bloop's eyes, when he was last poked or a switch was flipped, and how much the water in the tanks is sloshing
     mouse_l: Option<(f32, f32)>,
     bounce_t: f32,
+    /// when he was last woken from his sleep (for the start)
+    woke_t: f32,
     slosh: f32,
     drag_y0: f32,
     /// the group whose things are on show (the group pressed takes over after the old things have popped away), and when it was pressed
@@ -362,6 +364,8 @@ const SIDE_COL: f32 = 188.0;
 const SAT_W: f32 = 160.0;
 const SAT_H: f32 = 56.0;
 /// Bloop is a pill like the island: this much wider and this much lower than a circle of radius 56 (at size 1)
+/// seconds without the mouse before Bloop falls asleep
+const BLOOP_SLEEP_AFTER: f32 = 20.0;
 const PILL_W: f32 = 1.34;
 const PILL_H: f32 = 0.8;
 
@@ -566,6 +570,7 @@ impl Panel {
             zoom_page: 0,
             mouse_l: None,
             bounce_t: -10.0,
+            woke_t: -100.0,
             slosh: 0.0,
             drag_y0: 0.0,
             group_shown: 0,
@@ -1295,6 +1300,20 @@ impl Panel {
     pub fn set_active(&mut self, on: bool) {
         if self.active != on {
             self.active = on;
+            self.needs_full = true;
+        }
+    }
+
+    /// How asleep Bloop is (0 awake .. 1 asleep): after 20 seconds of nothing from the mouse his eyes close.
+    fn bloop_sleepy(&self) -> f32 {
+        let u = ((self.t_anim - self.last_input - BLOOP_SLEEP_AFTER) / 2.4).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    }
+
+    /// The mouse is back: if he was asleep he wakes with a start.
+    fn wake_bloop(&mut self) {
+        if self.bloop_sleepy() > 0.5 {
+            self.woke_t = self.t_anim;
             self.needs_full = true;
         }
     }
@@ -2455,7 +2474,10 @@ impl Panel {
             }
             return;
         }
-        let my = my + (t * 1.2).sin() * 3.0;
+        let sl = self.bloop_sleepy();
+        let wake_age = t - self.woke_t;
+        let start = if (0.0..0.9).contains(&wake_age) { 1.0 - wake_age / 0.9 } else { 0.0 };
+        let my = my + (t * (1.2 - 0.7 * sl)).sin() * 3.0 * (1.0 - 0.4 * sl);
         let age = t - self.bounce_t;
         let (sq, happy) = if (0.0..0.8).contains(&age) { ((age * 13.0).sin() * (1.0 - age / 0.8) * 0.1, 1.0 - age / 0.8) } else { (0.0, 0.0) };
         let wob = (t * 1.7).sin() * 0.025;
@@ -2513,22 +2535,53 @@ impl Panel {
             }
             None => (0.0, 0.0),
         };
+        let bars_a = 1.0 - ((sl - 0.45) / 0.35).clamp(0.0, 1.0);
+        let arc_a = ((sl - 0.5) / 0.4).clamp(0.0, 1.0);
         for sd in [-1.0f32, 1.0] {
             let (ex, ey) = (fx + sd * 21.0 * k + look_x, fy - 5.0 * k + look_y);
-            let (ew, eh) = (10.0 * k, 21.0 * k * blink.max(0.1));
-            rr(pm, s, ex - ew / 2.0, ey - eh / 2.0, ew, eh, ew.min(eh) / 2.0, cream, 1.0);
+            let (ew, eh) = (10.0 * k * (1.0 + 0.2 * start), 21.0 * k * blink.max(0.1) * (1.0 + 0.3 * start));
+            if bars_a > 0.01 {
+                rr(pm, s, ex - ew / 2.0, ey - eh / 2.0, ew, eh, ew.min(eh) / 2.0, cream, bars_a);
+            }
+            if arc_a > 0.01 {
+                // a closed eye: a little curve, like the island's
+                let mut pb = PathBuilder::new();
+                pb.move_to((ex - 7.0 * k) * s, (ey + 1.0 * k) * s);
+                pb.quad_to(ex * s, (ey + 8.0 * k) * s, (ex + 7.0 * k) * s, (ey + 1.0 * k) * s);
+                if let Some(p) = pb.finish() {
+                    let mut paint = Paint::default();
+                    paint.set_color_rgba8(cream[0], cream[1], cream[2], (255.0 * arc_a) as u8);
+                    paint.anti_alias = true;
+                    pm.stroke_path(&p, &paint, &Stroke { width: 3.0 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
+                }
+            }
         }
-        // the smile (bigger right after a poke)
+        // the smile (bigger right after a poke; a small one asleep)
         {
             let (cx, cy) = (fx + look_x * 0.5, fy + 16.0 * k + look_y * 0.4);
             let mut pb = PathBuilder::new();
             pb.move_to((cx - 9.0 * k) * s, cy * s);
-            pb.quad_to(cx * s, (cy + (7.0 + 8.0 * happy) * k) * s, (cx + 9.0 * k) * s, cy * s);
+            pb.quad_to(cx * s, (cy + (7.0 + 8.0 * happy - 4.0 * sl) * k) * s, (cx + 9.0 * k) * s, cy * s);
             if let Some(p) = pb.finish() {
                 let mut paint = Paint::default();
                 paint.set_color_rgba8(orange[0], orange[1], orange[2], 255);
                 paint.anti_alias = true;
                 pm.stroke_path(&p, &paint, &Stroke { width: 3.4 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
+            }
+        }
+        // asleep (at home): two z's float up from his head; just woken: a small "!"
+        if ze < 0.3 {
+            let zt = t % 3.2;
+            if sl > 0.9 {
+                for (j, size) in [(0.0f32, 13.0f32), (0.45, 19.0)] {
+                    let u = ((zt / 3.2) + j) % 1.0;
+                    let a = (u / 0.2).min(1.0) * (1.0 - u).powf(0.8);
+                    let (zx, zy) = (mx + (0.55 + 0.45 * u) * r * PILL_W, my - r * PILL_H * (0.7 + 0.9 * u));
+                    self.fonts.draw(pm, Weight::Bold, "z", zx * s, zy * s, size * k * s, cream, a * sl);
+                }
+            }
+            if start > 0.01 {
+                self.fonts.draw(pm, Weight::Bold, "!", (mx + 0.62 * r * PILL_W) * s, (my - 0.55 * r * PILL_H) * s, 22.0 * k * s, orange, start.min(1.0));
             }
         }
         // two little bubbles beside him (at home)
@@ -3042,6 +3095,7 @@ impl Panel {
     }
 
     pub fn mouse_move(&mut self, x: f32, y: f32) -> Option<Act> {
+        self.wake_bloop();
         self.last_input = self.t_anim;
         self.mouse_l = Some((x / self.scale, y / self.scale));
         let before = self.hover;
@@ -3072,6 +3126,7 @@ impl Panel {
     }
 
     pub fn mouse_down(&mut self, x: f32, y: f32) -> Option<Act> {
+        self.wake_bloop();
         self.last_input = self.t_anim;
         self.needs_full = true;
         let id = self.hit_at(x, y);

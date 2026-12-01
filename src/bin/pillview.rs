@@ -18,6 +18,13 @@ fn main() {
     run(&mut p, 0.5);
     p.render().save_png(format!("{out}/pill_home.png")).unwrap();
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    p.mouse_move(700.0, 300.0);
+    run(&mut p, 26.0);
+    p.render().save_png(format!("{out}/pill_asleep.png")).unwrap();
+    p.mouse_move(705.0, 305.0);
+    run(&mut p, 0.2);
+    p.render().save_png(format!("{out}/pill_woke.png")).unwrap();
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     run(&mut p, 2.0);
     p.set_page(1);
     run(&mut p, 4.0);
