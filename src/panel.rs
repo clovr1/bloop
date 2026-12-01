@@ -361,6 +361,9 @@ const STAGE_H: f32 = 480.0;
 const SIDE_COL: f32 = 188.0;
 const SAT_W: f32 = 160.0;
 const SAT_H: f32 = 56.0;
+/// Bloop is a pill like the island: this much wider and this much lower than a circle of radius 56 (at size 1)
+const PILL_W: f32 = 1.34;
+const PILL_H: f32 = 0.8;
 
 /// A thing on a page, as it is drawn: switches are chips, sliders are dials, themes are orbs.
 enum Piece {
@@ -2270,25 +2273,25 @@ impl Panel {
     fn peek_place(&self, side: u8, sy: f32) -> ((f32, f32), (f32, f32), (f32, f32)) {
         let (x0, cw, _, top) = self.open_layout(sy);
         let (w_, h_) = (cw + 36.0, self.sheet_disp.max(80.0));
-        let r = 56.0 * 0.8;
+        let (rx, ry) = (56.0 * 0.8 * PILL_W, 56.0 * 0.8 * PILL_H);
         let mid_y = top + h_ * 0.6;
         match side % 8 {
-            0 => ((x0 + 1.05 * r, mid_y), (x0 - 0.1 * r, mid_y), (-1.0, 0.0)),
-            1 => ((x0 + w_ - 1.05 * r, mid_y), (x0 + w_ + 0.1 * r, mid_y), (1.0, 0.0)),
-            2 => ((x0 + w_ * 0.2, top + 1.05 * r), (x0 + w_ * 0.2, top - 0.1 * r), (0.0, -1.0)),
-            3 => ((x0 + w_ * 0.8, top + 1.05 * r), (x0 + w_ * 0.8, top - 0.1 * r), (0.0, -1.0)),
-            4 => ((x0 + w_ * 0.2, top + h_ - 1.05 * r), (x0 + w_ * 0.2, top + h_ + 0.1 * r), (0.0, 1.0)),
-            5 => ((x0 + w_ * 0.8, top + h_ - 1.05 * r), (x0 + w_ * 0.8, top + h_ + 0.1 * r), (0.0, 1.0)),
-            6 => ((x0 + 1.0 * r, top + 1.0 * r), (x0 - 0.02 * r, top - 0.02 * r), (-0.7, -0.7)),
-            _ => ((x0 + w_ - 1.0 * r, top + 1.0 * r), (x0 + w_ + 0.02 * r, top - 0.02 * r), (0.7, -0.7)),
+            0 => ((x0 + 1.05 * rx, mid_y), (x0 - 0.1 * rx, mid_y), (-1.0, 0.0)),
+            1 => ((x0 + w_ - 1.05 * rx, mid_y), (x0 + w_ + 0.1 * rx, mid_y), (1.0, 0.0)),
+            2 => ((x0 + w_ * 0.25, top + 1.05 * ry), (x0 + w_ * 0.25, top - 0.1 * ry), (0.0, -1.0)),
+            3 => ((x0 + w_ * 0.75, top + 1.05 * ry), (x0 + w_ * 0.75, top - 0.1 * ry), (0.0, -1.0)),
+            4 => ((x0 + w_ * 0.25, top + h_ - 1.05 * ry), (x0 + w_ * 0.25, top + h_ + 0.1 * ry), (0.0, 1.0)),
+            5 => ((x0 + w_ * 0.75, top + h_ - 1.05 * ry), (x0 + w_ * 0.75, top + h_ + 0.1 * ry), (0.0, 1.0)),
+            6 => ((x0 + 1.0 * rx, top + 1.0 * ry), (x0 - 0.02 * rx, top - 0.02 * ry), (-0.7, -0.7)),
+            _ => ((x0 + w_ - 1.0 * rx, top + 1.0 * ry), (x0 + w_ + 0.02 * rx, top - 0.02 * ry), (0.7, -0.7)),
         }
     }
 
     /// Is there room outside the card for him to peek from this place?
     fn peek_fits(&self, side: u8, sy: f32) -> bool {
         let (_, (px, py), _) = self.peek_place(side, sy);
-        let r = 56.0 * 0.8;
-        px - r >= 6.0 && px + r <= self.w - 6.0 && py - r >= STAGE_Y + 40.0 + self.stage_dy() + sy && py + r <= STAGE_Y + self.stage_h() - 6.0 + sy
+        let (rx, ry) = (56.0 * 0.8 * PILL_W, 56.0 * 0.8 * PILL_H);
+        px - rx >= 6.0 && px + rx <= self.w - 6.0 && py - ry >= STAGE_Y + 40.0 + self.stage_dy() + sy && py + ry <= STAGE_Y + self.stage_h() - 6.0 + sy
     }
 
     /// Bloop's place now: at home, or behind the open card (peeking out of it); centre x, centre y, size, and how far his face is shifted.
@@ -2303,7 +2306,7 @@ impl Panel {
         let pe = if self.peek_state == 0 { back(t) } else { sm(t) };
         let (tx, ty) = (hid.0 + (pk.0 - hid.0) * pe, hid.1 + (pk.1 - hid.1) * pe);
         let r = 56.0 * 0.8;
-        let sh = 0.78 * r * pe.clamp(0.0, 1.0);
+        let (shx, shy) = (0.78 * r * PILL_W * pe.clamp(0.0, 1.0), 0.78 * r * PILL_H * pe.clamp(0.0, 1.0));
         // a little swell just before the pop
         let swell = 1.0 + 0.14 * (std::f32::consts::PI * (zt / 0.14).clamp(0.0, 1.0)).sin();
         if self.open {
@@ -2314,11 +2317,11 @@ impl Panel {
                 (hx, hy, 0.0, 0.0, 0.0)
             } else {
                 // he forms again, peeking out from behind the card
-                (tx, ty, 0.8, dir.0 * sh, dir.1 * sh)
+                (tx, ty, 0.8, dir.0 * shx, dir.1 * shy)
             }
         } else if zt > 0.85 {
             // the card is being put away: he pops away from where he peeks
-            (tx, ty, 0.8 * sm((zt - 0.85) / 0.15), dir.0 * sh, dir.1 * sh)
+            (tx, ty, 0.8 * sm((zt - 0.85) / 0.15), dir.0 * shx, dir.1 * shy)
         } else if zt > 0.3 {
             (hx, hy, 0.0, 0.0, 0.0)
         } else {
@@ -2405,7 +2408,7 @@ impl Panel {
         rows.iter().filter(|r| self.in_group(r) && matches!(r, Row::Toggle(..))).count() >= 2
     }
 
-    /// Bloop: a soap bubble with a thin cream rim, a shine, two dots for eyes that follow the mouse and a small orange smile.
+    /// Bloop: a pill like the island, with a thin cream rim, two tall pill eyes that follow the mouse and a small orange smile.
     /// He wobbles, squishes when he is poked or a switch is flipped, and blinks now and then.
     fn draw_mascot(&mut self, pm: &mut Pixmap, sy: f32) {
         let s = self.scale;
@@ -2420,7 +2423,10 @@ impl Panel {
             let r0 = 56.0;
             let a = (1.0 - p).powf(1.3);
             let mut ring = PathBuilder::new();
-            ring.push_circle(bx * s, by * s, r0 * (1.0 + 0.55 * p) * s);
+            let (rrx, rry) = (r0 * PILL_W * (1.0 + 0.55 * p), r0 * PILL_H * (1.0 + 0.55 * p));
+            if let Some(oval) = tiny_skia::Rect::from_xywh((bx - rrx) * s, (by - rry) * s, 2.0 * rrx * s, 2.0 * rry * s) {
+                ring.push_oval(oval);
+            }
             if let Some(path) = ring.finish() {
                 let mut paint = Paint::default();
                 paint.set_color_rgba8(cream[0], cream[1], cream[2], (230.0 * a) as u8);
@@ -2430,7 +2436,7 @@ impl Panel {
             for j in 0..12 {
                 let ang = j as f32 / 12.0 * std::f32::consts::TAU + 0.3;
                 let dist = r0 * (0.85 + 1.35 * p) * if j % 2 == 0 { 1.0 } else { 0.78 };
-                let (dx, dy) = (bx + ang.cos() * dist, by + ang.sin() * dist * 0.9);
+                let (dx, dy) = (bx + ang.cos() * dist * PILL_W, by + ang.sin() * dist * PILL_H);
                 let mut pb = PathBuilder::new();
                 pb.push_circle(dx * s, dy * s, (2.0 + 3.2 * (1.0 - p) + (j % 3) as f32 * 0.8) * s);
                 if let Some(path) = pb.finish() {
@@ -2454,14 +2460,14 @@ impl Panel {
         let (sq, happy) = if (0.0..0.8).contains(&age) { ((age * 13.0).sin() * (1.0 - age / 0.8) * 0.1, 1.0 - age / 0.8) } else { (0.0, 0.0) };
         let wob = (t * 1.7).sin() * 0.025;
         let r = 56.0 * k;
-        let (rw, rh) = (r * (1.0 + sq + wob), r * (1.0 - sq - wob));
+        let (rw, rh) = (r * PILL_W * (1.0 + sq + wob), r * PILL_H * (1.0 - sq - wob));
         let cream = [242, 234, 216];
         let orange = [255, 122, 36];
         // a soft shadow on the floor (only when he is at home)
         if ze < 0.5 {
-            rr(pm, s, mx - r * 0.62, my + r + 10.0 * k, r * 1.24, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35 * (1.0 - ze * 2.0));
+            rr(pm, s, mx - r * 0.8, my + r * PILL_H + 10.0 * k, r * 1.6, 9.0 * k, 4.5 * k, [0, 0, 0], 0.35 * (1.0 - ze * 2.0));
         }
-        // the bubble (a faint cream fill, a thin rim, the dark body and a shine): kept as a picture for each size (to the pixel) it takes
+        // the pill (a faint cream fill, a thin rim and the dark body): kept as a picture for each size (to the pixel) it takes
         {
             let (wpx, hpx) = ((rw * s).round().max(4.0) as u32, (rh * s).round().max(4.0) as u32);
             let key = (wpx, hpx, s.to_bits());
@@ -2476,18 +2482,6 @@ impl Panel {
                     rr(&mut body, 1.0, cx_ - bw_ - 1.5, cy_ - bh_ - 1.5, 2.0 * bw_ + 3.0, 2.0 * bh_ + 3.0, bh_ + 1.5, cream, 0.95);
                     rr(&mut body, 1.0, cx_ - bw_, cy_ - bh_, 2.0 * bw_, 2.0 * bh_, bh_, [15, 15, 14], 1.0);
                     rr(&mut body, 1.0, cx_ - bw_, cy_ - bh_, 2.0 * bw_, 2.0 * bh_, bh_, cream, 0.05);
-                    // the shine, up on the left
-                    let mut pb = PathBuilder::new();
-                    let (sx0, sy0) = (cx_ - bw_ * 0.46, cy_ - bh_ * 0.5);
-                    if let Some(rect) = tiny_skia::Rect::from_xywh(sx0 - 10.0 * k * s, sy0 - 5.5 * k * s, 20.0 * k * s, 11.0 * k * s) {
-                        pb.push_oval(rect);
-                        if let Some(p) = pb.finish() {
-                            let mut paint = Paint::default();
-                            paint.set_color_rgba8(255, 255, 255, 120);
-                            paint.anti_alias = true;
-                            body.fill_path(&p, &paint, tiny_skia::FillRule::Winding, Transform::from_rotate_at(-35.0, sx0, sy0), None);
-                        }
-                    }
                     if self.mascot_bodies.len() >= 48 {
                         self.mascot_bodies.clear();
                     }
@@ -2520,28 +2514,28 @@ impl Panel {
             None => (0.0, 0.0),
         };
         for sd in [-1.0f32, 1.0] {
-            let (ex, ey) = (fx + sd * 20.0 * k + look_x, fy - 6.0 * k + look_y);
-            let (ew, eh) = (13.0 * k, 13.0 * k * blink.max(0.1));
+            let (ex, ey) = (fx + sd * 21.0 * k + look_x, fy - 5.0 * k + look_y);
+            let (ew, eh) = (10.0 * k, 21.0 * k * blink.max(0.1));
             rr(pm, s, ex - ew / 2.0, ey - eh / 2.0, ew, eh, ew.min(eh) / 2.0, cream, 1.0);
         }
         // the smile (bigger right after a poke)
         {
-            let (cx, cy) = (fx + look_x * 0.5, fy + 22.0 * k + look_y * 0.4);
+            let (cx, cy) = (fx + look_x * 0.5, fy + 16.0 * k + look_y * 0.4);
             let mut pb = PathBuilder::new();
-            pb.move_to((cx - 15.0 * k) * s, cy * s);
-            pb.quad_to(cx * s, (cy + (13.0 + 10.0 * happy) * k) * s, (cx + 15.0 * k) * s, cy * s);
+            pb.move_to((cx - 9.0 * k) * s, cy * s);
+            pb.quad_to(cx * s, (cy + (7.0 + 8.0 * happy) * k) * s, (cx + 9.0 * k) * s, cy * s);
             if let Some(p) = pb.finish() {
                 let mut paint = Paint::default();
                 paint.set_color_rgba8(orange[0], orange[1], orange[2], 255);
                 paint.anti_alias = true;
-                pm.stroke_path(&p, &paint, &Stroke { width: 4.2 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
+                pm.stroke_path(&p, &paint, &Stroke { width: 3.4 * k * s, line_cap: tiny_skia::LineCap::Round, ..Default::default() }, Transform::identity(), None);
             }
         }
         // two little bubbles beside him (at home)
         for (i, (dx, dy, br)) in [(-0.9f32, -0.55f32, 3.2f32), (0.95, -0.8, 2.4)].iter().enumerate().filter(|_| ze < 0.3) {
             let fl = (t * 0.9 + i as f32 * 2.3).sin() * 3.0;
             let mut pb = PathBuilder::new();
-            pb.push_circle((mx + dx * r) * s, (my + dy * r + fl) * s, br * k * s);
+            pb.push_circle((mx + dx * r * PILL_W) * s, (my + dy * r * PILL_H + fl) * s, br * k * s);
             if let Some(p) = pb.finish() {
                 let mut paint = Paint::default();
                 paint.set_color_rgba8(cream[0], cream[1], cream[2], 150);
@@ -2558,7 +2552,7 @@ impl Panel {
                 r.h = 0.0;
             }
         } else {
-            let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r - 8.0, y: my - r - 8.0, w: 2.0 * r + 16.0, h: 2.0 * r + 16.0 };
+            let hot = Hot { id: if self.open { Id::Planet } else { Id::Poke }, x: mx - r * PILL_W - 8.0, y: my - r * PILL_H - 8.0, w: 2.0 * r * PILL_W + 16.0, h: 2.0 * r * PILL_H + 16.0 };
             self.set_hot(hot);
         }
     }
