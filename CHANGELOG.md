@@ -14,6 +14,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   could use up before a browser had handed the picture over, and then stayed grey. It now keeps trying for a minute and a half (looking again every
   second or so while it is missing) and also reads WebP, GIF and BMP pictures, not only JPEG and PNG. When it cannot get one, the reason is in the
   log (`bloop.log` in the temp folder).
+- **More room for the lyrics:** the island is 32 px taller while the lyrics are on (232 instead of 200), so there is a line before and after the lit
+  one in view even when the lit line wraps into two rows.
 - **A two-row lyric line no longer cuts off the next one:** when the lit line wraps into two rows, the line after it used to be cut in half by the
   island's lower edge. The view now moves up until the next line fits whole. The karaoke wipe also runs a little further ahead of the clock.
 - **Karaoke lyrics follow the words:** the bright wipe of the Karaoke lyrics style now goes letter by letter along the line, in the small pill and in

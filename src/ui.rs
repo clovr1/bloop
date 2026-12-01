@@ -11,7 +11,7 @@ use tiny_skia::{Color, FillRule, Mask, Pixmap, PixmapPaint, Transform};
 
 /// Logical size of the (transparent) window, and the gap between the screen edge and the island.
 pub const W: f32 = 470.0;
-pub const H: f32 = 230.0;
+pub const H: f32 = 262.0;
 pub const TOP: f32 = 10.0;
 
 /// the slim notch under a maximized window (a real notch is wide and low)
@@ -1293,7 +1293,8 @@ impl Ui {
 
     fn open_height_base(&self) -> f32 {
         if self.lyrics_on {
-            200.0
+            // (room for a line before and after the lit one even when the lit one wraps into two rows)
+            232.0
         } else if self.compact() {
             if self.has_time() { 164.0 } else { 136.0 }
         } else if self.has_time() {
