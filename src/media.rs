@@ -100,7 +100,8 @@ fn run(hwnd: isize, shared: Arc<Shared>) -> Result<()> {
     let mut attached: Option<Attached> = None;
     let mut last_key = String::new();
     let mut have_art = false;
-    let mut art_tries = 0u32;
+    // album art: when the song's art was first asked for, and when it was last tried (it is retried for a while: the app may hand it over late)
+    let mut art_tries: (Instant, Option<Instant>) = (Instant::now(), None);
     let mut last_pub: Option<(MediaInfo, Instant)> = None;
 
     loop {
@@ -137,7 +138,9 @@ fn run(hwnd: isize, shared: Arc<Shared>) -> Result<()> {
                 }
             }
         }
-        match rx.recv_timeout(Duration::from_secs(4)) {
+        // (while the song's picture is still missing, look again after a moment instead of after four seconds)
+        let wait = if !have_art && last_key.len() > 2 && art_tries.0.elapsed() < Duration::from_secs(90) { Duration::from_millis(1200) } else { Duration::from_secs(4) };
+        match rx.recv_timeout(wait) {
             Ok(()) => {
                 std::thread::sleep(Duration::from_millis(80)); // a song change fires many events: handle them together
                 while rx.try_recv().is_ok() {}
@@ -192,7 +195,7 @@ fn refresh(
     last_pub: &mut Option<(MediaInfo, Instant)>,
     last_key: &mut String,
     have_art: &mut bool,
-    art_tries: &mut u32,
+    art_tries: &mut (Instant, Option<Instant>),
 ) -> Result<()> {
     let props = session.TryGetMediaPropertiesAsync()?.get()?;
     let title = props.Title()?.to_string();
@@ -236,40 +239,50 @@ fn refresh(
     if key != *last_key {
         *last_key = key;
         *have_art = false;
-        *art_tries = 0;
+        *art_tries = (Instant::now(), None);
         if let Ok(mut g) = shared.art.lock() {
             *g = Some(None);
         }
         post(hwnd);
     }
-    if !*have_art && *art_tries < 8 {
-        *art_tries += 1;
-        if let Some(a) = fetch_art(&props) {
-            *have_art = true;
-            if let Ok(mut g) = shared.art.lock() {
-                *g = Some(Some(a));
+    // (for a minute and a half, at most every second: a song change fires many events at once, and counting tries would use them all up before
+    // a browser has handed the picture over)
+    if !*have_art && art_tries.0.elapsed() < Duration::from_secs(90) && art_tries.1.map(|t| t.elapsed() >= Duration::from_millis(900)).unwrap_or(true) {
+        art_tries.1 = Some(Instant::now());
+        match fetch_art(&props) {
+            Ok(a) => {
+                *have_art = true;
+                if let Ok(mut g) = shared.art.lock() {
+                    *g = Some(Some(a));
+                }
+                post(hwnd);
             }
-            post(hwnd);
+            Err(why) => {
+                // (written to the log only now and then, not on every try)
+                if art_tries.0.elapsed() < Duration::from_secs(3) || art_tries.0.elapsed() > Duration::from_secs(80) {
+                    crate::win::log(&format!("album art: {why} ({app})"));
+                }
+            }
         }
     }
     Ok(())
 }
 
-fn fetch_art(props: &Props) -> Option<ArtData> {
-    let thumb = props.Thumbnail().ok()?;
-    let stream = thumb.OpenReadAsync().ok()?.get().ok()?;
-    let size = stream.Size().ok()? as u32;
+fn fetch_art(props: &Props) -> std::result::Result<ArtData, String> {
+    let thumb = props.Thumbnail().map_err(|_| "the player gives no picture".to_string())?;
+    let stream = thumb.OpenReadAsync().map_err(|e| format!("cannot open the picture ({e})"))?.get().map_err(|e| format!("cannot open the picture ({e})"))?;
+    let size = stream.Size().map_err(|e| format!("no size ({e})"))? as u32;
     if size == 0 || size > 12_000_000 {
-        return None;
+        return Err(format!("the picture has a size of {size} bytes"));
     }
-    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ok()?).ok()?;
-    reader.LoadAsync(size).ok()?.get().ok()?;
+    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).map_err(|e| format!("cannot read ({e})"))?).map_err(|e| format!("cannot read ({e})"))?;
+    reader.LoadAsync(size).map_err(|e| format!("cannot read ({e})"))?.get().map_err(|e| format!("cannot read ({e})"))?;
     let mut buf = vec![0u8; size as usize];
-    reader.ReadBytes(&mut buf).ok()?;
-    let img = image::load_from_memory(&buf).ok()?;
+    reader.ReadBytes(&mut buf).map_err(|e| format!("cannot read ({e})"))?;
+    let img = image::load_from_memory(&buf).map_err(|e| format!("the picture ({size} bytes, starts {:02x?}) cannot be read: {e}", &buf[..buf.len().min(4)]))?;
     let (w, h) = (img.width(), img.height());
     let side = w.min(h);
     let sq = img.crop_imm((w - side) / 2, (h - side) / 2, side, side);
     let small = image::imageops::resize(&sq.to_rgba8(), 128, 128, image::imageops::FilterType::Triangle);
-    Some(ArtData { w: 128, h: 128, rgba: small.into_raw() })
+    Ok(ArtData { w: 128, h: 128, rgba: small.into_raw() })
 }

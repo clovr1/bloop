@@ -5,6 +5,10 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 ## Unreleased
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
+- **Album art that arrives late (or in another format):** the island used to try for a song's picture 8 times, which a song change's burst of events
+  could use up before a browser had handed the picture over, and then stayed grey. It now keeps trying for a minute and a half (looking again every
+  second or so while it is missing) and also reads WebP, GIF and BMP pictures, not only JPEG and PNG. When it cannot get one, the reason is in the
+  log (`bloop.log` in the temp folder).
 - **Karaoke lyrics follow the words:** the bright wipe of the Karaoke lyrics style now goes letter by letter along the line, in the small pill and in
   the open player. When the lyrics file has the times of the words (the "enhanced" LRC format, `<00:12.30>` before a word or syllable) it follows
   them exactly. Otherwise, as before, only the start of each line is known, so the singing of a line is estimated, but now it is spread over the
