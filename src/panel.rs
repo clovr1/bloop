@@ -1365,8 +1365,11 @@ impl Panel {
         }
         match self.preview.need() {
             Need::Fast if self.t_anim - self.last_input < 1.5 || self.demo_until.is_some() || self.demo_open_until.is_some() || self.hover.is_some() || self.open_k > 0.0 => Some(16),
-            Need::Fast => Some(33),
-            _ => Some(40), // (the ring turns slowly and the logo's bubbles drift: 25 pictures a second are plenty)
+            Need::Fast => Some(if !self.open { 16 } else { 33 }),
+            // (the ring turns at home: 60 pictures a second while the window is the one in use, so that it is smooth; a card that is open and still
+            // needs only 25)
+            _ if !self.open => Some(16),
+            _ => Some(40),
         }
     }
 

@@ -10,6 +10,7 @@ use windows::core::w;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
@@ -26,6 +27,8 @@ struct Win {
     bits: *mut u8,
     tracking: bool,
     timer: Option<u32>,
+    /// the system's clock is set to tick every millisecond (see `sync_timer`)
+    hires: bool,
     /// the title bar colours last given to Windows
     title: (bool, u32),
     last: Instant,
@@ -135,6 +138,19 @@ impl Win {
     fn sync_timer(&mut self) {
         // the live island and the sliding switches need a timer (60 fps while something moves fast, 30 fps for the equalizer ...)
         let want = self.panel.frame_ms();
+        // Windows' timers tick every 15.6 ms unless asked for better: a timer of 16 ms then comes every 31 ms (32 pictures a second, not 60), one of 40 ms
+        // every 47 ms. While the window wants 60 pictures a second the system clock is set to 1 ms ticks (and let go again when it does not).
+        let fast = matches!(want, Some(ms) if ms <= 20);
+        if fast != self.hires {
+            unsafe {
+                if fast {
+                    let _ = timeBeginPeriod(1);
+                } else {
+                    let _ = timeEndPeriod(1);
+                }
+            }
+            self.hires = fast;
+        }
         if want != self.timer {
             unsafe {
                 match want {
@@ -237,7 +253,7 @@ pub fn open(current: &Settings, autostart: bool, icon: Option<HICON>) {
             return;
         };
         SelectObject(dc, bmp);
-        WIN.with(|w| *w.borrow_mut() = Some(Win { hwnd, panel, dc, bmp, bits, tracking: false, timer: None, title: (true, 0), last: Instant::now() }));
+        WIN.with(|w| *w.borrow_mut() = Some(Win { hwnd, panel, dc, bmp, bits, tracking: false, timer: None, hires: false, title: (true, 0), last: Instant::now() }));
         with_win(|w| w.draw());
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
@@ -426,6 +442,9 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 WIN.with(|w| {
                     if let Some(x) = w.borrow_mut().take() {
                         let _ = KillTimer(hwnd, TIMER_ANIM);
+                        if x.hires {
+                            let _ = timeEndPeriod(1);
+                        }
                         let _ = DeleteObject(x.bmp);
                         let _ = DeleteDC(x.dc);
                     }

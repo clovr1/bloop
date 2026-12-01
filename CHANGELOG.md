@@ -11,6 +11,10 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   one upload to the next by a few tenths of a second, so one move cannot fit all songs. There are no buttons: nothing is added to the island.
 - **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
   best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
+- **The ring turns at 60 pictures a second:** the settings window at home drew only 25 pictures a second, and Windows' own timers make it worse: a timer
+  of 16 ms comes every 31 ms unless the program asks the system for finer ticks (a 40 ms one every 47 ms). The window now asks for 1 ms ticks while it
+  wants 60 pictures a second (and lets go of them when it does not), and draws 60 pictures a second at home while it is the window in use (25 a second
+  behind another window or with a card open and still).
 - **Lyrics follow the clock more steadily:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0); it is now 0.5 s
   later (the value that fitted when it was tried on a real PC), and a song that does not fit is moved by hand with Ctrl and the wheel (see above).
   The song's position the system reports is a little different each time, which made the lyrics jump back and forth by a fraction of a second: it is
