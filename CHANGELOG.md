@@ -6,7 +6,7 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 <!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
 - **Lyrics timing is back, and steadier:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0). There is a
-  *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, starting 0.5 s later than the file's own times (the value that fitted when it was tried on a real PC). If the words come
+  *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, starting 0.2 s later than the file's own times (the value that fitted when it was tried on a real PC). If the words come
   too late, fill it up (+ = earlier); too early, empty it. It is a new setting, so a value saved by an older version is not used. The song's
   position the system reports is a little different each time, which made the lyrics jump back and forth by a fraction of a second (now and
   then ahead of the singer, now and then behind): it is smoothed now, a seek is still followed at once.
