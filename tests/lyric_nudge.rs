@@ -34,8 +34,8 @@ fn the_wheel_moves_the_words_of_that_song_only_and_it_is_remembered() {
     };
     let before = line(&mut ui);
     assert_eq!(before, "first line", "just before the second line");
-    // the wheel moves the words earlier by a tenth of a second a notch: the song is at 19.0 s, the setting's own move is -0.7 s and the second line starts
-    // at 20.0 s, so 18 notches (+1.8 s) light it
+    // the wheel moves the words earlier by a tenth of a second a notch: the song is at 19.0 s, the fixed move is -0.5 s and the second line starts at
+    // 20.0 s, so 18 notches (+1.8 s) light it
     // (one turn of the wheel counts at most ten notches)
     assert!(ui.wheel_nudge(10.0), "the lyrics are on show");
     assert!(ui.wheel_nudge(8.0));

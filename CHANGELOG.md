@@ -7,15 +7,14 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
 - **Fix the timing of one song, once:** hold **Ctrl** and turn the mouse wheel over the lyrics: up makes this song's words come earlier, down later (a
   tenth of a second a notch; the move shows in the header for a moment). It is remembered for that song (`lyric_timing.txt` in
-  `%APPDATA%\DynamicIsland`) and added to the *Lyrics timing* setting, which stays the move for every song. The timed lyrics for a song differ from
+  `%APPDATA%\DynamicIsland`) and added to the fixed move that every song has. The timed lyrics for a song differ from
   one upload to the next by a few tenths of a second, so one move cannot fit all songs. There are no buttons: nothing is added to the island.
 - **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
   best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
-- **Lyrics timing is back, and steadier:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0). There is a
-  *Lyrics timing* tank again (Music, Lyrics): from 3 s later to 5 s earlier, starting 0.7 s later than the file's own times (the value that fitted when it was tried on a real PC). If the words come
-  too late, fill it up (+ = earlier); too early, empty it. It is a new setting, so a value saved by an older version is not used. The song's
-  position the system reports is a little different each time, which made the lyrics jump back and forth by a fraction of a second (now and
-  then ahead of the singer, now and then behind): it is smoothed now, a seek is still followed at once.
+- **Lyrics follow the clock more steadily:** the words were fixed at 1 s later than the time stamps of the lyrics file (since 0.23.0); it is now 0.5 s
+  later (the value that fitted when it was tried on a real PC), and a song that does not fit is moved by hand with Ctrl and the wheel (see above).
+  The song's position the system reports is a little different each time, which made the lyrics jump back and forth by a fraction of a second: it is
+  smoothed now, a seek is still followed at once. There is no *Lyrics timing* slider in Settings.
 - **Album art that arrives late (or in another format):** the island used to try for a song's picture 8 times, which a song change's burst of events
   could use up before a browser had handed the picture over, and then stayed grey. It now keeps trying for a minute and a half (looking again every
   second or so while it is missing) and also reads WebP, GIF and BMP pictures, not only JPEG and PNG. When it cannot get one, the reason is in the

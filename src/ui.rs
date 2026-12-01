@@ -1393,10 +1393,10 @@ impl Ui {
         }
     }
 
-    /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the *Lyrics timing* setting
-    /// (30 on the slider is no move at all; the setting starts at 23, 0.7 s later).
+    /// How many seconds the words are moved earlier (+) or later (-) than the song position the player reports: the fixed move for every song plus
+    /// the song's own (Ctrl and the wheel).
     fn lyrics_offset(&self) -> f32 {
-        (self.cfg.lyrics_shift as f32 - 30.0) * 0.1 + self.song_offset()
+        LYRICS_SHIFT + self.song_offset()
     }
 
     /// The move of this song's words set with the small buttons of the lyrics view (seconds, + = earlier).
@@ -2937,6 +2937,10 @@ fn sung_px(fonts: &mut Fonts, w: Weight, row: &str, c: f32, px: f32) -> f32 {
     }
 }
 
+
+/// The words come this many seconds later than the time stamps of the lyrics file (found by trying on a real computer; a song that does not
+/// fit is moved by hand, see `nudge_lyrics`).
+const LYRICS_SHIFT: f32 = -0.5;
 
 pub fn fmt_time(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
