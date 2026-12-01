@@ -16,6 +16,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   log (`bloop.log` in the temp folder).
 - **The karaoke wipe slows with the singer:** a line that is followed soon by the next one is now spread over the whole time until that line, so when the
   singer slows down or holds a note the wipe slows with them instead of finishing early; the last word of a line, which is often held, gets a little more of the time.
+- **A long lyric line no longer touches the island's right edge:** the lit line is drawn a little bigger than the others, so a row that just fitted
+  when small ran into the edge when lit. Rows are now broken a little earlier, so the lit line stays between the margins.
 - **More room for the lyrics:** the island is 32 px taller while the lyrics are on (232 instead of 200), so there is a line before and after the lit
   one in view even when the lit line wraps into two rows.
 - **A two-row lyric line no longer cuts off the next one:** when the lit line wraps into two rows, the line after it used to be cut in half by the

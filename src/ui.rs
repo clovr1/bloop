@@ -786,7 +786,8 @@ impl Ui {
         self.lyr_blocks.clear();
         for l in &self.lyr_lines {
             let text = if l.text.is_empty() { "♪" } else { l.text.as_str() };
-            let rows = wrap(&mut self.fonts, text, px * s, aw * s);
+            // (the lit line is drawn up to 7 % bigger: the rows are broken a little earlier, so that it still fits between the margins)
+            let rows = wrap(&mut self.fonts, text, px * s, aw * s / if self.lyr_synced { 1.08 } else { 1.0 });
             let h = rows.len() as f32 * lh + 10.0;
             self.lyr_blocks.push(LyrBlock { t: l.t, rows, top, h });
             top += h;
