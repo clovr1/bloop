@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#f4eee1">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<script>document.documentElement.classList.add("js")</script>
+<script>document.documentElement.classList.add("js"); try { var t = localStorage.getItem("bloop-theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <style>
 :root {
   --bg: #f4eee1;
@@ -35,6 +35,15 @@
     --card: #1b1b1f;
     --night: #000;
   }
+}
+html[data-theme="dark"] {
+  --bg: #121214;
+  --bg2: #1b1b1f;
+  --ink: #f4eee1;
+  --dim: #a9a597;
+  --line: #2d2d33;
+  --card: #1b1b1f;
+  --night: #000;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 16px; }
@@ -62,6 +71,13 @@ nav a:hover { color: var(--ink); }
 .btn:active { transform: translateY(1px) scale(.99); }
 .btn.small { padding: 8px 16px; font-size: 15px; }
 .btn.ghost { background: transparent; color: var(--ink); border: 2px solid var(--ink); padding: 10px 20px; }
+/* the theme button */
+.tt { width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 2px solid var(--line); background: transparent; color: var(--ink); display: inline-grid; place-items: center; cursor: pointer; transition: border-color .2s, transform .15s; }
+.tt:hover { border-color: var(--ink); } .tt:active { transform: scale(.94); }
+.tt svg { width: 18px; height: 18px; }
+.tt .sun { display: none; }
+html[data-theme="dark"] .tt .sun { display: block; } html[data-theme="dark"] .tt .moon { display: none; }
+@media (prefers-color-scheme: dark) { html:not([data-theme]) .tt .sun { display: block; } html:not([data-theme]) .tt .moon { display: none; } }
 @media (max-width: 720px) { nav a:not(.btn) { display: none; } }
 
 /* suggestion box */
@@ -543,6 +559,7 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
       <a href="#new" id="newlink" hidden>What's new</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
+      <button class="tt" id="theme-btn" type="button" aria-label="Switch between light and dark theme" title="Light / dark"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg></button>
       <a class="btn small" href="https://github.com/clovr1/bloop/releases/latest/download/Bloop.exe" data-download>Download</a>
     </nav>
   </div>
@@ -1366,6 +1383,24 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     });
   });
   fit(); update();
+})();
+</script>
+<script>
+/* The theme button: light or dark, remembered in this browser (it follows the system until it has been pressed). */
+(function () {
+  "use strict";
+  var root = document.documentElement, btn = document.getElementById("theme-btn");
+  if (!btn) return;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  function now() { return root.getAttribute("data-theme") || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+  function paint() { if (meta) meta.setAttribute("content", now() === "dark" ? "#121214" : "#f4eee1"); }
+  btn.addEventListener("click", function () {
+    var next = now() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("bloop-theme", next); } catch (e) {}
+    paint();
+  });
+  paint();
 })();
 </script>
 </body>

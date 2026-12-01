@@ -11,6 +11,7 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   one upload to the next by a few tenths of a second, so one move cannot fit all songs. There are no buttons: nothing is added to the island.
 - **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
   best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
+- **Website: a light / dark button** in the top bar (it follows the system until it is pressed, then remembers the choice in the browser).
 - **Website: the scrolled stage has an entrance:** coming up the page, the dark screen grows from a rounded card to the whole screen, the island drops in from
   the top edge with a little bounce, and the caption and the step dots fade in once it is pinned (none of it with reduced motion).
 - **Website: the island changes as you scroll:** a new part of the page keeps one island on screen, and as you scroll it turns into what Bloop does, one
