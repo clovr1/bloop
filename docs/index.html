@@ -64,6 +64,26 @@ nav a:hover { color: var(--ink); }
 .btn.ghost { background: transparent; color: var(--ink); border: 2px solid var(--ink); padding: 10px 20px; }
 @media (max-width: 720px) { nav a:not(.btn) { display: none; } }
 
+/* suggestion box */
+dialog.sug { width: min(460px, 100% - 32px); padding: 0; border: 2px solid var(--ink); border-radius: 22px; background: var(--card); color: var(--ink); }
+dialog.sug::backdrop { background: rgba(18, 18, 20, .55); }
+.sug form { padding: 26px; display: grid; gap: 14px; }
+.sug h3 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+.sug p { margin: 0; color: var(--dim); font-size: 15px; line-height: 1.5; }
+.sug label { display: grid; gap: 6px; font-size: 14px; font-weight: 700; }
+.sug label span { font-weight: 400; color: var(--dim); }
+.sug textarea, .sug input[type=email] { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; width: 100%; }
+.sug textarea { min-height: 120px; resize: vertical; }
+.sug textarea:focus, .sug input:focus { outline: none; border-color: var(--orange); }
+.sug .row { display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.sug .msg { margin-right: auto; font-size: 14px; color: var(--dim); }
+.sug .msg.bad { color: #c2410c; }
+.sug .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.sug button { font: inherit; cursor: pointer; }
+.sug button.btn { border: 0; }
+.sug button.btn.ghost { border: 2px solid var(--ink); background: transparent; color: var(--ink); }
+.sug button[disabled] { opacity: .6; cursor: default; }
+
 /* hero */
 .hero { padding: 72px 0 40px; }
 .hero .wrap { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; }
@@ -458,7 +478,7 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
           Download for Windows
         </a>
-        <a class="btn ghost" href="https://github.com/clovr1/bloop/issues/new?template=feature_request.yml" target="_blank" rel="noopener">Drop a suggestion</a>
+        <a class="btn ghost" href="https://github.com/clovr1/bloop/issues/new?template=feature_request.yml" target="_blank" rel="noopener" data-suggest>Drop a suggestion</a>
       </div>
       <p class="fine"><span id="ver">Free</span> &middot; Windows 10 and 11, 64-bit &middot; one small file, no installer</p>
     </div>
@@ -652,10 +672,29 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
 </section>
 </main>
 
+<dialog class="sug" id="suggest" aria-labelledby="sug-title">
+  <form method="dialog" id="sug-form" novalidate>
+    <h3 id="sug-title">Drop a suggestion</h3>
+    <p>Something Bloop could do, or something that bothers you. It goes straight to the person who makes Bloop.</p>
+    <label>Your idea
+      <textarea name="message" required maxlength="2000" placeholder="What would you like?"></textarea>
+    </label>
+    <label>Email <span>(only if you would like an answer)</span>
+      <input type="email" name="email" maxlength="200" autocomplete="email" placeholder="you@example.com">
+    </label>
+    <input class="hp" type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="row">
+      <span class="msg" id="sug-msg" role="status"></span>
+      <button type="button" class="btn ghost small" id="sug-cancel">Close</button>
+      <button type="submit" class="btn small" id="sug-send">Send</button>
+    </div>
+  </form>
+</dialog>
+
 <footer>
   <div class="wrap">
     <span>Bloop &middot; a dynamic island for Windows</span>
-    <span><a href="https://github.com/clovr1/bloop/issues/new?template=feature_request.yml" target="_blank" rel="noopener">Drop a suggestion</a> &middot; Lyrics by <a href="https://lrclib.net">LRCLIB</a></span>
+    <span><a href="https://github.com/clovr1/bloop/issues/new?template=feature_request.yml" target="_blank" rel="noopener" data-suggest>Drop a suggestion</a> &middot; Lyrics by <a href="https://lrclib.net">LRCLIB</a></span>
   </div>
 </footer>
 
@@ -1150,6 +1189,31 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
       d._anim.onfinish = function () { d.open = opening; d.style.overflow = ""; d._anim = null; };
       d._anim.oncancel = function () { d.style.overflow = ""; };
     });
+  });
+})();
+</script>
+<script>
+/* The suggestion box. Messages go to Formspree (a form service: no server of our own). Until a form id is put here, "Drop a suggestion" opens
+   the GitHub issue form instead, so the button always works. The id is not a secret: it is public in the page by design. */
+(function () {
+  "use strict";
+  var FORMSPREE_ID = "";
+  var dlg = document.getElementById("suggest");
+  if (!FORMSPREE_ID || !dlg || typeof dlg.showModal !== "function") return;
+  var form = document.getElementById("sug-form"), msg = document.getElementById("sug-msg"), send = document.getElementById("sug-send");
+  var say = function (t, bad) { msg.textContent = t; msg.className = "msg" + (bad ? " bad" : ""); };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-suggest]"), function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); say(""); form.reset(); send.disabled = false; dlg.showModal(); });
+  });
+  document.getElementById("sug-cancel").addEventListener("click", function () { dlg.close(); });
+  dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!form.message.value.trim()) { say("Write your idea first.", true); form.message.focus(); return; }
+    send.disabled = true; say("Sending...");
+    fetch("https://formspree.io/f/" + FORMSPREE_ID, { method: "POST", headers: { Accept: "application/json" }, body: new FormData(form) })
+      .then(function (r) { if (!r.ok) throw new Error("bad"); say("Thank you! It was sent."); setTimeout(function () { dlg.close(); }, 1600); })
+      .catch(function () { send.disabled = false; say("Could not send. Try again, or use GitHub.", true); });
   });
 })();
 </script>
