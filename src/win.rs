@@ -554,12 +554,7 @@ impl App {
                 self.ui.toggle_lyrics();
                 self.start_lyrics_lookup();
             }
-            Hit::LyrNudge(d) => {
-                self.ui.nudge_lyrics(d);
-                if let Some(text) = self.ui.take_lyric_offsets() {
-                    save_lyric_offsets(&text);
-                }
-            }
+
             Hit::LyricLine(t) => media::command(&self.shared, Cmd::Seek(t as f64)),
             Hit::PlayPause => {
                 media::command(&self.shared, Cmd::Toggle);
@@ -1164,8 +1159,16 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             }
             WM_MOUSEWHEEL => {
                 let notches = ((wp.0 >> 16) as i16) as f32 / 120.0;
+                let ctrl = (wp.0 & 0x0008) != 0; // (MK_CONTROL)
                 with_app(|a| {
-                    a.ui.wheel(notches);
+                    if ctrl && a.ui.wheel_nudge(notches) {
+                        // (this song's words were moved: kept in a file)
+                        if let Some(text) = a.ui.take_lyric_offsets() {
+                            save_lyric_offsets(&text);
+                        }
+                    } else {
+                        a.ui.wheel(notches);
+                    }
                     a.present();
                     a.kick();
                 });
