@@ -27,7 +27,7 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **More room for the lyrics:** the island is 32 px taller while the lyrics are on (232 instead of 200), so there is a line before and after the lit
   one in view even when the lit line wraps into two rows.
 - **A two-row lyric line no longer cuts off the next one:** when the lit line wraps into two rows, the line after it used to be cut in half by the
-  island's lower edge. The view now moves up until the next line fits whole. The karaoke wipe also runs a little further ahead of the clock.
+  island's lower edge. The view now moves up until the next line fits whole. The karaoke wipe runs a hair ahead of the clock (0.1 s).
 - **Karaoke lyrics follow the words:** the bright wipe of the Karaoke lyrics style now goes letter by letter along the line, in the small pill and in
   the open player. When the lyrics file has the times of the words (the "enhanced" LRC format, `<00:12.30>` before a word or syllable) it follows
   them exactly. Otherwise, as before, only the start of each line is known, so the singing of a line is estimated, but now it is spread over the
