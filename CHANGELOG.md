@@ -8,8 +8,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Karaoke lyrics follow the words:** the bright wipe of the Karaoke lyrics style now goes letter by letter along the line, in the small pill and in
   the open player. When the lyrics file has the times of the words (the "enhanced" LRC format, `<00:12.30>` before a word or syllable) it follows
   them exactly. Otherwise, as before, only the start of each line is known, so the singing of a line is estimated, but now it is spread over the
-  words by their syllables (a long word takes longer than a short one, a comma leaves a breath, the last word is often held) instead of evenly
-  over the letters.
+  words partly by their syllables (a long word takes a little longer than a short one) and smoothed, so the wipe keeps a steady pace without
+  stopping or racing from word to word, and it runs a hair ahead of the clock.
 - **Bloop minds his own business when the mouse is away:** with the mouse outside the settings window he does not follow it: he looks around by
   himself now and then (and his eyes ease to where they look instead of jumping). A window that is not in front is drawn about 25 times a second
   (it was 5), so his blinks and glances stay smooth.

@@ -50,35 +50,45 @@ impl Line {
         let gap = (next_t - self.t).max(0.3);
         let est = (letters * 0.105 + 0.5).max(0.8);
         let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
-        // each word: its weight (the time it is sung) and the breath after it
-        let last = words.len() - 1;
-        let mut spans: Vec<(f32, f32, f32)> = Vec::new(); // (letters, weight, breath)
-        for (i, w) in words.iter().enumerate() {
-            let n = w.chars().count() as f32;
-            let mut weight = syllables(w);
-            if i == last {
-                weight *= 1.35;
-            }
-            let breath = if w.ends_with(|c| matches!(c, ',' | ';' | ':' | '.' | '!' | '?' | '-' | '\u{2026}')) && i != last { 0.6 } else { 0.0 };
-            spans.push((n, weight, breath));
+        // (a little ahead of the clock: a wipe that is behind the voice looks late, one a hair ahead looks right)
+        let pos = pos + 0.1;
+        let at = |p: f32| -> f32 { self.spread(&words, letters, ((p - self.t) / sung).clamp(0.0, 1.0)) };
+        // the speed changes from word to word, and a wipe that jerks on every word looks stuck: it is smoothed over a short stretch of time on
+        // both sides of now (the stretch shrinks towards the two ends of the line, so that it starts at nothing and ends with all of it)
+        let u = ((pos - self.t) / sung).clamp(0.0, 1.0);
+        let h = (0.09f32).min(u).min(1.0 - u);
+        if h <= 0.0005 {
+            return at(pos).min(letters);
         }
-        let total: f32 = spans.iter().map(|s| s.1 + s.2).sum();
-        let tau = ((pos - self.t) / sung).clamp(0.0, 1.0) * total;
-        let mut cum = 0.0;
-        let mut chars = 0.0;
-        for (n, weight, breath) in spans {
-            if tau >= cum + weight {
+        let mut acc = 0.0;
+        for k in -4..=4 {
+            acc += self.spread(&words, letters, (u + h * k as f32 / 4.0).clamp(0.0, 1.0));
+        }
+        let _ = at;
+        (acc / 9.0).min(letters)
+    }
+
+    /// How many letters of the line are sung when `u` (0..1) of its singing time has gone: each word takes a share of the time that is partly
+    /// its share of the letters and partly its share of the syllables (so a long word takes longer than a short one, but not so much that
+    /// the wipe crawls over "I" and races over "tumbling").
+    fn spread(&self, words: &[&str], letters: f32, u: f32) -> f32 {
+        let syl_total: f32 = words.iter().map(|w| syllables(w)).sum();
+        let n_total: f32 = words.iter().map(|w| w.chars().count() as f32).sum::<f32>().max(1.0);
+        let _ = letters;
+        let mut cum = 0.0f32;
+        let mut chars = 0.0f32;
+        for w in words {
+            let n = w.chars().count() as f32;
+            let share = 0.65 * n / n_total + 0.35 * syllables(w) / syl_total.max(1.0);
+            if u >= cum + share {
                 chars += n;
-                cum += weight + breath;
+                cum += share;
             } else {
-                if tau > cum {
-                    chars += n * (tau - cum) / weight;
-                }
+                chars += n * ((u - cum) / share).clamp(0.0, 1.0);
                 break;
             }
         }
-        // (the letters counted above include punctuation, which the line's letters do too)
-        chars.min(letters)
+        chars
     }
 
     fn sung_timed(&self, next_t: f32, pos: f32) -> f32 {
@@ -375,23 +385,26 @@ mod tests {
     }
 
     #[test]
-    fn without_word_times_the_line_is_spread_over_its_words() {
+    fn without_word_times_the_line_is_spread_over_its_words_evenly_enough() {
         let l = parse_lrc("[00:10.00] I am wandering, wandering\n[00:20.00] next");
         let n = l[0].letters() as f32;
+        let sung = n * 0.105 + 0.5;
         // starts empty, ends full, never goes back
         assert_eq!(l[0].sung_chars(20.0, 9.0), 0.0);
         let mut prev = 0.0;
-        for k in 0..60 {
-            let c = l[0].sung_chars(20.0, 10.0 + k as f32 * 0.1);
+        let mut speeds = Vec::new();
+        for k in 1..=60 {
+            let c = l[0].sung_chars(20.0, 10.0 + sung * k as f32 / 60.0 - 0.1);
             assert!(c >= prev - 1e-4 && c <= n + 1e-4);
+            speeds.push(c - prev);
             prev = c;
         }
-        assert!((prev - n).abs() < 1e-3, "all of it is sung before the next line");
-        // "I" and "am" are two of the 9.65 units of time (syllables, a breath after the comma, a held last word): a fifth of the singing, and
-        // 3 of the 22 letters
-        let sung = 22.0 * 0.105 + 0.5;
-        let c = l[0].sung_chars(20.0, 10.0 + sung * 2.0 / 9.65);
-        assert!((c - 3.0).abs() < 0.3, "the two short words are sung in a fifth of the time ({c})");
+        assert!((prev - n).abs() < 0.05, "all of it is sung when the time is up ({prev} of {n})");
+        // it never stands still and never races: between the first and the last tenth, the speed stays within a factor of two of the middle's
+        let mean = n / 60.0;
+        for (i, sp) in speeds.iter().enumerate().skip(6).take(48) {
+            assert!(*sp > mean * 0.45 && *sp < mean * 2.0, "step {i}: {sp} against {mean}");
+        }
     }
 
     #[test]
