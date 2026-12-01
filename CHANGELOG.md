@@ -12,7 +12,7 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
   best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
 - **Website: the island changes as you scroll:** a new part of the page keeps one island on screen, and as you scroll it turns into what Bloop does, one
-  thing at a time (music, lyrics, notifications, Wi-Fi and Bluetooth, microphone and camera, downloads), with a line of text for each. It is drawn in the
+  thing at a time (music, lyrics, notifications, Wi-Fi and Bluetooth, microphone and camera, downloads), with a line of text for each. The stage fills the whole screen (a faint desktop with two windows and a taskbar behind the island, which grows with the screen). It is drawn in the
   page (no video), works on a phone, in the dark theme, and with reduced motion. Also: a suggestion box that sends through Formspree once a form id is set.
 - **The ring turns at 60 pictures a second:** the settings window at home drew only 25 pictures a second, and Windows' own timers make it worse: a timer
   of 16 ms comes every 31 ms unless the program asks the system for finer ticks (a 40 ms one every 47 ms). The window now asks for 1 ms ticks while it
