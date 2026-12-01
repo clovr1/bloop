@@ -49,7 +49,9 @@ impl Line {
         let letters = self.letters() as f32;
         let gap = (next_t - self.t).max(0.3);
         let est = (letters * rate + 0.25).max(0.8);
-        let sung = if gap <= est * 1.35 { gap * 0.93 } else { est.min(gap * 0.93) };
+        // (a line followed soon by the next is sung over the whole gap, so when the singer slows down the wipe slows with them; after a longer
+        // pause the estimate is used, and the wipe waits for the next line)
+        let sung = if gap <= est * 1.7 { gap * 0.93 } else { est.min(gap * 0.93) };
         // (a little ahead of the clock: a wipe that is behind the voice looks late, one a little ahead looks right)
         let pos = pos + 0.25;
         let at = |p: f32| -> f32 { self.spread(&words, letters, ((p - self.t) / sung).clamp(0.0, 1.0)) };
