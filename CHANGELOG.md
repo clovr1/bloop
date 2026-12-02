@@ -3,7 +3,7 @@
 All notable changes to Bloop. Newest first. A version is released when its tag is pushed to GitHub: that is decided by hand, so what is made in between is collected under *Unreleased*.
 
 ## Unreleased
-<!-- Collected here as things are made. When a version is released (a tag such as v0.24.0 is pushed), the release workflow uses this section
+<!-- Collected here as things are made. When a version is released (a tag such as v1.0.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
 - **Fix the timing of one song, once:** hold **Ctrl** and turn the mouse wheel over the lyrics: up makes this song's words come earlier, down later (a
   tenth of a second a notch; the move shows in the header for a moment). It is remembered for that song (`lyric_timing.txt` in
@@ -20,6 +20,9 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Website: the scrolled island starts with the face** (the resting pill with its eyes that look about and blink, then closed eyes and a z when it sleeps),
   and a layer left over from the downloads step no longer shows over the music pill. The download pill has an archive icon (a zip folder) instead of a blue
   square.
+- **Memory of the settings window:** the three Inter fonts are read once and shared (about 4 MB less when the window opens); the layers the card is drawn on (each as
+  big as the window) are let go a moment after the card stops moving, and when the window is closed the memory is handed back to Windows; the kept pictures of
+  letters can no longer grow without end (a size that keeps moving, like a lit lyric line that grows, asked for new ones every picture); fewer pictures of Bloop are kept.
 - **Updates come from the right repository:** a settings file made by an early version has the project's old name (`clovr1/dynamic-island-win`) as the place
   updates come from; it is now changed to `clovr1/bloop` when the file is read (a repository somebody chose on purpose stays).
 - **Tidying:** `bloop.log` in the temp folder starts again once it passes a megabyte; a tip in Settings → Music (under the lyric styles) explains Ctrl and the mouse

@@ -1,4 +1,4 @@
-# Publishes a new version. Whether and when is decided by hand: push a tag like v0.24.0 and this builds the program on Windows and attaches it
+# Publishes a new version. Whether and when is decided by hand: push a tag like v1.0.0 and this builds the program on Windows and attaches it
 # to a GitHub release. The island (Settings -> Updates) then finds it, downloads it and offers "Restart now". The release notes are the
 # "Unreleased" section of CHANGELOG.md (what the website's "What's new" shows too).
 name: release

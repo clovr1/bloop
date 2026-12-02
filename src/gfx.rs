@@ -1,6 +1,7 @@
 //! Drawing: rounded shapes, icons, album art and text. Everything is drawn on a premultiplied RGBA pixmap.
 
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 use tiny_skia::{FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -11,25 +12,38 @@ pub enum Weight {
 }
 
 pub struct Fonts {
-    regular: fontdue::Font,
-    semibold: fontdue::Font,
-    bold: fontdue::Font,
+    regular: Arc<fontdue::Font>,
+    semibold: Arc<fontdue::Font>,
+    bold: Arc<fontdue::Font>,
     index: HashMap<(u8, u32, char), usize>,
     store: Vec<(fontdue::Metrics, Vec<u8>)>,
     /// glyphs moved a third or two thirds of a pixel to the right (so the letters keep an even rhythm instead of snapping to whole pixels)
     shifted: HashMap<(usize, u8), Vec<u8>>,
+    /// how many bytes of letters are kept (see `GLYPH_CACHE_LIMIT`)
+    bytes: usize,
 }
+
+/// The pictures of letters are kept so they are not drawn again, one for every size a letter was asked for (a size that moves, like a lit lyric line
+/// that grows, asks for a new one every picture). Past this many bytes they are all let go and made again as needed.
+const GLYPH_CACHE_LIMIT: usize = 3_000_000;
 
 impl Fonts {
     pub fn new() -> Fonts {
-        let load = |b: &'static [u8]| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).expect("font");
+        // (the three Inter fonts are read once for the whole program and shared: every copy of the data is about 4 MB, and the island and the settings
+        // window each had their own)
+        static INTER: OnceLock<[Arc<fontdue::Font>; 3]> = OnceLock::new();
+        let load = |b: &'static [u8]| Arc::new(fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).expect("font"));
+        let [regular, semibold, bold] = INTER
+            .get_or_init(|| [load(include_bytes!("../assets/Inter-Regular.ttf")), load(include_bytes!("../assets/Inter-Semibold.ttf")), load(include_bytes!("../assets/Inter-Bold.ttf"))])
+            .clone();
         Fonts {
-            regular: load(include_bytes!("../assets/Inter-Regular.ttf")),
-            semibold: load(include_bytes!("../assets/Inter-Semibold.ttf")),
-            bold: load(include_bytes!("../assets/Inter-Bold.ttf")),
+            regular,
+            semibold,
+            bold,
             index: HashMap::new(),
             store: Vec::new(),
             shifted: HashMap::new(),
+            bytes: 0,
         }
     }
 
@@ -37,7 +51,7 @@ impl Fonts {
     pub fn new_ui() -> Fonts {
         let mut f = Fonts::new();
         let dir = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_else(|| "C:\\Windows".into()).join("Fonts");
-        let load = |name: &str| std::fs::read(dir.join(name)).ok().and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok());
+        let load = |name: &str| std::fs::read(dir.join(name)).ok().and_then(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings::default()).ok()).map(Arc::new);
         if let Some(x) = load("segoeui.ttf") {
             f.regular = x;
         }
@@ -60,6 +74,13 @@ impl Fonts {
         if let Some(&i) = self.index.get(&key) {
             return i;
         }
+        // (nobody holds a letter's number across calls, so everything can go at once)
+        if self.bytes > GLYPH_CACHE_LIMIT {
+            self.index.clear();
+            self.store.clear();
+            self.shifted.clear();
+            self.bytes = 0;
+        }
         let font = match w {
             Weight::Regular => &self.regular,
             Weight::Semibold => &self.semibold,
@@ -78,9 +99,15 @@ impl Fonts {
         } else {
             font.rasterize(c, px)
         };
+        self.bytes += g.1.len() + 40;
         self.store.push(g);
         self.index.insert(key, self.store.len() - 1);
         self.store.len() - 1
+    }
+
+    /// How many bytes of letters are kept now (for tests).
+    pub fn cache_bytes(&self) -> usize {
+        self.bytes
     }
 
     pub fn measure(&mut self, w: Weight, text: &str, px: f32) -> f32 {
@@ -152,6 +179,7 @@ impl Fonts {
                 let v = self.shifted.entry((gi, q)).or_insert_with(|| {
                     let w1 = m.width + 1;
                     let mut out = vec![0u8; w1 * m.height];
+                    self.bytes += w1 * m.height;
                     for row in 0..m.height {
                         for col in 0..w1 {
                             let cur = if col < m.width { src[row * m.width + col] as f32 } else { 0.0 };
@@ -356,7 +384,6 @@ pub fn icon_chevron_down(pm: &mut Pixmap, cx: f32, cy: f32, s: f32, rgb: [u8; 3]
 
 // ---------- the icons of the Electron version: the very same SVG shapes ----------
 
-use std::sync::OnceLock;
 
 pub struct Icons {
     pub play: Path,

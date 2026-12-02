@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: Bloop version
-      description: Settings → Updates shows it ("Version 0.23.2").
+      description: Settings → Updates shows it ("Version 1.0.0").
     validations:
       required: true
   - type: input

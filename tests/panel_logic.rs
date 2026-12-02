@@ -112,3 +112,17 @@ fn changes_wait_for_save() {
     let _ = p.press(Id::Autostart);
     assert!(p.dirty());
 }
+
+#[test]
+fn the_pictures_of_letters_do_not_grow_without_end() {
+    // a size that keeps moving (a lit lyric line that grows) asks for new letters every picture: the kept pictures stay under a few megabytes
+    let mut fonts = island::gfx::Fonts::new();
+    let mut pm = tiny_skia::Pixmap::new(600, 100).unwrap();
+    let mut peak = 0;
+    for i in 0..4000 {
+        let px = 14.0 + i as f32 * 0.037;
+        fonts.draw(&mut pm, island::gfx::Weight::Bold, "Take the long way home with me", 10.0, 50.0, px, [255, 255, 255], 1.0);
+        peak = peak.max(fonts.cache_bytes());
+    }
+    assert!(peak < 3_300_000, "peak {peak} bytes");
+}

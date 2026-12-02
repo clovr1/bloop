@@ -334,6 +334,8 @@ pub struct Panel {
     /// the satellites' pictures, kept while nothing about them changes
     /// pictures kept for the card's layers (made once, then only the part that was drawn on is wiped)
     layers: Vec<(Pixmap, (i32, i32, i32, i32))>,
+    /// when a layer was last taken or given back (they are the size of the window: they are let go when nothing has moved for a while)
+    layer_t: f32,
     sat_cache: [Option<((u8, u8, u32, u8, bool, String, u32), Pixmap)>; 6],
     /// how far round the satellites have gone (radians), and how fast they go now (0 = still, 1 = their slow pace)
     orbit: f32,
@@ -629,6 +631,7 @@ impl Panel {
             card_hot: (0, 0),
             card_strip: None,
             layers: Vec::new(),
+            layer_t: 0.0,
             sat_cache: [None, None, None, None, None, None],
             orbit: 0.0,
             orbit_v: 1.0,
@@ -802,6 +805,7 @@ impl Panel {
 
     /// A transparent layer the size of the window, to draw the card on: one kept from before when there is one (wiped where it was drawn on).
     fn take_layer(&mut self, w: u32, h: u32, region: (i32, i32, i32, i32)) -> Option<Pixmap> {
+        self.layer_t = self.t_anim;
         if let Some(i) = self.layers.iter().position(|(p, _)| p.width() == w && p.height() == h) {
             let (mut p, old) = self.layers.swap_remove(i);
             let (x0, y0) = (old.0.min(region.0).max(0), old.1.min(region.1).max(0));
@@ -820,7 +824,8 @@ impl Panel {
     }
 
     fn give_layer(&mut self, p: Pixmap, region: (i32, i32, i32, i32)) {
-        if self.layers.len() < 3 {
+        self.layer_t = self.t_anim;
+        if self.layers.len() < 2 {
             self.layers.push((p, region));
         }
     }
@@ -1029,6 +1034,10 @@ impl Panel {
         }
         // the little animations of the window itself
         self.t_anim += dt;
+        // (the kept layers are as big as the window, several megabytes each: let them go once the card has stopped moving)
+        if !self.layers.is_empty() && self.t_anim - self.layer_t > 2.5 {
+            self.layers = Vec::new();
+        }
         self.page_anim += dt;
         if let Some((kind, until)) = self.demo_until {
             if self.t_anim >= until {
@@ -2507,7 +2516,7 @@ impl Panel {
                             }
                         }
                     }
-                    if self.mascot_bodies.len() >= 48 {
+                    if self.mascot_bodies.len() >= 24 {
                         self.mascot_bodies.clear();
                     }
                     self.mascot_bodies.push((key, body));
