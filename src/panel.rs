@@ -1,11 +1,13 @@
 //! The settings window's contents, drawn by ourselves: a side list of pages on the left, the settings of the chosen page on the right,
 //! like an ordinary Windows app. This file only knows about pixels and mouse positions; `settings_win.rs` puts it into a window.
 
+#![allow(non_snake_case)] // (the palette's colours are named in capitals on purpose: CARD, EDGE, TEXT, DIM)
+
 use crate::gfx::{fill_rrect, Fonts, Weight};
 use crate::settings::{MaxMode, Settings};
 use crate::lyrics::{parse_lrc, Found};
 use crate::ui::{ArtData, Env, Hit, MediaInfo, Need, NotifData, Ui};
-use tiny_skia::{Color, GradientStop, LinearGradient, Mask, Paint, PathBuilder, Pixmap, Point, SpreadMode, Stroke, StrokeDash, Transform};
+use tiny_skia::{Color, Mask, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 /// width of the list of pages (logical pixels)
 const SIDE: f32 = 224.0;
@@ -169,7 +171,8 @@ enum Row {
     Slider(Id, &'static str, &'static str, f32, f32, f32, String),
     /// title, description, chosen, options
     Radio(&'static str, &'static str, usize, [&'static str; 3]),
-    /// the theme picker: chosen
+    /// the theme picker: chosen (there is only one look now, so it is never made)
+    #[allow(dead_code)]
     Themes(u8),
     /// how the lyrics move: chosen
     LyrAnims(u8),
@@ -178,16 +181,6 @@ enum Row {
 }
 
 impl Row {
-    fn height(&self) -> f32 {
-        match self {
-            Row::Toggle(_, _, d, _) => if d.is_empty() { 56.0 } else { 68.0 },
-            Row::Button(_, _, d, _, _) => if d.is_empty() { 56.0 } else { 68.0 },
-            Row::Slider(..) => 72.0,
-            Row::Radio(..) => 68.0 + 3.0 * 42.0,
-            Row::Themes(_) => 126.0,
-            Row::LyrAnims(_) => 126.0,
-        }
-    }
 }
 
 struct Hot {
@@ -293,6 +286,7 @@ pub struct Panel {
     /// seconds since the page changed (the rows slide in one after another)
     page_anim: f32,
     /// where the highlight in the page list is (it glides)
+    #[allow(dead_code)]
     nav_y: f32,
     /// the theme being faded to, the colours it came from, and how far the fade is (0..1)
     pal_theme: u8,
@@ -645,22 +639,6 @@ impl Panel {
         p.resize(size_px.0, size_px.1);
         p.start_preview();
         p
-    }
-
-    /// Draw every page once, unseen: the letters (glyphs) of every page get made now, not in the middle of the first slide-in.
-    fn warm_up(&mut self) {
-        let keep = self.page;
-        for i in 0..PAGES.len() as u8 {
-            self.page = i;
-            self.render();
-        }
-        self.page = keep;
-        self.hot.clear();
-        self.ripples.clear();
-        self.needs_full = true;
-        self.stage_valid = false;
-        self.stage_force = true;
-        self.shown.clear();
     }
 
     /// How much bigger than life the island on the stage is: as big as the space between the satellites allows.
@@ -1718,10 +1696,7 @@ impl Panel {
     pub fn render(&mut self) -> &Pixmap {
         self.needs_full = false;
         let pal = self.pal();
-        let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
         let s = self.scale;
-        let acc = self.cat_color(self.page);
-        let on_acc = if acc[0] as f32 * 0.299 + acc[1] as f32 * 0.587 + acc[2] as f32 * 0.114 > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
         let mut pm = std::mem::replace(&mut self.pm, Pixmap::new(1, 1).unwrap());
         let (pw, ph) = (pm.width(), pm.height());
         self.restore_bg(&mut pm, 0, ph);
@@ -1731,12 +1706,7 @@ impl Panel {
         let rows = self.rows();
 
         // ---- the settings of the page: switches as chips, sliders as dials, themes as orbs ----
-        let cw = 248.0f32.min(w - 72.0);
         let sy = -self.scroll;
-        // (the settings rise with the sheet when the window opens)
-        let rise = 1.0 - (1.0 - (self.page_anim / 0.38).clamp(0.0, 1.0)).powi(3);
-        // the words and the settings come after the card has grown
-        let fade = ((self.page_anim - 0.26) / 0.22).clamp(0.0, 1.0);
         // the stage: the live island in the middle, the pages as satellites on both sides of it
         self.draw_zone(&mut pm, sy, false);
         // the card is cream, whatever the window is: dark ink, an orange accent
@@ -1823,7 +1793,6 @@ impl Panel {
         let pieces = if open { self.pieces(&rows) } else { Vec::new() };
         let mut x = ml;
         let mut y = card_top + 16.0 + tabs_h;
-        let mut card_end = card_top;
         // while the card is still growing the settings are drawn on their own layer, which fades in
         // after a tab was pressed: the old things pop away (the non-round ones fade), then the new ones grow in
         let swap_age = self.t_anim - self.swap_t;
@@ -2064,7 +2033,6 @@ impl Panel {
             }
         }
         self.card_hot.1 = self.hot.len();
-        card_end = card_end.max(y + line_h);
         if let Some(base) = under.take() {
             let layer = std::mem::replace(&mut pm, base);
             // (only inside the card: what has not fitted yet while the card changes height is not shown)
@@ -2150,7 +2118,7 @@ impl Panel {
                 }
             }
         }
-        let (CARD, CARD_HOVER, EDGE, TEXT, DIM) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
+        let (CARD, _, EDGE, TEXT, _) = (pal.card, pal.card_hover, pal.edge, pal.text, pal.dim);
         let acc = self.cat_color(self.page);
         let on_acc = if acc[0] as f32 * 0.299 + acc[1] as f32 * 0.587 + acc[2] as f32 * 0.114 > 150.0 { [20, 20, 26] } else { [255, 255, 255] };
         self.card_strip = None;
@@ -2761,8 +2729,6 @@ impl Panel {
 
     fn draw_satellites(&mut self, pm: &mut Pixmap, sy: f32) {
         let s = self.scale;
-        let pal = self.pal();
-        let (CARD, EDGE, TEXT, DIM) = (pal.card, pal.edge, pal.text, pal.dim);
         const M: f32 = 16.0;
         for page in 0..6u8 {
             let id = Id::Nav(page);
@@ -2824,28 +2790,6 @@ impl Panel {
 
     /// An arc of a circle, from `a0` to `a1` degrees (0 = right, going clockwise on the screen), with round ends.
     #[allow(clippy::too_many_arguments)]
-    fn arc(&self, pm: &mut Pixmap, cx: f32, cy: f32, r: f32, a0: f32, a1: f32, width: f32, rgb: [u8; 3], alpha: f32) {
-        let s = self.scale;
-        let mut pb = PathBuilder::new();
-        let steps = (((a1 - a0).abs() / 4.0).ceil() as i32).max(2);
-        for i in 0..=steps {
-            let a = (a0 + (a1 - a0) * i as f32 / steps as f32).to_radians();
-            let (px, py) = ((cx + a.cos() * r) * s, (cy + a.sin() * r) * s);
-            if i == 0 {
-                pb.move_to(px, py);
-            } else {
-                pb.line_to(px, py);
-            }
-        }
-        if let Some(path) = pb.finish() {
-            let mut paint = Paint::default();
-            paint.set_color_rgba8(rgb[0], rgb[1], rgb[2], (alpha * 255.0) as u8);
-            paint.anti_alias = true;
-            let st = tiny_skia::Stroke { width: width * s, line_cap: tiny_skia::LineCap::Round, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
-            pm.stroke_path(&path, &paint, &st, Transform::identity(), None);
-        }
-    }
-
     /// The short line under a card's name (the long one is shown under the dock while the mouse is on it).
     fn short_desc(id: Id) -> Option<&'static str> {
         Some(match id {
@@ -2960,6 +2904,7 @@ impl Panel {
                     for (i, (n, d)) in names.iter().enumerate() {
                         out.push(Piece::Chip { id: Id::LyrAnim(i as u8), label: n.to_string(), desc: d.to_string(), on: *chosen as usize == i, radio: true });
                     }
+                    out.push(Piece::Text("Tip: hold Ctrl and turn the mouse wheel over the lyrics to move one song's words earlier or later (it is remembered for that song).".into()));
                 }
                 Row::Themes(chosen) => {
                     if groups(self.page).len() < 2 {

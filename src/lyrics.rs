@@ -212,7 +212,7 @@ fn split_pieces(rest: &str, line_t: f32) -> (String, Vec<Seg>, Option<f32>) {
     let mut end = None;
     let mut start = line_t;
     let mut cur = String::new();
-    let mut flush = |cur: &mut String, start: f32, segs: &mut Vec<Seg>, text: &mut String| {
+    let flush = |cur: &mut String, start: f32, segs: &mut Vec<Seg>, text: &mut String| {
         let n = cur.chars().filter(|c| !c.is_whitespace()).count() as u32;
         text.push_str(cur);
         if n > 0 {

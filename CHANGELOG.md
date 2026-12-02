@@ -20,6 +20,9 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Website: the scrolled island starts with the face** (the resting pill with its eyes that look about and blink, then closed eyes and a z when it sleeps),
   and a layer left over from the downloads step no longer shows over the music pill. The download pill has an archive icon (a zip folder) instead of a blue
   square.
+- **Tidying:** `bloop.log` in the temp folder starts again once it passes a megabyte; a tip in Settings → Music (under the lyric styles) explains Ctrl and the mouse
+  wheel for one song's timing; the website's scrolled island shows one plain screen without JavaScript; the lyrics picture of the README and the website shows the
+  taller island; the compile warnings of the program are down from 43 to 2.
 - **The dot capsule comes out after the pill:** when a program starts using the microphone or the camera, the pill that says so ("Microphone  Discord") is shown
   first, and only when it has finished and gone back does the small dot capsule come out beside the island (they used to appear together). It goes at
   once when the use ends. With the pills switched off the capsule comes out straight away.

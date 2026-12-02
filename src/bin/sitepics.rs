@@ -100,7 +100,7 @@ fn main() {
         ui.set_lyrics(&req.key, Some(island::lyrics::Found { synced: true, lines: island::lyrics::parse_lrc(lrc) }));
     }
     run(&mut ui, 3.0);
-    shot(&mut ui, 1, 230.0).save_png(format!("{out}/lyrics.png")).unwrap();
+    shot(&mut ui, 1, 262.0).save_png(format!("{out}/lyrics.png")).unwrap();
 
     // a notification card
     let mut ui = new_ui();

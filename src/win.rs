@@ -111,6 +111,10 @@ const RUN_NAME: PCWSTR = w!("DynamicIsland");
 pub fn log(msg: &str) {
     use std::io::Write;
     let path = std::env::temp_dir().join("bloop.log");
+    // (it is only for finding problems: past a megabyte it starts again, so it can never fill the disk)
+    if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+        let _ = std::fs::write(&path, "(the log was started again: it had grown past a megabyte)\n");
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{msg}");
     }
@@ -980,7 +984,7 @@ fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
 fn add_tray_icon(hwnd: HWND) {
     unsafe {
         let mut nid = tray_data(hwnd);
-        let sz = unsafe { GetSystemMetrics(SM_CXSMICON).max(16) };
+        let sz = GetSystemMetrics(SM_CXSMICON).max(16);
         if let Some(icon) = app_icon(sz).or_else(make_tray_icon) {
             nid.hIcon = icon;
         }
