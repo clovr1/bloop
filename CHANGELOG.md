@@ -5,6 +5,40 @@ All notable changes to Bloop. Newest first. A version is released when its tag i
 ## Unreleased
 <!-- Collected here as things are made. When a version is released (a tag such as v1.0.0 is pushed), the release workflow uses this section
 as the notes of the release, and the website's "What's new" shows them. Afterwards give the section its version number as heading. -->
+**A dynamic island for your Windows desktop.** Bloop turns the top of your screen into a small, lively pill: your music with synced lyrics,
+your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that moves like water. One small file, no installer, free.
+
+
+### Music and lyrics
+- A small pill with the cover and an equalizer while a song plays; hover it to open the player (progress, buttons, volume).
+- **Synced lyrics** from LRCLIB, in two styles: *Smooth*, and *Karaoke*, where the words light up letter by letter as they are sung (in the small
+  pill too). It follows the time of each word when the lyrics file has them, and otherwise paces the line to the song.
+- **A song that does not fit?** Hold **Ctrl** and turn the mouse wheel over the lyrics: that song's words move earlier or later, and Bloop remembers it.
+- Album art that arrives late, or as WebP, GIF or BMP, is found.
+
+### Pills for what happens on your PC
+- Notifications as a card or a small bubble; the *Copied* pill; the *Download* pill with progress; Wi-Fi, Bluetooth, airplane mode, battery, energy
+  saver, night light, hotspot and Do Not Disturb; Bluetooth device pills with the device's picture.
+- **Microphone and camera:** a pill with a microphone (or camera) picture and the program's name says who started listening; then a small dot capsule
+  stays beside the island for as long as it lasts.
+
+### A face
+- When nothing plays the pill has a little face: its eyes follow your mouse anywhere on the screen, it blinks, smiles after a notification, falls
+  asleep after a while (closed eyes and a *z*) and wakes with a start.
+
+### Settings, made of Bloop himself
+- A settings window with Bloop in the middle and the pages going round him on a slow ring (60 pictures a second); press one and he pops into a card of
+  round switches and **tanks of water** you drag. The live island above shows what each setting does by itself. One look, in the colours of Bloop.
+
+### Out of the way, and light
+- Under a maximized window the island becomes a slim notch; with a full-screen game it is really hidden (not drawn empty), so it cannot slow the game.
+- About 1% of a processor and 25 to 30 MB while it runs; the settings window opens about ten times faster than it did and gives its memory back when closed.
+
+### Good to know
+- Windows 10 and 11, 64-bit. No account. The only things that leave your PC are the lyrics lookup (when lyrics are switched on: the song's title and artist go to LRCLIB) and the check for updates.
+- Updates arrive by themselves (Settings → Updates).
+
+## Before 1.0.0 - every change on the way, one by one
 - **Fix the timing of one song, once:** hold **Ctrl** and turn the mouse wheel over the lyrics: up makes this song's words come earlier, down later (a
   tenth of a second a notch; the move shows in the header for a moment). It is remembered for that song (`lyric_timing.txt` in
   `%APPDATA%\DynamicIsland`) and added to the fixed move that every song has. The timed lyrics for a song differ from
