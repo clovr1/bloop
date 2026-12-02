@@ -209,6 +209,26 @@ dialog.sug::backdrop { background: rgba(18, 18, 20, .55); }
 @media (min-width: 1200px) { .sc-cap h2 { font-size: 54px; } .sc-cap p { font-size: 19px; } .sc-caps { height: 220px; } }
 @media (prefers-reduced-motion: reduce) { .sc-isl, .sc-l, .sc-cap { transition: none; } }
 
+/* the suggestion box opens out of the button that was pressed and goes back into it */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.sug { transform-origin: var(--ox, 50%) var(--oy, 50%); }
+  dialog.sug[open] { animation: sugin .5s cubic-bezier(.2, 1.15, .3, 1) both; }
+  dialog.sug[open]::backdrop { animation: sugbd .35s ease both; }
+  dialog.sug[open] form > * { animation: sugrise .45s cubic-bezier(.2, .9, .3, 1) both; }
+  dialog.sug[open] form > *:nth-child(1) { animation-delay: .12s; } dialog.sug[open] form > *:nth-child(2) { animation-delay: .17s; }
+  dialog.sug[open] form > *:nth-child(3) { animation-delay: .22s; } dialog.sug[open] form > *:nth-child(4) { animation-delay: .27s; }
+  dialog.sug[open] form > *:nth-child(6) { animation-delay: .32s; }
+  dialog.sug.closing { animation: sugout .26s cubic-bezier(.5, 0, .75, 0) both; }
+  dialog.sug.closing::backdrop { animation: sugbdout .26s ease both; }
+  .sug .msg.ok { animation: sugpop .5s cubic-bezier(.2, 1.4, .3, 1) both; }
+}
+@keyframes sugin { from { opacity: 0; transform: scale(.25); border-radius: 60px; } 60% { opacity: 1; } to { opacity: 1; transform: none; border-radius: 22px; } }
+@keyframes sugout { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.25); border-radius: 60px; } }
+@keyframes sugbd { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sugbdout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sugrise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes sugpop { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+
 /* hero */
 .hero { padding: 72px 0 40px; }
 .hero .wrap { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; }
@@ -1363,18 +1383,38 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
   var dlg = document.getElementById("suggest");
   if (!FORMSPREE_ID || !dlg || typeof dlg.showModal !== "function") return;
   var form = document.getElementById("sug-form"), msg = document.getElementById("sug-msg"), send = document.getElementById("sug-send");
-  var say = function (t, bad) { msg.textContent = t; msg.className = "msg" + (bad ? " bad" : ""); };
+  var say = function (t, bad, ok) { msg.textContent = t; msg.className = "msg" + (bad ? " bad" : "") + (ok ? " ok" : ""); };
+  var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, closing = false;
+  // it grows out of the button that was pressed (the middle of the button, as a point on the box) and goes back into it
+  function openBox(from) {
+    say(""); form.reset(); send.disabled = false; closing = false; dlg.classList.remove("closing");
+    dlg.showModal();
+    if (from) {
+      var b = from.getBoundingClientRect(), r = dlg.getBoundingClientRect();
+      dlg.style.setProperty("--ox", Math.round(b.left + b.width / 2 - r.left) + "px");
+      dlg.style.setProperty("--oy", Math.round(b.top + b.height / 2 - r.top) + "px");
+    }
+  }
+  function closeBox() {
+    if (!dlg.open || closing) return;
+    if (calm) { dlg.close(); return; }
+    closing = true; dlg.classList.add("closing");
+    var done = function () { dlg.removeEventListener("animationend", done); dlg.classList.remove("closing"); closing = false; if (dlg.open) dlg.close(); };
+    dlg.addEventListener("animationend", function f(e) { if (e.target === dlg) { dlg.removeEventListener("animationend", f); done(); } });
+    setTimeout(function () { if (closing) done(); }, 450);
+  }
   Array.prototype.forEach.call(document.querySelectorAll("[data-suggest]"), function (a) {
-    a.addEventListener("click", function (e) { e.preventDefault(); say(""); form.reset(); send.disabled = false; dlg.showModal(); });
+    a.addEventListener("click", function (e) { e.preventDefault(); openBox(a); });
   });
-  document.getElementById("sug-cancel").addEventListener("click", function () { dlg.close(); });
-  dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+  document.getElementById("sug-cancel").addEventListener("click", closeBox);
+  dlg.addEventListener("click", function (e) { if (e.target === dlg) closeBox(); });
+  dlg.addEventListener("cancel", function (e) { e.preventDefault(); closeBox(); });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     if (!form.message.value.trim()) { say("Write your idea first.", true); form.message.focus(); return; }
     send.disabled = true; say("Sending...");
     fetch("https://formspree.io/f/" + FORMSPREE_ID, { method: "POST", headers: { Accept: "application/json" }, body: new FormData(form) })
-      .then(function (r) { if (!r.ok) throw new Error("bad"); say("Thank you! It was sent."); setTimeout(function () { dlg.close(); }, 1600); })
+      .then(function (r) { if (!r.ok) throw new Error("bad"); say("Thank you! It was sent.", false, true); setTimeout(closeBox, 1600); })
       .catch(function () { send.disabled = false; say("Could not send. Try again, or use GitHub.", true); });
   });
 })();
