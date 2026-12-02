@@ -168,7 +168,8 @@ impl Settings {
         self.lyrics_anim = if self.lyrics_anim >= 3 { 1 } else if self.lyrics_anim == 1 { 1 } else { 0 };
         // an "owner/repo" is letters, digits, - _ . and one slash; anything else is dropped
         let ok = self.update_repo.split('/').count() == 2 && self.update_repo.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
-        if !ok {
+        // the project's old name (a settings file made by an early version has it): updates come from where the releases are now
+        if !ok || self.update_repo.eq_ignore_ascii_case("clovr1/dynamic-island-win") {
             // an empty or odd value (an old settings file) falls back to the project's own repository
             self.update_repo = Settings::default().update_repo;
         }
@@ -228,6 +229,16 @@ mod tests {
         s.update_repo = "someone/dynamic-island".into();
         s.accent_eq = false;
         assert_eq!(Settings::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn the_old_name_of_the_project_is_updated_to_the_new_one() {
+        let s = Settings::parse("update_repo = clovr1/dynamic-island-win\n");
+        assert_eq!(s.update_repo, "clovr1/bloop");
+        let t = Settings::parse("update_repo = Clovr1/Dynamic-Island-Win\n");
+        assert_eq!(t.update_repo, "clovr1/bloop");
+        // another repository somebody chose on purpose stays
+        assert_eq!(Settings::parse("update_repo = someone/else\n").update_repo, "someone/else");
     }
 
     #[test]

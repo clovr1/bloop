@@ -20,6 +20,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
 - **Website: the scrolled island starts with the face** (the resting pill with its eyes that look about and blink, then closed eyes and a z when it sleeps),
   and a layer left over from the downloads step no longer shows over the music pill. The download pill has an archive icon (a zip folder) instead of a blue
   square.
+- **Updates come from the right repository:** a settings file made by an early version has the project's old name (`clovr1/dynamic-island-win`) as the place
+  updates come from; it is now changed to `clovr1/bloop` when the file is read (a repository somebody chose on purpose stays).
 - **Tidying:** `bloop.log` in the temp folder starts again once it passes a megabyte; a tip in Settings → Music (under the lyric styles) explains Ctrl and the mouse
   wheel for one song's timing; the website's scrolled island shows one plain screen without JavaScript; the lyrics picture of the README and the website shows the
   taller island; the compile warnings of the program are down from 43 to 2.
