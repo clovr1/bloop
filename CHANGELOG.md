@@ -15,7 +15,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   into the button when it is closed (Escape, a click outside, Close, or after sending). Nothing moves with reduced motion.
 - **Website: the suggestion box is live:** "Drop a suggestion" opens a small form (an idea, and an email only if the visitor wants an answer) that sends
   through Formspree to the maker; if sending fails it says so and points to GitHub.
-- **Website: the scrolled island is shorter:** about 8 screens of scrolling (it had grown to 13 with the new scenes); each scene still gets its moment.
+- **Website: the scrolled island has a steadier pace:** about 10 screens of scrolling (it had grown to 13): each scene gets about a screen, and only the small
+  scenes inside a step (Wi-Fi, Bluetooth, battery; the microphone and its dot; the download and the copy) change with a little scrolling.
 - **Website: the scrolled island starts with the face** (the resting pill with its eyes that look about and blink, then closed eyes and a z when it sleeps),
   and a layer left over from the downloads step no longer shows over the music pill. The download pill has an archive icon (a zip folder) instead of a blue
   square.
