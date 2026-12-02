@@ -11,6 +11,8 @@ as the notes of the release, and the website's "What's new" shows them. Afterwar
   one upload to the next by a few tenths of a second, so one move cannot fit all songs. There are no buttons: nothing is added to the island.
 - **A better pick among the lyric versions:** many people upload timed lyrics for the same song. Of the versions about as close in length as the
   best one, the one in the form the music apps show (with the backing vocals in brackets, and with the most words) is now taken.
+- **Website: the suggestion box is live:** "Drop a suggestion" opens a small form (an idea, and an email only if the visitor wants an answer) that sends
+  through Formspree to the maker; if sending fails it says so and points to GitHub.
 - **Website: the scrolled island is shorter:** about 8 screens of scrolling (it had grown to 13 with the new scenes); each scene still gets its moment.
 - **Website: the scrolled island starts with the face** (the resting pill with its eyes that look about and blink, then closed eyes and a z when it sleeps),
   and a layer left over from the downloads step no longer shows over the music pill. The download pill has an archive icon (a zip folder) instead of a blue
