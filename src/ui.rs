@@ -403,6 +403,9 @@ pub struct Ui {
     /// who uses the microphone / camera now, which dots to draw (kept while the dot fades out), and the dot's entrance
     privacy: (Option<String>, Option<String>),
     privacy_shown: (bool, bool),
+    /// is the small dot capsule out (it comes out after the pill that announces a use has finished), and when that pill was last up
+    privacy_on: bool,
+    privacy_ann_t: f32,
     privacy_k: Tween,
     /// the date and time shown in the home view (set by the window)
     clock: String,
@@ -619,6 +622,8 @@ impl Ui {
             face_turn_since: -1.0,
             privacy: (None, None),
             privacy_shown: (false, false),
+            privacy_on: false,
+            privacy_ann_t: -100.0,
             privacy_k: Tween::new(0.0),
             clock: String::new(),
             open_block: false,
@@ -1095,9 +1100,36 @@ impl Ui {
     }
 
     fn privacy_retarget(&mut self) {
-        let on = self.cfg.privacy_dots && (self.privacy.0.is_some() || self.privacy.1.is_some());
-        let now = self.t;
-        self.privacy_k.go(if on { 1.0 } else { 0.0 }, now, 0.5, 0.0, SPRING);
+        self.privacy_update();
+    }
+
+    /// Is the pill that announces a microphone / camera use on show or waiting (for tests)?
+    pub fn is_announcing_privacy_for_test(&self) -> bool {
+        let is_privacy = |n: &Notif| matches!(n.status, Some(StatusData::Privacy { .. }));
+        self.card.as_ref().map_or(false, |c| is_privacy(&c.n)) || self.queue.iter().any(is_privacy)
+    }
+
+    /// Is a program using the microphone or the camera, and the dot capsule not out yet (waiting for the pill that announces it to finish)?
+    fn privacy_waiting(&self) -> bool {
+        self.cfg.privacy_dots && (self.privacy.0.is_some() || self.privacy.1.is_some()) && !self.privacy_on
+    }
+
+    /// The small dot capsule beside the island comes out *after* the pill that announces the use ("Microphone  Discord") has finished and gone
+    /// back, not together with it; it goes at once when the use ends. (With no pill - they are switched off, or the use began before Bloop started -
+    /// it comes out at once.)
+    fn privacy_update(&mut self) {
+        let is_privacy = |n: &Notif| matches!(n.status, Some(StatusData::Privacy { .. }));
+        let announcing = self.card.as_ref().map_or(false, |c| is_privacy(&c.n)) || self.queue.iter().any(is_privacy);
+        if announcing {
+            self.privacy_ann_t = self.t;
+        }
+        let active = self.cfg.privacy_dots && (self.privacy.0.is_some() || self.privacy.1.is_some());
+        let on = active && !announcing && self.t - self.privacy_ann_t > 0.6;
+        if on != self.privacy_on {
+            self.privacy_on = on;
+            let now = self.t;
+            self.privacy_k.go(if on { 1.0 } else { 0.0 }, now, 0.5, 0.0, SPRING);
+        }
     }
 
     /// A system change (Wi-Fi, battery ...): the slim status pill.
@@ -1563,6 +1595,7 @@ impl Ui {
         if self.card.is_some() && over_pill {
             self.open_block = true;
         }
+        self.privacy_update();
         // notification countdowns
         if let Some(c) = &mut self.card {
             if over_pill {
@@ -1665,7 +1698,7 @@ impl Ui {
         if (self.lyr_view() || (self.lyric_line_active() && self.mode() == Mode::Play && !self.line_text.is_empty())) && self.cfg.lyrics_anim == 1 && self.media.playing && self.lyr_synced && self.lyr_status == LyrStatus::Ready && self.lyr_idx >= 0 {
             return Need::Fast;
         }
-        if self.card.is_some() || self.bubble.is_some() || !self.queue.is_empty() || self.gap > 0.0 {
+        if self.card.is_some() || self.bubble.is_some() || !self.queue.is_empty() || self.gap > 0.0 || self.privacy_waiting() {
             return Need::Slow;
         }
         if self.media.active && matches!(self.mode(), Mode::Play | Mode::Open) && (self.media.playing || self.open) && !self.is_hidden() {
