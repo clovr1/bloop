@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1080, height=1920">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#FDFDFD}
+#root{position:absolute;left:0;top:0;width:1080px;height:1920px;background:#FDFDFD;font-family:'Inter',sans-serif;color:#000;overflow:hidden}
+#root *{position:absolute}
+#root b{position:static}
+#root .c{position:relative;display:inline-block}
+#root .w{position:relative;display:inline-block}
+#root .m{display:inline-block;position:relative;overflow:hidden;vertical-align:top;padding:.06em 0 .22em;margin:-.06em 0 -.22em}
+#root .r{display:inline-block;position:relative;white-space:nowrap}
+#root .ln{position:relative;display:block;text-align:center;white-space:nowrap}
+.blk{left:0;width:1008px}
+.sl{left:0;width:768px;overflow:hidden}
+.tm{font-size:16px;font-weight:500;color:#8E8E93;line-height:16px;white-space:nowrap}
+.tr2{text-align:right}
+.eqb{width:5.76px;height:49px;border-radius:3px;transform-origin:50% 100%}
+.cn{font-size:28px;font-weight:600;color:#fff;line-height:34px;white-space:nowrap}
+.cm{font-size:23px;font-weight:400;color:#8E8E93;line-height:28px;white-space:nowrap}
+.cx{font-size:20px;font-weight:400;color:#636366;line-height:24px;white-space:nowrap;text-align:right}
+.lab{left:120px;font-size:120px;font-weight:800;color:#FF5C28;letter-spacing:-.03em;line-height:1}
+.cap{left:120px;font-size:44px;font-weight:400;line-height:1.2}
+.ul{height:7px;background:#000;border-radius:4px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.isl{top:450px;opacity:0}
+#slot{left:274px;top:450px;width:460px;height:77px;border:4px dashed #CFCFCF;border-radius:40px}
+#trk{left:120px;top:1210px;width:768px;height:8px;background:#E6E6E6;border-radius:4px;opacity:0}
+#thumb{left:0;top:0;width:192px;height:8px;background:#BDBDBD;border-radius:4px}
+#cur,#cur2{left:0;top:0;width:70px;height:91px;opacity:0}
+#whipL,#whipR{top:760px;width:300px;height:190px;opacity:0;background:repeating-linear-gradient(180deg,#1b1b1b 0 9px,#fff 9px 21px);-webkit-mask-image:linear-gradient(90deg,#000,transparent)}
+#whipR{-webkit-mask-image:linear-gradient(270deg,#000,transparent)}
+.ring{border-radius:50%;border:5px solid #FF9F0A;opacity:0}
+.br{width:92px;height:92px;opacity:0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><filter id="hb" x="-40%" y="0" width="180%" height="100%"><feGaussianBlur stdDeviation="60 0"/></filter></svg>
+<div id="root" data-composition-id="main" data-start="0" data-duration="@DUR@" data-width="1080" data-height="1920" data-fps="30" data-motion-blur="on">
+<div id="cw" style="left:36px;top:80px;width:1080px;height:1920px">
+
+<!-- bar 0 · the hook (smeared away by the drop) -->
+<div id="g1" style="left:0;top:0;width:1080px;height:1920px">
+  <div id="slot"></div>
+  <div id="hook" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:740px;font-size:100px;font-weight:600;line-height:1.14">
+    <div class="ln"><span class="m"><span class="r tr" id="h1">The top</span></span></div>
+    <div class="ln"><span class="m"><span class="r tr" id="h2">of your screen</span></span></div>
+    <div class="ln"><span class="m"><span class="r tr" id="h3">is <b id="emp" style="font-weight:800">empty.</b></span></span></div>
+  </div>
+</div>
+
+<!-- the island: ONE black shell whose clip-path morphs through every feature; each state's picture lives inside it -->
+<div id="isl" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone style="left:120px;top:450px;width:768px;height:445px;background:#000;opacity:0;clip-path:inset(0px 154px 368px 154px round 38px)">
+  <img id="i-pill" src="assets/ui/pill.png" style="left:154px;top:0;width:460px;height:77px">
+  <div id="i-player" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone style="left:0;top:0;width:768px;height:419px;opacity:0">
+    <div id="pl1" class="sl" style="top:0;height:180px"><img src="assets/ui/player.png" style="left:0;top:0;width:768px;height:419px"><div style="left:636px;top:36px;width:92px;height:68px;background:#000"></div><i class="eqb" style="left:643.20px;top:46.4px;background:rgb(214,137,151)"></i><i class="eqb" style="left:654.72px;top:46.4px;background:rgb(215,143,147)"></i><i class="eqb" style="left:666.24px;top:46.4px;background:rgb(215,150,144)"></i><i class="eqb" style="left:677.76px;top:46.4px;background:rgb(216,156,140)"></i><i class="eqb" style="left:689.28px;top:46.4px;background:rgb(217,162,136)"></i><i class="eqb" style="left:700.80px;top:46.4px;background:rgb(217,169,133)"></i><i class="eqb" style="left:712.32px;top:46.4px;background:rgb(218,175,129)"></i></div>
+    <div id="pl2" class="sl" style="top:180px;height:50px"><img src="assets/ui/player.png" style="left:0;top:-180px;width:768px;height:419px"><div style="left:40px;top:6px;width:690px;height:40px;background:#000"></div>
+      <div style="left:134.4px;top:17.8px;width:499.2px;height:11.5px;border-radius:6px;background:#2C2C2E"></div>
+      <div id="pfill" style="left:134.4px;top:17.8px;width:499.2px;height:11.5px;border-radius:6px;background:#fff;transform-origin:0 50%"></div>
+      <div id="tl0" class="tm" style="left:50.5px;top:15px">1:15</div><div id="tl1" class="tm" style="left:50.5px;top:15px;opacity:0">1:16</div><div id="tl2" class="tm" style="left:50.5px;top:15px;opacity:0">1:17</div><div id="tl3" class="tm" style="left:50.5px;top:15px;opacity:0">1:18</div>
+      <div id="tr0" class="tm tr2" style="right:52px;top:15px">-2:04</div><div id="tr1" class="tm tr2" style="right:52px;top:15px;opacity:0">-2:03</div><div id="tr2" class="tm tr2" style="right:52px;top:15px;opacity:0">-2:02</div><div id="tr3" class="tm tr2" style="right:52px;top:15px;opacity:0">-2:01</div></div>
+    <div id="pl3" class="sl" style="top:230px;height:110px"><img src="assets/ui/player.png" style="left:0;top:-230px;width:768px;height:419px"></div>
+    <div id="pl4" class="sl" style="top:340px;height:79px"><img src="assets/ui/player.png" style="left:0;top:-340px;width:768px;height:419px"></div>
+  </div>
+  <div id="i-lyr" data-layout-allow-overlap data-layout-allow-overflow style="left:0;top:0;width:768px;height:445px;opacity:0">
+    <img id="ly-hdr" src="assets/ui/ly_dim.png" style="left:0;top:0;width:768px;height:445px;clip-path:inset(0px 0px 320px 0px)">
+    <div id="ly-ln" data-layout-allow-overlap data-layout-allow-overflow style="left:0;top:125px;width:768px;height:320px;overflow:hidden">
+      <img id="ly-prev" src="assets/ui/ly_prev.png" style="left:0;top:-125px;width:768px;height:445px">
+      <img id="ly-dim" src="assets/ui/ly_dim.png" style="left:0;top:-125px;width:768px;height:445px;opacity:0">
+      <div id="kw" data-layout-allow-overlap data-layout-allow-overflow style="left:0;top:131px;width:768px;height:51px;overflow:hidden;opacity:0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 31px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 31px),transparent)">
+        <img id="kwi" data-layout-allow-overlap data-layout-allow-overflow src="assets/ui/ly_litfx.png" style="left:0;top:-256px;width:768px;height:445px">
+      </div>
+    </div>
+  </div>
+  <div id="i-card" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone style="left:0;top:0;width:768px;height:149px;opacity:0">
+    <svg id="card-ic" viewBox="0 0 89 89" style="left:34px;top:30px;width:89px;height:89px"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25C062"/><stop offset="1" stop-color="#1BA15D"/></linearGradient></defs><rect width="89" height="89" rx="25" fill="url(#cg)"/><path d="M44.5 21.5C32.6 21.5 23 29.7 23 39.9c0 5.8 3 10.9 7.8 14.3-.4 3.5-2 6.3-4.4 8.4 4.8-.2 8.8-1.9 11.8-4.3 2 .5 4 .8 6.3 .8C56.4 59.1 66 50.9 66 40.7S56.4 21.5 44.5 21.5z" fill="#fff"/></svg>
+    <div id="card-n" class="cn" style="left:150px;top:37px">Alex</div>
+    <div id="card-m" class="cm" style="left:150px;top:80px">Are you coming tonight? We are at t…</div>
+    <div id="card-t" class="cx" style="right:44px;top:38px">now</div>
+  </div>
+  <img id="pv-pill" src="assets/ui/priv0.png" style="left:11px;top:0;width:746px;height:97px;opacity:0">
+  <img id="pv-isl" src="assets/ui/pv_isl.png" style="left:239px;top:4px;width:290px;height:87px;opacity:0">
+</div>
+
+<!-- bar 5 · privacy: the orange dot sits beside the island -->
+<div id="ring1" class="ring" style="left:273px;top:466px;width:63px;height:63px"></div>
+<div id="ring2" class="ring" style="left:273px;top:466px;width:63px;height:63px"></div>
+<img id="pv-dot" class="isl" src="assets/ui/pv_dot.png" style="left:273px;top:454px;width:63px;height:87px">
+
+<!-- bar 1 · the name -->
+<div id="name" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:740px;font-size:250px;font-weight:800;line-height:1"><div class="ln" data-layout-allow-overflow data-layout-allow-safe-zone><span class="m"><span class="r tr" id="nm">Bloop</span></span></div></div>
+<div id="tag" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:1030px;font-size:46px;font-weight:400"><div class="ln"><span class="m"><span class="r" id="tg">A dynamic island for Windows.</span></span></div></div>
+<div id="ul1" class="ul" style="left:294px;top:1112px;width:420px;clip-path:inset(0 100% 0 0)"></div>
+
+<!-- labels (one pair per island state) -->
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="lab" style="top:930px"><span class="m"><span class="r" id="l1">Music</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="cap" style="top:1085px"><span class="m"><span class="r" id="c1">Whatever Windows is playing.</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="lab" style="top:930px"><span class="m"><span class="r" id="l2">Lyrics</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="cap" style="top:1085px"><span class="m"><span class="r" id="c2">Synced, from LRCLIB.</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="lab" style="top:930px"><span class="m"><span class="r" id="l3">Alerts</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="cap" style="top:1085px"><span class="m"><span class="r" id="c3">No double pop-ups.</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="lab" style="top:930px"><span class="m"><span class="r" id="l4">Privacy</span></span></div>
+<div data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="cap" style="top:1085px"><span class="m"><span class="r" id="c4">Know when something is listening.</span></span></div>
+<div id="trk"><div id="thumb"></div></div>
+<svg id="cur" viewBox="0 0 86 112"><path d="M6 4 L6 88 L27 68 L42 104 L58 97 L43 62 L72 62 Z" fill="#fff" stroke="#121014" stroke-width="6" stroke-linejoin="round"/></svg>
+
+<!-- bar 6 · the number (smeared away by the cut) -->
+<div id="sA" style="left:0;top:0;width:1080px;height:1920px">
+  <img id="i-pill2" src="assets/ui/pill.png" style="left:320px;top:400px;width:368px;height:61px;opacity:0">
+  <div id="b1" class="br" style="left:120px;top:650px;border-left:8px solid #FF5C28;border-top:8px solid #FF5C28"></div>
+  <div id="b2" class="br" style="left:796px;top:650px;border-right:8px solid #FF5C28;border-top:8px solid #FF5C28"></div>
+  <div id="b3" class="br" style="left:120px;top:898px;border-left:8px solid #FF5C28;border-bottom:8px solid #FF5C28"></div>
+  <div id="b4" class="br" style="left:796px;top:898px;border-right:8px solid #FF5C28;border-bottom:8px solid #FF5C28"></div>
+  <div id="big" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:730px;font-size:124px;font-weight:800;line-height:1"><div class="ln"><span class="m"><span class="r" id="ab">About&nbsp;</span></span><span class="m" style="padding:.06em .12em .22em;margin:-.06em -.12em -.22em"><span class="r" id="nb"><i id="hlb" style="left:-.1em;right:-.1em;top:.12em;bottom:.02em;background:#FF5C28;clip-path:inset(0 100% 0 0)"></i><span id="nn" style="position:relative;display:inline-block;width:.64em;height:1em;vertical-align:top;overflow:hidden"><span id="n0" style="left:0;right:0;top:0;text-align:center">0</span><span id="n1" style="left:0;right:0;top:0;text-align:center;opacity:0">1</span><span id="n2" style="left:0;right:0;top:0;text-align:center;opacity:0">2</span></span><span style="position:relative"> MB</span></span></span></div></div>
+  <div id="sub" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:905px;font-size:46px;font-weight:400"><div class="ln"><span class="m"><span class="r" id="sb">No browser engine inside.</span></span></div></div>
+</div>
+<div id="whipL" style="left:0"></div><div id="whipR" style="left:780px"></div>
+
+<!-- bar 7 · the end -->
+<div id="iring" class="ring" style="left:304px;top:330px;width:400px;height:400px;border-color:#FF5C28"></div>
+<svg id="icon" viewBox="0 0 512 512" data-layout-allow-overlap data-layout-allow-overflow style="left:374px;top:400px;width:260px;height:260px;overflow:visible">
+  <defs>
+    <filter id="goo" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="14.5"/><feColorMatrix values="0 0 0 0 .071  0 0 0 0 .071  0 0 0 0 .078  0 0 0 28.57 -11.43"/></filter>
+    <clipPath id="sunclip"><rect x="0" y="0" width="512" height="330"/></clipPath>
+  </defs>
+  <rect id="ic-bg" x="15.4" y="15.4" width="481.2" height="481.2" rx="115.2" fill="#F4EEE1" opacity="0"/>
+  <g clip-path="url(#sunclip)"><circle id="ic-sun" cx="204.8" cy="204.8" r="102.4" fill="#FF5C28" opacity="0"/></g>
+  <g id="ic-goo" filter="url(#goo)" opacity="0">
+    <rect id="ic-p" x="71.68" y="256" width="245.76" height="112.64" rx="56.32" fill="#000"/>
+    <rect id="ic-n" x="286.72" y="276.48" width="71.68" height="61.44" rx="25.6" fill="#000"/>
+    <rect id="ic-d" x="337.92" y="245.76" width="102.4" height="122.88" rx="61.44" fill="#000"/>
+  </g>
+</svg>
+<div id="wm" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:700px;font-size:190px;font-weight:800;line-height:1"><div class="ln" data-layout-allow-overflow data-layout-allow-safe-zone><span class="m"><span class="r tr" id="wm1">Bloop</span></span></div></div>
+<div id="btn" style="left:194px;top:960px;width:620px;height:110px;border-radius:55px;background:#000;color:#fff;font-size:42px;font-weight:700;text-align:center;line-height:110px;opacity:0">Free · Link in bio</div>
+<div id="os" data-layout-allow-overlap data-layout-allow-overflow data-layout-allow-safe-zone class="blk" style="top:1100px;font-size:30px;font-weight:600;color:#666"><div class="ln"><span class="m"><span class="r" id="os1">Windows 10 &amp; 11</span></span></div></div>
+<svg id="cur2" style="left:740px;top:1040px;width:70px;height:91px;opacity:0" viewBox="0 0 86 112"><path d="M6 4 L6 88 L27 68 L42 104 L58 97 L43 62 L72 62 Z" fill="#fff" stroke="#121014" stroke-width="6" stroke-linejoin="round"/></svg>
+
+</div>
+@AUDIO@
+</div>
+<script>
+const tl=gsap.timeline({paused:true});
+const B=2.51928,P=.62982,E=.19,F=1/30;
+const bar=n=>n*B, beat=(n,k)=>n*B+k*P;
+// measured from the reference: text rises through a mask, fast then slow (about power 2.5)
+const R=p=>1-Math.pow(1-p,2.5);
+function rise(sel,t,dur,skip){dur=dur||.75;skip=skip||0;const k=1-R(skip);
+  tl.fromTo(sel,{yPercent:135*k},{yPercent:0,duration:dur*(1-skip),ease:p=>(R(skip+(1-skip)*p)-R(skip))/k},t);}
+// a damped spring (overshoots a little, then settles): z = damping, w = stiffness
+function sp(z,w){const wd=w*Math.sqrt(1-z*z),q=z/Math.sqrt(1-z*z);return p=>p>=1?1:1-Math.exp(-z*w*p)*(Math.cos(wd*p)+q*Math.sin(wd*p));}
+// letters start spread and tighten while the text arrives (per-letter transforms)
+function split(el){const walk=n=>{if(n.nodeType===3){const f=document.createDocumentFragment();for(const ch of n.textContent){const s=document.createElement('span');s.className='c';s.textContent=ch===' '?' ':ch;f.appendChild(s);}n.replaceWith(f);}else[...n.childNodes].forEach(walk);};walk(el);}
+function trk(sel,t,from,dur){document.querySelectorAll(sel).forEach(el=>{split(el);const cs=[...el.querySelectorAll('.c')];const fs=parseFloat(getComputedStyle(el).fontSize);
+  cs.forEach((c,i)=>{tl.fromTo(c,{x:(i-(cs.length-1)/2)*from*fs},{x:0,duration:dur||1.3,ease:"power2.out"},t);});});}
+function fall(sel,t,d){d=d||.42;tl.to(sel,{yPercent:-135,duration:d,ease:"power2.in"},t-.25);tl.set(sel,{opacity:0},t-.25+d);}
+// words: wrap every word (and the <b>) in an inline-block so each can animate alone
+function words(el){const walk=n=>{if(n.nodeType===3){const f=document.createDocumentFragment();n.textContent.split(/(\s+)/).forEach(p=>{if(!p)return;if(/^\s+$/.test(p)){f.appendChild(document.createTextNode(' '));}else{const s=document.createElement('span');s.className='w';s.textContent=p;f.appendChild(s);}});n.replaceWith(f);}
+  else if(n.nodeName==='B'){const w=document.createElement('span');w.className='w';n.replaceWith(w);w.appendChild(n);}else[...n.childNodes].forEach(walk);};[...el.childNodes].forEach(walk);return [...el.querySelectorAll('.w')];}
+// blur to sharp, word by word (no mask, nothing can be cropped)
+function blurWords(sel,t,o){o=o||{};const ws=words(document.querySelector(sel));
+  tl.fromTo(ws,{opacity:o.o0||0,y:o.y0===undefined?24:o.y0,filter:"blur("+(o.b0===undefined?14:o.b0)+"px)"},{opacity:1,y:0,filter:"blur(0px)",duration:o.d||.6,ease:"power3.out",stagger:o.step||.07},t);}
+// letters rise one after another (no mask)
+function letterRise(sel,t,dy,step,d){const el=document.querySelector(sel);split(el);tl.fromTo(el.querySelectorAll('.c'),{opacity:0,y:dy},{opacity:1,y:0,duration:d,ease:"power3.out",stagger:step},t);}
+function fadeUp(sel,t,d,dy){tl.fromTo(sel,{opacity:0,y:dy===undefined?14:dy},{opacity:1,y:0,duration:d||.5,ease:"power3.out"},t);}
+function out(sel,t,d){tl.to(sel,{opacity:0,y:-22,duration:d||.35,ease:"power2.in"},t-.25);}
+function gone(sel,t,d){tl.to(sel,{opacity:0,duration:d||.17,ease:"none"},t);}
+function ul(sel,t,hold){tl.fromTo(sel,{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0 0% 0 0)",duration:.55,ease:"power2.out"},t);
+  tl.to(sel,{clipPath:"inset(0 0% 0 100%)",duration:.6,ease:"power2.inOut"},t+(hold||.7));}
+function swapIn(sel,t,dur){tl.fromTo(sel,{opacity:0,scale:1.07},{opacity:1,scale:1,duration:dur||.28,ease:"power2.out",transformOrigin:"50% 0%"},t);}
+function click(sel,t,org){tl.to(sel,{scale:.8,duration:.12,ease:"power2.in",transformOrigin:org||"10% 5%"},t-.12);tl.to(sel,{scale:1,duration:.26,ease:"power2.out"},t);}
+const thumb=(k,t)=>tl.to("#thumb",{x:192*k,duration:1.1,ease:"power3.out"},t);
+// the whip cut of the reference: one smeared frame, a short white gap
+function whip(sel,t){tl.set(sel,{filter:"url(#hb)"},t);tl.set(["#whipL","#whipR"],{opacity:1},t);
+  tl.set(sel,{opacity:0,filter:"none"},t+F);tl.set(["#whipL","#whipR"],{opacity:0},t+F);}
+
+["#h1","#h2","#h3","#nm","#tg","#l3","#l4","#c1","#c2","#c3","#c4","#ab","#sb","#wm1"].forEach(q=>{document.querySelector(q).parentElement.style.overflow="visible";});
+const C=(t,r,b,l,k)=>`inset(${t}px ${r}px ${b}px ${l}px round ${k}px)`;
+// Chrome collapses a computed clip-path ("inset(0px round 70px)"), so every morph states its own start: fromTo, never to
+const morph=(a,b,t,d,e)=>tl.fromTo("#isl",{clipPath:a},{clipPath:b,duration:d,ease:e,immediateRender:false},t);
+/* ---------- bar 0 · the hook, one line per beat ---------- */
+blurWords("#h1",0,{o0:.5,y0:10,b0:6,d:.5}); blurWords("#h2",beat(0,1)-E); blurWords("#h3",beat(0,2)-E);
+tl.to("#emp",{color:"#FF5C28",duration:.22,ease:"power1.inOut"},beat(0,2)-.06);                         // "empty." lights on beat 2
+tl.to("#slot",{borderColor:"#FF5C28",duration:.25,ease:"power1.inOut"},beat(0,3)-E-.05);                 // the empty slot lights up on beat 3
+tl.fromTo("#hook",{opacity:1,y:0,filter:"blur(0px)"},{opacity:0,y:-36,filter:"blur(14px)",duration:.5,ease:"power2.in",immediateRender:false},B-.7);
+tl.to("#slot",{opacity:0,duration:.3,ease:"power2.inOut"},B-.25);   // the slot outline hands over to the pill
+
+/* ---------- bar 1 · the drop: the pill lands exactly on the downbeat ---------- */
+const S_pill=C(0,154,368,154,38), S_player=C(0,0,26,0,70), S_lyr=C(0,0,0,0,70), S_card=C(0,0,296,0,60), S_mic=C(0,11,348,11,48), S_isl=C(4,239,354,239,44), S_p2=C(0,200,384,200,30);
+const S_zero=C(38.5,384,406.5,384,0), S_dot=C(18.5,364,386.5,364,20);
+tl.set("#isl",{opacity:1},B-.95);
+morph(S_zero,S_dot,B-.95,.3,"power2.out");                          // a dot swells in the middle of the slot
+morph(S_dot,S_pill,B-.6,.6,"power3.out");                            // then it stretches sideways into the pill, arriving on the downbeat
+letterRise("#nm",B-.05,50,.045,.7);
+fadeUp("#tg",beat(1,1)-E,.6,18);                                          // b1
+ul("#ul1",beat(1,2)-E,.7);                                           // b2
+tl.fromTo("#isl",{scale:1},{scale:1.05,duration:.12,ease:"power2.out",transformOrigin:"50% 0%"},beat(1,3)-.08);   // b3: pulse
+tl.to("#isl",{scale:1,duration:.5,ease:"power3.out"},beat(1,3)+.02);
+out("#nm",beat(2,0)-.25,.4); out("#tg",beat(2,0)-.2,.35);
+
+/* ---------- the island's clip shapes (shell is 768 x 445, content sits inside it) ---------- */
+
+/* ---------- bar 2 · the click: the pill's own shell grows into the player ---------- */
+const tc=beat(2,1);
+tl.fromTo("#cur",{opacity:0},{opacity:1,duration:.25,ease:"none"},beat(1,3)+.1);
+tl.fromTo("#cur",{x:900,y:1220},{x:500,y:485,duration:tc-beat(1,3)-.2,ease:"power2.out"},beat(1,3)+.1);
+click("#cur",tc);
+tl.to("#cur",{x:640,y:700,opacity:0,duration:.5,ease:"power3.in"},tc+.55);
+morph(S_pill,S_player,tc+F,.95,"power3.out");
+tl.to("#i-pill",{opacity:0,duration:.25,ease:"none"},tc+.05);
+tl.to("#i-player",{opacity:1,duration:.45,ease:"power2.out"},tc+.15);
+// the rows build in one after another once the shell has room; then it plays: equalizer, progress, time ticking on the beats
+["#pl1","#pl2","#pl3","#pl4"].forEach((q,i)=>tl.fromTo(q,{opacity:0,y:12},{opacity:1,y:0,duration:.45,ease:"power3.out"},tc+.3+i*.07));
+(function(){let a=7; const rnd=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const init=[.98,.56,.23,.86,.89,.99,1], step=P/4; const els=[...document.querySelectorAll('.eqb')];
+  els.forEach((e,i)=>tl.set(e,{scaleY:init[i]},0));
+  for(let t=tc+.35;t<bar(3)-.1;t+=step){els.forEach(e=>tl.to(e,{scaleY:.2+.8*rnd(),duration:step,ease:"sine.inOut"},t));}})();
+tl.set("#pfill",{scaleX:.3744},0);
+tl.to("#pfill",{scaleX:.3744+3/199,duration:bar(3)-(tc+.3),ease:"none"},tc+.3);
+[[beat(2,2),1],[beat(2,3),2],[bar(3),3]].forEach(([t,k])=>{tl.set("#tl"+(k-1),{opacity:0},t);tl.set("#tl"+k,{opacity:1},t);tl.set("#tr"+(k-1),{opacity:0},t);tl.set("#tr"+k,{opacity:1},t);});
+tl.fromTo("#trk",{opacity:0},{opacity:1,duration:.3,ease:"none"},bar(2));
+rise("#l1",tc-E+.05,.75); fadeUp("#c1",tc-E+.2,.5);
+
+/* ---------- bar 3 · lyrics: the same shell grows taller, the lines scroll up one, then the real karaoke wipe ---------- */
+const t3=bar(3);
+fall("#l1",t3-E); out("#c1",t3-E+.04);
+morph(S_player,S_lyr,t3-E-.12,.6,"power2.inOut");
+tl.to("#i-player",{opacity:0,duration:.18,ease:"power2.in"},t3-E-.12);
+tl.to("#i-lyr",{opacity:1,duration:.35,ease:"power2.out"},t3-E+.08);
+const L=43;                                                        // one lyric line = 43 px: prev shifted up by L lines up with the next state
+tl.to("#ly-prev",{y:-L,opacity:0,duration:.55,ease:"power2.inOut"},t3-.08);
+tl.fromTo("#ly-dim",{y:L,opacity:0},{y:0,opacity:1,duration:.55,ease:"power2.inOut"},t3-.08);
+tl.fromTo("#kw",{y:L,opacity:0},{y:0,opacity:1,duration:.55,ease:"power2.inOut"},t3-.08);
+tl.fromTo("#l2",{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0 0% 0 0)",duration:.55,ease:"power2.out"},t3-E+.05); fadeUp("#c2",beat(3,1)-E,.5);
+thumb(1,t3);
+const S=31, edges=[35,230,412,527,687];
+const setEdge=e=>({x:e+S/2-768});
+tl.set("#kw",setEdge(edges[0]),0); tl.set("#kwi",{x:-(edges[0]+S/2-768)},0);
+for(let k=0;k<4;k++){const t=beat(3,k),d=P;
+  tl.fromTo("#kw",setEdge(edges[k]),{x:edges[k+1]+S/2-768,duration:d,ease:"none"},t);
+  tl.fromTo("#kwi",{x:-(edges[k]+S/2-768)},{x:-(edges[k+1]+S/2-768),duration:d,ease:"none"},t);}
+
+/* ---------- bar 4 · alerts: the shell shrinks into a notification ---------- */
+const t4=bar(4);
+fall("#l2",t4-E); out("#c2",t4-E+.04);
+morph(S_lyr,S_card,t4-.32,.7,"power3.inOut");
+tl.to("#i-lyr",{opacity:0,duration:.18,ease:"power2.in"},t4-.32);
+tl.to("#i-card",{opacity:1,duration:.35,ease:"power2.out"},t4-.05);
+tl.fromTo("#card-ic",{opacity:0,scale:.8,transformOrigin:"50% 50%"},{opacity:1,scale:1,duration:.45,ease:"power3.out"},t4+.1);
+tl.fromTo("#card-n",{opacity:0,y:10},{opacity:1,y:0,duration:.4,ease:"power3.out"},t4+.18);
+tl.fromTo("#card-m",{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0 0% 0 0)",duration:.55,ease:"power2.out"},t4+.28);
+tl.fromTo("#card-t",{opacity:0},{opacity:1,duration:.4,ease:"power2.out"},t4+.4);
+thumb(2,t4);
+tl.fromTo("#l3",{opacity:0,y:-40},{opacity:1,y:0,duration:.5,ease:"power3.out"},t4-E+.15); fadeUp("#c3",beat(4,1)-E,.5);
+
+/* ---------- bar 5 · privacy: the notification becomes the microphone pill, then folds into the small island; a dot appears beside it ---------- */
+const t5=bar(5);
+out("#l3",t5-E); out("#c3",t5-E+.04);
+morph(S_card,S_mic,t5-.4,.6,"power3.inOut");
+tl.to("#i-card",{opacity:0,duration:.18,ease:"power2.in"},t5-.4);
+tl.to("#pv-pill",{opacity:1,duration:.3,ease:"power2.out"},t5-.18);
+tl.fromTo("#l4",{opacity:0,scale:1.04,filter:"blur(12px)"},{opacity:1,scale:1,filter:"blur(0px)",duration:.6,ease:"power3.out",transformOrigin:"0% 50%"},t5-E+.05); thumb(3,t5);
+const t51=beat(5,1);
+morph(S_mic,S_isl,t51-E,.45,"power3.inOut");
+tl.to("#pv-pill",{opacity:0,duration:.25,ease:"none"},t51-E);
+tl.to("#pv-isl",{opacity:1,duration:.25,ease:"power2.out"},t51-E+.2);
+fadeUp("#c4",t51-E+.1,.5);
+const t52=beat(5,2);
+tl.set("#pv-dot",{opacity:1},t52-.02);
+tl.fromTo("#pv-dot",{scale:0},{scale:1,duration:.55,ease:"power3.out",transformOrigin:"50% 50%"},t52-.02);
+tl.fromTo("#ring1",{opacity:.9,scale:.8},{opacity:0,scale:2.6,duration:.9,ease:"power2.out",transformOrigin:"50% 50%",immediateRender:false},t52);
+tl.fromTo("#ring2",{opacity:.9,scale:.8},{opacity:0,scale:2.6,duration:.9,ease:"power2.out",transformOrigin:"50% 50%",immediateRender:false},beat(5,3));
+
+/* ---------- bar 6 · the number ---------- */
+const t6=bar(6);
+out("#l4",t6-E); out("#c4",t6-E+.04);
+["#trk","#pv-dot"].forEach(s=>tl.to(s,{opacity:0,duration:.35,ease:"power2.inOut"},t6-E-.1));
+// the same island rises and shrinks into the About scene's pill
+morph(S_isl,S_p2,t6-E-.15,.7,"power3.inOut"); tl.to("#isl",{y:-50,duration:.7,ease:"power3.inOut"},t6-E-.15);
+tl.to("#pv-isl",{opacity:0,duration:.3,ease:"none"},t6-E-.1);
+tl.fromTo("#i-pill",{opacity:0,scale:.8},{opacity:1,scale:.8,duration:.35,ease:"power2.out",transformOrigin:"50% 0%"},t6-E+.1);
+[["#b1",-70,-70],["#b2",70,-70],["#b3",-70,70],["#b4",70,70]].forEach(([s,dx,dy])=>{
+  tl.fromTo(s,{opacity:0,x:dx,y:dy,scale:1.25},{opacity:1,x:0,y:0,scale:1,duration:.55,ease:"power3.out",transformOrigin:"50% 50%"},t6-E+["#b1","#b2","#b4","#b3"].indexOf(s)*.07);});
+tl.fromTo("#ab",{opacity:0,x:-40},{opacity:1,x:0,duration:.7,ease:"power3.out"},beat(6,1)-E);
+const t62=beat(6,2);
+rise("#nb",beat(6,1)-E-.12,.8);
+tl.set(["#n1","#n2"],{opacity:1,yPercent:100},0);
+tl.to("#n0",{yPercent:-100,duration:.4,ease:"power3.inOut"},t62-.8); tl.to("#n1",{yPercent:0,duration:.4,ease:"power3.inOut"},t62-.8);
+tl.to("#n1",{yPercent:-100,duration:.36,ease:"power3.out"},t62-.3); tl.to("#n2",{yPercent:0,duration:.36,ease:"power3.out"},t62-.3);
+tl.fromTo("#hlb",{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0 0% 0 0)",duration:.5,ease:"power2.out"},t62);
+fadeUp("#sb",beat(6,1)-E+.2,.5);
+
+/* ---------- the cut into the ending: smear, white breath ---------- */
+out("#ab",bar(7)-.05,.4); fall("#nb",bar(7)-.05,.4); out("#sb",bar(7)-.05,.4);
+["#b1","#b2","#b3","#b4"].forEach((x,i)=>tl.to(x,{opacity:0,scale:.9,duration:.35,ease:"power2.inOut",transformOrigin:"50% 50%"},bar(7)-.45+i*.05));
+// the island travels down and shrinks to the logo's black pill (shared element)
+tl.to("#isl",{x:-31,y:78,scaleX:.34,scaleY:.92,transformOrigin:"384px 30.5px",duration:.65,ease:"power3.inOut"},bar(7)-.5);
+tl.to("#isl",{opacity:0,duration:.18,ease:"none"},bar(7)+.1);
+// the brackets are inside #sA and go with it
+
+/* ---------- bar 7 · the end ---------- */
+const t7=bar(7);
+// the logo builds itself: tile, sun rises from behind the pill, the pill lets go of a drop (goo filter), like the app icon is drawn
+tl.fromTo("#ic-bg",{opacity:0,scale:.82,svgOrigin:"256 256"},{opacity:1,scale:1,svgOrigin:"256 256",duration:.6,ease:"power3.out"},t7-.15);
+tl.fromTo("#ic-goo",{opacity:0},{opacity:1,duration:.14,ease:"none"},t7+.02);
+tl.fromTo("#ic-sun",{opacity:0,y:120},{opacity:1,y:0,duration:.8,ease:"power3.out"},t7+.1);
+tl.fromTo("#ic-d",{x:-123},{x:0,duration:.85,ease:"power3.out"},t7+.2);
+tl.fromTo("#ic-n",{x:-72},{x:0,duration:.85,ease:"power3.out"},t7+.2);
+tl.fromTo("#iring",{opacity:.7,scale:.6},{opacity:0,scale:1.5,duration:.8,ease:"power2.out",transformOrigin:"50% 50%",immediateRender:false},t7+.02);
+tl.fromTo("#wm1",{opacity:0,y:30,filter:"blur(16px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.7,ease:"power3.out"},t7+.1);
+tl.fromTo("#btn",{opacity:0,scale:.92,y:46},{opacity:1,scale:1,y:0,duration:.75,ease:"power3.out",transformOrigin:"50% 50%"},t7+.1);
+rise("#os1",t7+.08,.7);
+const tcl=beat(7,1);
+tl.fromTo("#cur2",{opacity:0},{opacity:1,duration:.25,ease:"none"},beat(7,0)+.1);
+tl.fromTo("#cur2",{x:360,y:520},{x:0,y:0,duration:tcl-beat(7,0)-.15,ease:"power2.out"},beat(7,0)+.1);
+click("#cur2",tcl);
+tl.to("#btn",{backgroundColor:"#FF5C28",duration:.14,ease:"none"},tcl);
+["#icon","#wm1","#btn","#os1","#cur2"].forEach(s=>tl.to(s,{opacity:0,duration:.2,ease:"none"},bar(8)-.2));
+window.__timelines["main"]=tl;
+tl.seek(0);
+</script>
+</body>
+</html>
