@@ -67,24 +67,19 @@ pub fn smooth(t: f32) -> f32 {
 }
 
 // ---------- CSS-style transitions ----------
-// CSS-style transitions: `Tween::go(target, now, seconds, delay, curve)` is like changing a property that has `transition: ... cubic-bezier(...)`.
+// The Electron version animated with CSS `transition: width .5s cubic-bezier(...)`. These are the same thing, so the motion
+// has the same speed and the same overshoot.
 
 #[derive(Clone, Copy, Debug)]
 pub struct Curve(pub f32, pub f32, pub f32, pub f32);
 
 pub const EASE: Curve = Curve(0.25, 0.1, 0.25, 1.0);
+/// the iPhone-like bounce used for most things
+pub const SPRING: Curve = Curve(0.34, 1.35, 0.5, 1.0);
+pub const W_EXPAND: Curve = Curve(0.3, 1.2, 0.45, 1.0);
+pub const H_EXPAND: Curve = Curve(0.34, 1.4, 0.5, 1.0);
 /// "sucked in": the island collapses with this
 pub const SUCK: Curve = Curve(0.55, 0.0, 0.3, 1.0);
-
-// The island's own curves. None of them leaves 0..1, so nothing goes past where it is going and comes back.
-/// power3.out: the default for anything that arrives
-pub const OUT3: Curve = Curve(0.215, 0.61, 0.355, 1.0);
-/// power4.out: a longer, calmer landing for the big shape changes
-pub const OUT4: Curve = Curve(0.165, 0.84, 0.44, 1.0);
-/// power2.in: short exits
-pub const IN2: Curve = Curve(0.55, 0.085, 0.68, 0.53);
-/// power3.inOut: a shape that changes from one form to another
-pub const INOUT3: Curve = Curve(0.645, 0.045, 0.355, 1.0);
 
 /// y for a given x on a cubic-bezier easing curve (the same maths a browser uses)
 pub fn bezier(c: Curve, x: f32) -> f32 {
