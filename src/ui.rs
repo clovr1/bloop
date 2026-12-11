@@ -1,7 +1,7 @@
 //! The island itself: its state, its springs and how it is drawn. Nothing in here knows about Windows,
 //! so the whole look can be rendered (and tested) anywhere.
 
-use crate::anim::{clamp01, lerp, smooth, Curve, Tween, EASE, H_EXPAND, SPRING, SUCK, W_EXPAND};
+use crate::anim::{clamp01, lerp, smooth, Curve, Tween, EASE, INOUT3, OUT3, OUT4, SUCK};
 use crate::gfx::{self, Fonts, Weight};
 use crate::lyrics::{self, Found, Line};
 use crate::settings::{MaxMode, Settings};
@@ -1128,7 +1128,7 @@ impl Ui {
         if on != self.privacy_on {
             self.privacy_on = on;
             let now = self.t;
-            self.privacy_k.go(if on { 1.0 } else { 0.0 }, now, 0.5, 0.0, SPRING);
+            self.privacy_k.go(if on { 1.0 } else { 0.0 }, now, 0.5, 0.0, OUT3);
         }
     }
 
@@ -1372,7 +1372,7 @@ impl Ui {
             (true, Mode::Card) => 4.0,
             _ => 0.0,
         };
-        self.pad.go(pad, self.t, 0.5, 0.0, SPRING);
+        self.pad.go(pad, self.t, 0.5, 0.0, OUT3);
         self.lyr_k.go(if self.lyr_view() { 1.0 } else { 0.0 }, self.t, 0.4, 0.0, EASE);
         if self.mode() == Mode::Open {
             self.open_k.jump(1.0);
@@ -1381,30 +1381,24 @@ impl Ui {
         }
         let has_content = self.media.active && matches!(self.mode(), Mode::Play | Mode::Open);
         self.content.go(if has_content { 1.0 } else { 0.0 }, self.t, 0.25, 0.0, EASE);
-        // growing uses the bouncy curves; shrinking is "sucked in" (ease in, out, faster)
+        // One shape: width, height, corners and position always move together on the same curve and the same time, so the island
+        // changes form like one piece of water. Nothing overshoots. Growing lands softly; shrinking is "sucked in", a little faster.
         let now = self.t;
         let shrink = w < self.w.target - 0.5 || h < self.h.target - 0.5;
         let line_pill = self.mode() == Mode::Play && self.lyric_line_active() && !self.line_text.is_empty();
-        if line_pill {
-            // the pill follows the lyric: a calmer curve while it stretches / shrinks from line to line
-            self.w.go(w, now, 0.55, 0.0, Curve(0.25, 1.06, 0.4, 1.0));
-            self.h.go(h, now, 0.60, 0.03, H_EXPAND);
-            self.rt.go(rt, now, 0.60, 0.0, SPRING);
-            self.rb.go(rb, now, 0.60, 0.0, SPRING);
-            self.y.go(y, now, 0.50, 0.0, SPRING);
+        let (dur, curve) = if line_pill {
+            // the pill follows the lyric: it stretches from line to line
+            (0.55, INOUT3)
         } else if shrink {
-            self.w.go(w, now, 0.36, 0.0, SUCK);
-            self.h.go(h, now, 0.40, 0.0, SUCK);
-            self.rt.go(rt, now, 0.40, 0.0, SUCK);
-            self.rb.go(rb, now, 0.40, 0.0, SUCK);
-            self.y.go(y, now, 0.40, 0.0, SUCK);
+            (0.40, SUCK)
         } else {
-            self.w.go(w, now, 0.50, 0.0, W_EXPAND);
-            self.h.go(h, now, 0.60, 0.03, H_EXPAND);
-            self.rt.go(rt, now, 0.60, 0.0, SPRING);
-            self.rb.go(rb, now, 0.60, 0.0, SPRING);
-            self.y.go(y, now, 0.50, 0.0, SPRING);
-        }
+            (0.60, OUT4)
+        };
+        self.w.go(w, now, dur, 0.0, curve);
+        self.h.go(h, now, dur, 0.0, curve);
+        self.rt.go(rt, now, dur, 0.0, curve);
+        self.rb.go(rb, now, dur, 0.0, curve);
+        self.y.go(y, now, dur, 0.0, curve);
         // tucked away: only the resting island hides; cards and the open player stay
         let hide = matches!(self.mode(), Mode::Idle | Mode::Play)
             && self.concealed()
@@ -1413,13 +1407,13 @@ impl Ui {
             self.tuck.go(1.0, now, 0.45, 0.0, Curve(0.5, 0.0, 0.8, 0.3));
             self.tuck_a.go(1.0, now, 0.28, 0.12, EASE);
         } else {
-            self.tuck.go(0.0, now, 0.45, 0.0, SPRING);
+            self.tuck.go(0.0, now, 0.45, 0.0, OUT3);
             self.tuck_a.go(0.0, now, 0.22, 0.0, EASE);
         }
         let split = self.bubble.is_some() && matches!(self.mode(), Mode::Play | Mode::Open);
-        self.shift.go(if split { -24.0 } else { 0.0 }, now, 0.85, 0.0, SPRING);
+        self.shift.go(if split { -24.0 } else { 0.0 }, now, 0.85, 0.0, OUT3);
         if split {
-            self.bubble_k.go(1.0, now, 1.05, 0.0, Curve(0.34, 1.5, 0.5, 1.0));
+            self.bubble_k.go(1.0, now, 0.8, 0.0, OUT3);
         } else {
             self.bubble_k.go(0.0, now, 0.58, 0.0, Curve(0.5, 0.0, 0.9, 0.4));
         }
@@ -2163,7 +2157,7 @@ impl Ui {
 
     /// The mouse went up: the click happens if it is still on what it went down on (a drag of the bar seeks to where it ends).
     pub fn mouse_up(&mut self, px: f32, py: f32) -> Hit {
-        self.press_pill.go(0.0, self.t, 0.35, 0.0, SPRING);
+        self.press_pill.go(0.0, self.t, 0.35, 0.0, OUT3);
         let down = self.down.take();
         if let Some(f) = self.vol_drag.take() {
             self.vol_req = Some(f);
