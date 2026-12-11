@@ -16,8 +16,6 @@ pub const TOP: f32 = 10.0;
 
 /// the slim notch under a maximized window (a real notch is wide and low)
 const NOTCH_W: f32 = 196.0;
-/// the space on the left and right of a notification card's content: the same on both sides
-const CARD_PAD: f32 = 18.0;
 const BUBBLE_SECS: f32 = 7.0;
 
 #[derive(Clone, Default, Debug)]
@@ -2403,7 +2401,7 @@ impl Ui {
             let ewidth = 4.0 * ebw + 3.0 * egap;
             self.eq(x0 + w - eright - ewidth, y0 + h / 2.0 + eh / 2.0, ebw, egap, eh, 4, a_mini, playing);
             let a_wide = smooth((p_open - 0.5) / 0.5) * clamp01((0.5 - self.lyr_k.x) / 0.5);
-            self.eq(x0 + w - 26.0 - 39.0, y0 + 52.0 + 13.0, 3.0, 3.0, 26.0, 7, a_wide, playing);
+            self.eq(x0 + w - 26.0 - 39.0, y0 + 24.0 + 26.0, 3.0, 3.0, 26.0, 7, a_wide, playing);
 
             // lyrics on: the pill shows the line that is being sung
             if self.lyric_line_active() && !self.line_text.is_empty() && self.mode() == Mode::Play {
@@ -2508,23 +2506,23 @@ impl Ui {
             return;
         }
         let s = self.scale;
-        self.draw_icon(icon, name, x0 + CARD_PAD, y0 + 14.0, 42.0, 11.0, a);
-        let tx = x0 + CARD_PAD + 42.0 + 12.0;
+        self.draw_icon(icon, name, x0 + 16.0, y0 + 14.0, 42.0, 11.0, a);
+        let tx = x0 + 71.0;
         let label = if count > 1 { format!("+{}", count - 1) } else { "now".to_string() };
         let lw = self.fonts.measure(Weight::Regular, &label, 12.0 * s);
-        // the text column ends where the "now" label begins (the two sit side by side, 12px apart)
-        let max_w = (x0 + w - CARD_PAD - 12.0) - tx - lw / s;
+        // the text column ends where the "now" label begins (the two sit side by side, 13px apart)
+        let max_w = (x0 + w - 20.0 - 13.0) - tx - lw / s;
         let title = self.fonts.fit(Weight::Semibold, title, 15.0 * s, max_w * s);
         let body = self.fonts.fit(Weight::Regular, body, 13.0 * s, max_w * s);
-        self.fonts.draw(&mut self.pm, Weight::Semibold, &title, tx * s, (y0 + 30.0) * s, 15.0 * s, WHITE, a);
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &title, tx * s, (y0 + 32.0) * s, 15.0 * s, WHITE, a);
         if lines.len() > 1 && h > 78.0 {
             for (i, l) in lines.iter().enumerate() {
-                self.fonts.draw(&mut self.pm, Weight::Regular, l, tx * s, (y0 + 49.0 + 17.0 * i as f32) * s, 13.0 * s, [142, 142, 147], a);
+                self.fonts.draw(&mut self.pm, Weight::Regular, l, tx * s, (y0 + 51.0 + 17.0 * i as f32) * s, 13.0 * s, [142, 142, 147], a);
             }
         } else {
-            self.fonts.draw(&mut self.pm, Weight::Regular, &body, tx * s, (y0 + 49.0) * s, 13.0 * s, [142, 142, 147], a);
+            self.fonts.draw(&mut self.pm, Weight::Regular, &body, tx * s, (y0 + 51.0) * s, 13.0 * s, [142, 142, 147], a);
         }
-        self.fonts.draw(&mut self.pm, Weight::Regular, &label, (x0 + w - CARD_PAD) * s - lw, (y0 + 30.0) * s, 12.0 * s, [124, 124, 130], a);
+        self.fonts.draw(&mut self.pm, Weight::Regular, &label, (x0 + w - 20.0) * s - lw, (y0 + 27.0) * s, 12.0 * s, [99, 99, 102], a);
     }
 
     /// The slim status pill: icon and name on the left, On / Off (or the battery level) on the right.
