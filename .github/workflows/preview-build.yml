@@ -1,0 +1,25 @@
+# Builds Bloop.exe on Windows for every push to a v2-* branch and keeps it as a download on the run's page (Actions -> the run -> Artifacts),
+# so a work in progress can be tried without installing Rust. It is not a release: nothing is published and the updater never sees it.
+name: preview-build
+on:
+  push:
+    branches: ["v2-*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --bin island
+      - name: Name the file
+        shell: pwsh
+        run: Copy-Item target/release/island.exe Bloop-preview.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bloop-preview
+          path: Bloop-preview.exe
+          retention-days: 14
