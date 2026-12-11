@@ -1,5 +1,5 @@
 //! The pictures for the website (site/img/*.png), drawn by the real island and settings window. Run: cargo run --release --bin sitepics
-use island::panel::Panel;
+use island::panel_ring::Panel;
 use island::settings::Settings;
 use island::ui::{ArtData, MediaInfo, NotifData, StatusData, Ui, TOP, W};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
@@ -141,7 +141,7 @@ fn main() {
         }
         p.render();
         if page == 0 {
-            if let Some((x, y)) = p.center_of(island::panel::Id::Autostart) {
+            if let Some((x, y)) = p.center_of(island::panel_ring::Id::Autostart) {
                 println!("{name}: Start with Windows is at {x:.0},{y:.0}");
             }
         }

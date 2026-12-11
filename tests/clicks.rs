@@ -1,5 +1,5 @@
 //! Real mouse clicks (move, press, release, with pictures drawn in between) on every label, tab and button.
-use island::panel::{Act, Id, Panel};
+use island::panel_ring::{Act, Id, Panel};
 use island::settings::Settings;
 
 fn wait_card(p: &mut Panel) {

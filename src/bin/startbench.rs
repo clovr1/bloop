@@ -1,5 +1,5 @@
 //! How long does the settings window take to appear, and what does a picture cost while it is used? Run: cargo run --release --bin startbench
-use island::panel::{Id, Panel};
+use island::panel_ring::{Id, Panel};
 use island::settings::Settings;
 use std::time::Instant;
 

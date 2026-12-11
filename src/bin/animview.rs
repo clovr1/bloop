@@ -1,5 +1,5 @@
 //! Frames in the middle of the window's animations (a page change, a toggle, a slider drag, the logo burst, a theme fade).
-use island::panel::{Id, Panel};
+use island::panel_ring::{Id, Panel};
 use island::settings::Settings;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 

@@ -5,6 +5,7 @@ pub mod gfx;
 pub mod glyphs;
 pub mod lyrics;
 pub mod panel;
+pub mod panel_ring;
 pub mod settings;
 pub mod svgpath;
 pub mod sysicons;

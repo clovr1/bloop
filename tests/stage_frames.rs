@@ -1,5 +1,5 @@
 //! The settings window draws only what moved (the live island on its stage): that must look exactly like drawing everything again.
-use island::panel::Panel;
+use island::panel_ring::Panel;
 use island::settings::Settings;
 
 #[test]

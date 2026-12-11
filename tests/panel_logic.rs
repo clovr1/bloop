@@ -1,4 +1,4 @@
-use island::panel::{Act, Id, Panel};
+use island::panel_ring::{Act, Id, Panel};
 use island::settings::{MaxMode, Settings};
 
 fn panel() -> Panel {

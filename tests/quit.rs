@@ -1,5 +1,5 @@
 //! The Quit button in the top bar: one press asks, only "Yes" quits, anything else puts the question away.
-use island::panel::{Act, Id, Panel};
+use island::panel_ring::{Act, Id, Panel};
 use island::settings::Settings;
 
 fn panel() -> Panel {

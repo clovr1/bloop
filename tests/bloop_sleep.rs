@@ -1,5 +1,5 @@
 //! Bloop (the pill in the settings window) falls asleep when the mouse is still for 20 seconds, and wakes with a start when it moves.
-use island::panel::Panel;
+use island::panel_ring::Panel;
 use island::settings::Settings;
 
 fn run(p: &mut Panel, secs: f32) {

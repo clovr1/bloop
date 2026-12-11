@@ -1,5 +1,5 @@
 //! How long does a frame of the settings window take? (full redraw vs. only the live island)
-use island::panel::Panel;
+use island::panel_ring::Panel;
 use island::settings::Settings;
 use std::time::Instant;
 
@@ -111,7 +111,7 @@ fn main() {
         p.tick(1.0 / 60.0);
         let _ = p.frame();
     }
-    let _ = p.press(island::panel::Id::Theme(3));
+    let _ = p.press(island::panel_ring::Id::Theme(3));
     let (mut worst, mut sum, mut n) = (0.0f64, 0.0f64, 0);
     for _ in 0..40 {
         p.tick(1.0 / 60.0);

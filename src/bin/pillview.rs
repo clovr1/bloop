@@ -1,5 +1,5 @@
 //! Bloop as a pill at home (awake, asleep, waking in steps) and as a bubble peeking from a card. Run: cargo run --release --bin pillview <folder>
-use island::panel::Panel;
+use island::panel_ring::Panel;
 use island::settings::Settings;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 

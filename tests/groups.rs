@@ -1,5 +1,5 @@
 //! The pages' small planets: a page's settings come in groups, one card for the open group.
-use island::panel::{Act, Id, Panel};
+use island::panel_ring::{Act, Id, Panel};
 use island::settings::Settings;
 
 fn panel() -> Panel {

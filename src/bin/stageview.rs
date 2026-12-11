@@ -1,5 +1,5 @@
 //! The settings window's stage in a few situations. Run: cargo run --release --bin stageview <folder>
-use island::panel::{Id, Panel};
+use island::panel_ring::{Id, Panel};
 use island::settings::Settings;
 
 fn run(p: &mut Panel, secs: f32) {

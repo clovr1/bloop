@@ -1,5 +1,5 @@
 //! Draws the settings window to PNG files (to look at the design without Windows).
-use island::panel::{Id, Panel, PAGES};
+use island::panel_ring::{Id, Panel, PAGES};
 use island::settings::Settings;
 
 fn run(p: &mut Panel, secs: f32) {

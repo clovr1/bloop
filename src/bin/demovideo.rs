@@ -1,6 +1,6 @@
 //! Frames of a scripted tour of the settings window (the real drawing code, a pretend mouse). Run: cargo run --release --bin demovideo <folder>
 //! then: ffmpeg -framerate 30 -i <folder>/f%04d.png -c:v libx264 -pix_fmt yuv420p demo.mp4
-use island::panel::{Id, Panel};
+use island::panel_ring::{Id, Panel};
 use island::settings::Settings;
 use tiny_skia::{FillRule, Paint, PathBuilder, Stroke, Transform};
 

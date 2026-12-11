@@ -1,5 +1,5 @@
 //! The settings window in each look, side by side. Run: cargo run --release --bin themeview <folder>
-use island::panel::{Id, Panel, THEMES};
+use island::panel_ring::{Id, Panel, THEMES};
 use island::settings::Settings;
 
 fn main() {

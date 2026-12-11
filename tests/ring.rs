@@ -1,5 +1,5 @@
 //! The labels go round Bloop slowly, and stop while the mouse is on one.
-use island::panel::{Id, Panel};
+use island::panel_ring::{Id, Panel};
 use island::settings::Settings;
 
 fn run(p: &mut Panel, secs: f32) {

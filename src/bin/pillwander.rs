@@ -1,5 +1,5 @@
 //! Bloop with no mouse about: his eyes wander by themselves. Run: cargo run --release --bin pillwander <folder>
-use island::panel::Panel;
+use island::panel_ring::Panel;
 use island::settings::Settings;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
