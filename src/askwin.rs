@@ -10,6 +10,7 @@
 
 use crate::ask::{self, AskError};
 use crate::net;
+use crate::panel::KeyStatus;
 use crate::settings::{AskProvider, AskScope};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -75,6 +76,64 @@ fn unprotect(cipher: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+/// What the last check of each service's key found (Gemini, Claude). Only for this run of Bloop: a key is checked again when asked.
+static CHECKED: Mutex<[Option<KeyStatus>; 2]> = Mutex::new([None, None]);
+
+fn slot(p: AskProvider) -> usize {
+    matches!(p, AskProvider::Claude) as usize
+}
+
+/// What is known about the key of this service: none, saved, being checked, accepted, refused.
+pub fn key_status(p: AskProvider) -> KeyStatus {
+    if !has_key(p) {
+        return KeyStatus::NotSet;
+    }
+    CHECKED.lock().ok().and_then(|c| c[slot(p)]).unwrap_or(KeyStatus::Saved)
+}
+
+fn set_checked(p: AskProvider, st: Option<KeyStatus>) {
+    if let Ok(mut c) = CHECKED.lock() {
+        c[slot(p)] = st;
+    }
+}
+
+/// Delete the saved key (and what was known about it).
+pub fn delete_key(p: AskProvider) {
+    if let Some(path) = key_path(p) {
+        let _ = std::fs::remove_file(path);
+    }
+    set_checked(p, None);
+}
+
+/// Ask the service, in the background, whether it accepts the key (a request for the list of models: no picture, no question, only the
+/// key). The window is told with WM_ASK (wparam 1) when the answer is in; `key_status` then tells it.
+pub fn check_key(hwnd: isize, p: AskProvider) {
+    if !has_key(p) {
+        return;
+    }
+    set_checked(p, Some(KeyStatus::Checking));
+    let _ = std::thread::Builder::new().name("ask-key".into()).spawn(move || {
+        let st = match load_key(p) {
+            None => KeyStatus::Rejected,
+            Some(key) => {
+                let path = match p {
+                    AskProvider::Gemini => "/v1beta/models?pageSize=1",
+                    AskProvider::Claude => "/v1/models?limit=1",
+                };
+                match net::request("GET", p.host(), path, &p.headers(&key), &[], 200_000) {
+                    Some((200, _)) | Some((429, _)) => KeyStatus::Active,
+                    Some((400, _)) | Some((401, _)) | Some((403, _)) => KeyStatus::Rejected,
+                    _ => KeyStatus::NoConnection,
+                }
+            }
+        };
+        set_checked(p, Some(st));
+        unsafe {
+            let _ = PostMessageW(HWND(hwnd as *mut _), WM_ASK, WPARAM(1), LPARAM(0));
+        }
+    });
+}
+
 /// Is there a key saved for this service? (Only whether: the key itself stays in this file.)
 pub fn has_key(p: AskProvider) -> bool {
     key_path(p).map(|f| f.is_file()).unwrap_or(false)
@@ -108,6 +167,7 @@ pub fn key_from_clipboard(p: AskProvider) -> Result<(), &'static str> {
         let _ = std::fs::create_dir_all(dir);
     }
     std::fs::write(path, sealed).map_err(|_| "Could not save the key")?;
+    set_checked(p, None);
     let _ = clear_clipboard();
     Ok(())
 }

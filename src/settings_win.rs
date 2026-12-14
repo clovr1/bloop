@@ -62,6 +62,8 @@ pub enum Action {
     InstallFile,
     /// "Use key from clipboard" (Ask screen), for this provider
     AskKey(crate::settings::AskProvider),
+    AskKeyCheck(crate::settings::AskProvider),
+    AskKeyDelete(crate::settings::AskProvider),
 }
 
 /// Where the window reports its changes to (set once by the main window).
@@ -89,7 +91,7 @@ pub fn set_update_status(text: &str, ready: bool) {
 
 /// Show which Ask screen keys are saved (the keys themselves never reach the window).
 pub fn refresh_ask_keys() {
-    let (g, c) = (crate::askwin::has_key(crate::settings::AskProvider::Gemini), crate::askwin::has_key(crate::settings::AskProvider::Claude));
+    let (g, c) = (crate::askwin::key_status(crate::settings::AskProvider::Gemini), crate::askwin::key_status(crate::settings::AskProvider::Claude));
     with_win(|w| {
         w.panel.set_ask_keys(g, c);
         w.draw();
@@ -253,7 +255,7 @@ pub fn open(current: &Settings, autostart: bool, icon: Option<HICON>) {
         let _ = GetClientRect(hwnd, &mut cr);
         let (pw, ph) = ((cr.right - cr.left).max(2), (cr.bottom - cr.top).max(2));
         let mut panel = Panel::new(scale, current.clone(), autostart, (pw as u32, ph as u32));
-        panel.set_ask_keys(crate::askwin::has_key(crate::settings::AskProvider::Gemini), crate::askwin::has_key(crate::settings::AskProvider::Claude));
+        panel.set_ask_keys(crate::askwin::key_status(crate::settings::AskProvider::Gemini), crate::askwin::key_status(crate::settings::AskProvider::Claude));
         let (st, ready) = STATUS.with(|s| s.borrow().clone());
         if !st.is_empty() {
             panel.set_status(&st, ready);
@@ -293,6 +295,8 @@ fn handle_act(act: Act) {
         Act::Quit => emit(Action::Quit),
         Act::InstallFile => emit(Action::InstallFile),
         Act::AskKey(p) => emit(Action::AskKey(p)),
+        Act::AskKeyCheck(p) => emit(Action::AskKeyCheck(p)),
+        Act::AskKeyDelete(p) => emit(Action::AskKeyDelete(p)),
     }
 }
 

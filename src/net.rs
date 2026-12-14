@@ -98,6 +98,11 @@ pub fn get_limit(host: &str, path: &str, limit: usize) -> Option<Vec<u8>> {
 /// returned too (the caller says what it means); None only when there was no answer at all (offline, timeout, a broken connection).
 /// Nothing about the request is logged here: the body is a picture of the screen and the headers hold a key.
 pub fn post_json(host: &str, path: &str, headers: &[(&str, String)], body: &[u8], limit: usize) -> Option<(u32, Vec<u8>)> {
+    request("POST", host, path, headers, body, limit)
+}
+
+/// The same with any method; an empty `body` sends none (a GET).
+pub fn request(method: &str, host: &str, path: &str, headers: &[(&str, String)], body: &[u8], limit: usize) -> Option<(u32, Vec<u8>)> {
     unsafe {
         let session = WinHttpOpen(w!("DynamicIslandNative/1.0"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
         if session.is_null() {
@@ -112,7 +117,8 @@ pub fn post_json(host: &str, path: &str, headers: &[(&str, String)], body: &[u8]
                 return None;
             }
             let p = wide(path);
-            let req = WinHttpOpenRequest(conn, w!("POST"), PCWSTR(p.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
+            let m = wide(method);
+            let req = WinHttpOpenRequest(conn, PCWSTR(m.as_ptr()), PCWSTR(p.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
             if req.is_null() {
                 let _ = WinHttpCloseHandle(conn);
                 return None;
@@ -121,7 +127,8 @@ pub fn post_json(host: &str, path: &str, headers: &[(&str, String)], body: &[u8]
             let result = (|| {
                 let head: Vec<u16> = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>().encode_utf16().collect();
                 let len = body.len() as u32;
-                WinHttpSendRequest(req, Some(&head), Some(body.as_ptr() as *const _), len, len, 0).ok()?;
+                let optional = if body.is_empty() { None } else { Some(body.as_ptr() as *const _) };
+                WinHttpSendRequest(req, Some(&head), optional, len, len, 0).ok()?;
                 let t_sent = t0.elapsed().as_millis();
                 WinHttpReceiveResponse(req, std::ptr::null_mut()).ok()?;
                 // (numbers only: how long the request took to go out, and how long the service took to start answering)

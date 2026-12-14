@@ -1235,14 +1235,32 @@ fn on_settings_action(a: Action) {
         Action::Install => install_update(),
         Action::AskKey(p) => {
             let r = askwin::key_from_clipboard(p);
-            settings_win::refresh_ask_keys();
-            if let Err(why) = r {
-                with_app(|a| {
-                    a.ui.ask_failed(why);
-                    a.present();
-                    a.kick();
-                });
+            match r {
+                // a new key is tried out at once, so the window can say whether the service accepts it
+                Ok(()) => {
+                    if let Some(h) = with_app(|a| a.hwnd.0 as isize) {
+                        askwin::check_key(h, p);
+                    }
+                }
+                Err(why) => {
+                    with_app(|a| {
+                        a.ui.ask_failed(why);
+                        a.present();
+                        a.kick();
+                    });
+                }
             }
+            settings_win::refresh_ask_keys();
+        }
+        Action::AskKeyCheck(p) => {
+            if let Some(h) = with_app(|a| a.hwnd.0 as isize) {
+                askwin::check_key(h, p);
+            }
+            settings_win::refresh_ask_keys();
+        }
+        Action::AskKeyDelete(p) => {
+            askwin::delete_key(p);
+            settings_win::refresh_ask_keys();
         }
         Action::InstallFile => {
             if let Some(path) = pick_exe() {
@@ -1347,6 +1365,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             }
             WM_HOTKEY if wp.0 as i32 == ASK_HOTKEY_ID => {
                 with_app(|a| a.ask_hotkey(false));
+                return LRESULT(0);
+            }
+            // (wparam 1: a key check is done, the settings window shows what it found)
+            WM_ASK if wp.0 == 1 => {
+                settings_win::refresh_ask_keys();
                 return LRESULT(0);
             }
             WM_ASK => {

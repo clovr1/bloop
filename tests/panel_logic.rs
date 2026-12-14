@@ -148,8 +148,11 @@ fn ask_screen_page_changes_only_what_it_says() {
     assert!(p.press(Id::AskScope(1)).is_none());
     // the key button asks the window for the clipboard, it changes no setting
     assert!(matches!(p.press(Id::AskKey), Some(Act::AskKey(AskProvider::Claude))), "the key is for the provider that is chosen");
-    p.set_ask_keys(false, true);
+    p.set_ask_keys(island::panel::KeyStatus::NotSet, island::panel::KeyStatus::Active);
     p.render();
+    // while a key is saved there are two more buttons: check it and remove it (each for the provider that is chosen)
+    assert!(matches!(p.press(Id::AskKeyCheck), Some(Act::AskKeyCheck(AskProvider::Claude))));
+    assert!(matches!(p.press(Id::AskKeyDelete), Some(Act::AskKeyDelete(AskProvider::Claude))));
     // the old things on the General page still work
     let s = changed(p.press(Id::AskEnabled)).expect("off again");
     assert!(!s.ask_enabled);

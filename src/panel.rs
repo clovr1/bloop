@@ -61,6 +61,8 @@ pub enum Id {
     /// 0 fast model (the default), 1 careful model
     AskSpeed(u8),
     AskKey,
+    AskKeyCheck,
+    AskKeyDelete,
     AskNote,
     FsHide,
     GameCalm,
@@ -106,6 +108,29 @@ pub enum Id {
     Planet,
 }
 
+/// What is known about the API key of Ask screen for one service.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum KeyStatus {
+    /// no key is saved
+    NotSet,
+    /// a key is saved, and has not been tried yet
+    Saved,
+    /// the service is being asked whether it accepts the key
+    Checking,
+    /// the service accepted the key
+    Active,
+    /// the service refused the key
+    Rejected,
+    /// a key is saved, but the check found no connection
+    NoConnection,
+}
+
+impl KeyStatus {
+    pub fn is_saved(self) -> bool {
+        self != KeyStatus::NotSet
+    }
+}
+
 /// What the panel asks its window to do.
 pub enum Act {
     /// the draft was edited (nothing is applied yet)
@@ -119,12 +144,15 @@ pub enum Act {
     InstallFile,
     /// "Use key from clipboard" was pressed, for this provider
     AskKey(AskProvider),
+    /// "Check key" (ask the service whether it accepts the key), "Remove key"
+    AskKeyCheck(AskProvider),
+    AskKeyDelete(AskProvider),
 }
 
 /// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
-        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask screen", &[Id::AskEnabled, Id::AskProvider(0), Id::AskScope(0), Id::AskSpeed(0), Id::AskKey, Id::AskNote])],
+        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask screen", &[Id::AskEnabled, Id::AskProvider(0), Id::AskScope(0), Id::AskSpeed(0), Id::AskKey, Id::AskKeyCheck, Id::AskKeyDelete, Id::AskNote])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
@@ -223,7 +251,7 @@ pub struct Panel {
     busy: bool,
     page: u8,
     /// is there an API key saved for Ask screen, for Gemini and for Claude (the window only shows whether, never the key)
-    ask_keys: [bool; 2],
+    ask_keys: [KeyStatus; 2],
     scroll: f32,
     max_scroll: f32,
     hot: Vec<Hot>,
@@ -592,7 +620,7 @@ impl Panel {
             slosh: 0.0,
             drag_y0: 0.0,
             group_shown: 0,
-            ask_keys: [false; 2],
+            ask_keys: [KeyStatus::NotSet; 2],
             swap_t: -10.0,
             sheet_disp: 260.0,
             peek_side: 0,
@@ -954,15 +982,15 @@ impl Panel {
     }
 
     /// Tell the window which API keys for Ask screen are saved.
-    pub fn set_ask_keys(&mut self, gemini: bool, claude: bool) {
+    pub fn set_ask_keys(&mut self, gemini: KeyStatus, claude: KeyStatus) {
         if self.ask_keys != [gemini, claude] {
             self.ask_keys = [gemini, claude];
             self.needs_full = true;
         }
     }
 
-    /// Is there a key for the provider that is chosen in the window?
-    fn has_ask_key(&self) -> bool {
+    /// What is known about the key of the provider that is chosen in the window?
+    fn ask_key_status(&self) -> KeyStatus {
         self.ask_keys[matches!(self.s.ask_provider, AskProvider::Claude) as usize]
     }
 
@@ -999,10 +1027,19 @@ impl Panel {
                 Row::Button(Id::Reset, "Reset all settings", "Put every setting back to how it was at the start (press Save to apply)".into(), "Reset".into(), 0),
                 Row::Button(Id::Quit, "Quit Bloop", "Close the island completely".into(), "Quit".into(), 2),
                 Row::Toggle(Id::AskEnabled, "Ask screen", "Press the hotkey and Bloop looks at your screen, finds the question and answers it in the island. Off until you turn it on", s.ask_enabled),
+                Row::Button(Id::AskKey, "API key", match self.ask_key_status() {
+                    KeyStatus::NotSet => "Not set. Copy your key, then press the button.".into(),
+                    KeyStatus::Saved => "Saved on this PC (encrypted for your Windows account). Not checked yet.".into(),
+                    KeyStatus::Checking => "Checking with the service ...".into(),
+                    KeyStatus::Active => "Active: the service accepted this key.".into(),
+                    KeyStatus::Rejected => "Refused: the service did not accept this key. Copy a new one and press the button.".into(),
+                    KeyStatus::NoConnection => "Saved, but it could not be checked (no connection).".into(),
+                }, "Use key from clipboard".into(), if matches!(self.ask_key_status(), KeyStatus::NotSet | KeyStatus::Rejected) { 1 } else { 0 }),
+                Row::Button(Id::AskKeyCheck, "Check key", String::new(), "Check key".into(), 0),
+                Row::Button(Id::AskKeyDelete, "Remove key", String::new(), "Remove key".into(), 2),
                 Row::Pick(Id::AskProvider, "Who answers", match s.ask_provider { AskProvider::Gemini => 0, AskProvider::Claude => 1 }, vec![("Gemini", "Google's Gemini (a free key exists, see the note)"), ("Claude", "Anthropic's Claude (a paid key)")]),
                 Row::Pick(Id::AskScope, "What it looks at", match s.ask_scope { AskScope::Window => 0, AskScope::Screen => 1 }, vec![("Window", "Only the window in front"), ("Screen", "Everything on the screen")]),
                 Row::Pick(Id::AskSpeed, "Speed", if s.ask_model.is_empty() { 0 } else { 1 }, vec![("Fast", "A small, quick model: the answer comes in a few seconds"), ("Careful", "A bigger model: better for hard questions, but it can take much longer")]),
-                Row::Button(Id::AskKey, "API key", if self.has_ask_key() { "A key is saved (encrypted for your Windows account)".into() } else { "No key yet. Copy your key, then press the button".into() }, "Use key from clipboard".into(), if self.has_ask_key() { 0 } else { 1 }),
                 Row::Note(Id::AskNote, match s.ask_provider {
                     AskProvider::Gemini => "Only when you press the hotkey, one picture of the window goes to Google. On Gemini's free tier Google may use it to improve its products; a paid key does not allow that. Nothing is kept by Bloop.".into(),
                     AskProvider::Claude => "Only when you press the hotkey, one picture of the window goes to Anthropic. Nothing is kept by Bloop.".into(),
@@ -2980,6 +3017,13 @@ impl Panel {
                     }
                 }
                 Row::Button(id, title, desc, label, style) => {
+                    // (the two small buttons of the key only exist while a key is saved)
+                    if matches!(id, Id::AskKeyCheck | Id::AskKeyDelete) && !self.ask_key_status().is_saved() {
+                        continue;
+                    }
+                    if *id == Id::AskKey {
+                        out.push(Piece::Heading("API key".into()));
+                    }
                     if matches!(id, Id::CheckNow | Id::AskKey) {
                         out.push(Piece::Text(desc.clone()));
                     }
@@ -2989,6 +3033,8 @@ impl Panel {
                         Id::Quit => "Quit Bloop".to_string(),
                         Id::InstallFile => "Install from a file".to_string(),
                         Id::AskKey => "Use key from clipboard".to_string(),
+                        Id::AskKeyCheck => "Check key".to_string(),
+                        Id::AskKeyDelete => "Remove key".to_string(),
                         _ => {
                             let _ = title;
                             label.clone()
@@ -3322,6 +3368,8 @@ impl Panel {
                 }
             }
             Id::AskKey => return Some(Act::AskKey(self.s.ask_provider)),
+            Id::AskKeyCheck => return Some(Act::AskKeyCheck(self.s.ask_provider)),
+            Id::AskKeyDelete => return Some(Act::AskKeyDelete(self.s.ask_provider)),
             Id::Pill => s.show_music_pill = !s.show_music_pill,
             Id::PlayerFront => s.hide_when_player_front = !s.hide_when_player_front,
             Id::Lyrics => s.lyrics_button = !s.lyrics_button,
