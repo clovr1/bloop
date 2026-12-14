@@ -17,6 +17,11 @@ pub const TOP: f32 = 10.0;
 /// the slim notch under a maximized window (a real notch is wide and low)
 const NOTCH_W: f32 = 196.0;
 const BUBBLE_SECS: f32 = 7.0;
+/// the "Ask screen" answer card: its width, the height without the rows, the height of a row, the most rows
+const ANSWER_W: f32 = 400.0;
+const ANSWER_PAD: f32 = 49.0;
+const ANSWER_ROW: f32 = 17.0;
+const ANSWER_ROWS: usize = 9;
 
 #[derive(Clone, Default, Debug)]
 pub struct MediaInfo {
@@ -136,6 +141,7 @@ pub fn status_sound_code(st: &StatusData) -> u8 {
         StatusData::Privacy { .. } => 11,
         StatusData::Download { done: true, .. } => 16,
         StatusData::Download { .. } => 15,
+        StatusData::Asking | StatusData::AskFailed { .. } | StatusData::Answer { .. } => 15,
         StatusData::Battery { low: true, .. } => 18,
         StatusData::Battery { charging: true, .. } => 16,
         StatusData::Battery { .. } => 17,
@@ -157,6 +163,12 @@ pub enum StatusData {
     Privacy { kind: String, app: String },
     /// a file is being downloaded (`done`: it is finished); the total size is not known, so there is no percentage
     Download { name: String, bytes: u64, done: bool },
+    /// "Ask screen": the picture of the screen has been sent and the answer is awaited
+    Asking,
+    /// "Ask screen": no answer; `text` is one short line (see `ask::AskError::pill`)
+    AskFailed { text: String },
+    /// "Ask screen": the answer. A tall card; its rows are in `Ui::answer_lines`.
+    Answer { text: String },
 }
 
 #[derive(Clone)]
@@ -248,6 +260,8 @@ pub enum Hit {
     HomeRow(usize),
     /// "Clear" in the home view
     HomeClear,
+    /// the "Ask screen" answer card: copy the answer
+    Answer,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -383,6 +397,9 @@ pub struct Ui {
     test_note: bool,
     sys_last: Vec<(String, bool, Instant)>,
     status_since: f32,
+    /// "Ask screen": the rows of the answer on the card (already wrapped), and when it was copied (for the "Copied" mark)
+    answer_lines: Vec<String>,
+    answer_copied: f32,
     /// the resting pill's face: how happy it is (pointed at), and when something last happened (it falls asleep after a while)
     face_happy: f32,
     face_poke: f32,
@@ -607,6 +624,8 @@ impl Ui {
             test_note: false,
             sys_last: Vec::new(),
             status_since: 0.0,
+            answer_lines: Vec::new(),
+            answer_copied: -100.0,
             face_happy: 0.0,
             face_poke: 0.0,
             face_wake: -100.0,
@@ -1197,7 +1216,7 @@ impl Ui {
         let n = Notif { app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), icon: None, count: 1, status: Some(st) };
         self.queue.retain(|q| q.status.is_none());
         match &mut self.card {
-            Some(c) if c.n.status.is_some() => {
+            Some(c) if c.n.status.is_some() && !is_ask_status(&c.n.status) => {
                 // a pill is already up: it changes in place
                 c.n = n;
                 c.left = 3.5;
@@ -1211,6 +1230,84 @@ impl Ui {
                 self.status_since = self.t;
             }
         }
+        self.retarget();
+    }
+
+    // ---------- "Ask screen" ----------
+
+    /// The picture of the screen has been taken and sent: a pill says so until the answer comes (or `ask_cancel`).
+    pub fn ask_start(&mut self) {
+        self.show_ask_card(StatusData::Asking, 4.0);
+        self.sound(Sound::Open);
+    }
+
+    /// The question is called off (the hotkey again, or the window gave up): the pill goes.
+    pub fn ask_cancel(&mut self) {
+        if self.card.as_ref().map(|c| matches!(c.n.status, Some(StatusData::Asking))).unwrap_or(false) {
+            self.end_card();
+            self.retarget();
+        }
+    }
+
+    /// Is a question waiting for its answer?
+    pub fn asking(&self) -> bool {
+        self.card.as_ref().map(|c| matches!(c.n.status, Some(StatusData::Asking))).unwrap_or(false)
+    }
+
+    /// No answer: one short line, as a pill.
+    pub fn ask_failed(&mut self, text: &str) {
+        self.show_ask_card(StatusData::AskFailed { text: text.to_string() }, 4.0);
+        self.sound(Sound::Status(11));
+    }
+
+    /// The answer: a tall card with the text wrapped into rows (`secs` is how long it stays when nobody points at it).
+    pub fn ask_answer(&mut self, text: &str, secs: f32) {
+        let width = ANSWER_W - 40.0;
+        let s = self.scale;
+        let mut rows: Vec<String> = Vec::new();
+        for para in text.lines().filter(|l| !l.trim().is_empty()) {
+            rows.extend(wrap(&mut self.fonts, para, 13.0 * s, width * s));
+        }
+        if rows.len() > ANSWER_ROWS {
+            rows.truncate(ANSWER_ROWS);
+            let last = format!("{} ...", rows[ANSWER_ROWS - 1]);
+            rows[ANSWER_ROWS - 1] = self.fonts.fit(Weight::Regular, &last, 13.0 * s, width * s);
+        }
+        if rows.is_empty() {
+            rows.push(String::new());
+        }
+        self.answer_lines = rows;
+        self.answer_copied = -100.0;
+        self.show_ask_card(StatusData::Answer { text: text.to_string() }, secs.max(3.0));
+        self.sound(Sound::Notify);
+    }
+
+    /// The text of the answer that is on the card now (for the window to put on the clipboard).
+    pub fn answer_text(&self) -> Option<String> {
+        match self.card.as_ref().and_then(|c| c.n.status.as_ref()) {
+            Some(StatusData::Answer { text }) => Some(text.clone()),
+            _ => None,
+        }
+    }
+
+    /// The window has copied the answer: the card says so for a moment, and stays a little longer.
+    pub fn answer_copied(&mut self) {
+        self.answer_copied = self.t;
+        if let Some(c) = &mut self.card {
+            c.left = c.left.max(2.5);
+        }
+    }
+
+    /// An "Ask screen" card replaces whatever card is up (the user just asked for it) and clears the waiting ones.
+    fn show_ask_card(&mut self, st: StatusData, secs: f32) {
+        let n = Notif { app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), icon: None, count: 1, status: Some(st) };
+        self.bubble = None;
+        self.queue.retain(|q| q.status.is_none());
+        self.ghost = None;
+        self.card_expanded = false;
+        self.card_lines.clear();
+        self.card = Some(Card { n, left: secs, age: 0.0, from_bubble: false, away: 0.0 });
+        self.status_since = self.t;
         self.retarget();
     }
 
@@ -1257,7 +1354,7 @@ impl Ui {
                 }
                 _ => self.bubble = Some(Bubble { n, left: BUBBLE_SECS, hover: 0.0 }),
             }
-        } else if let Some(c) = &mut self.card {
+        } else if let Some(c) = self.card.as_mut().filter(|c| !is_ask_status(&c.n.status)) {
             self.bubble = None;
             // another one while a card is up: the same card gets the new content, no queue of cards
             let count = c.n.count + 1;
@@ -1350,6 +1447,8 @@ impl Ui {
         let home = !self.media.active;
         let status = self.card.as_ref().map(|c| c.n.status.is_some()).unwrap_or(false);
         let dev = matches!(self.card.as_ref().and_then(|c| c.n.status.as_ref()), Some(StatusData::Device { .. }) | Some(StatusData::Download { .. }));
+        let answer = matches!(self.card.as_ref().and_then(|c| c.n.status.as_ref()), Some(StatusData::Answer { .. }));
+        let answer_h = ANSWER_PAD + ANSWER_ROW * self.answer_lines.len().max(1) as f32;
         let (w, h, y, rt, rb) = match self.mode() {
             Mode::Idle => (120.0, 36.0, TOP, 18.0, 18.0),
             Mode::Play if notch => (if self.lyric_line_active() && !self.line_text.is_empty() { self.notch_line_w } else { NOTCH_W }, 28.0, 0.0, 0.0, 17.0),
@@ -1360,6 +1459,8 @@ impl Ui {
             Mode::Open if home => (380.0, self.home_h(), TOP, 36.0, 36.0),
             Mode::Open if hang => (self.open_w(), self.open_height() + 10.0, 0.0, 0.0, 34.0),
             Mode::Open => (400.0, self.open_height(), TOP, 42.0, 42.0),
+            Mode::Card if answer && hang => (ANSWER_W, answer_h + 4.0, 0.0, 0.0, 30.0),
+            Mode::Card if answer => (ANSWER_W, answer_h, TOP, 32.0, 32.0),
             Mode::Card if dev && hang => (300.0, 60.0, 0.0, 0.0, 26.0),
             Mode::Card if dev => (300.0, 56.0, TOP, 28.0, 28.0),
             Mode::Card if status && hang => (272.0, 48.0, 0.0, 0.0, 22.0),
@@ -1603,13 +1704,24 @@ impl Ui {
             } else {
                 c.left -= dt;
             }
+            // waiting for an answer: the pill stays until it comes (or the window gives up)
+            let asking = matches!(c.n.status, Some(StatusData::Asking));
+            if asking {
+                c.left = c.left.max(1.0);
+            }
             c.age += dt;
             c.away = if over_pill { 0.0 } else { c.away + dt };
             if c.from_bubble && c.away > 0.8 {
                 // it grew out of the bubble and the mouse has left: it is over, back to the small pill
                 c.left = 0.0;
             }
-            if c.left <= 0.0 || c.age > 25.0 {
+            // (an answer is read for as long as it needs; everything else never stays longer than 25 s)
+            let max_age = match c.n.status {
+                Some(StatusData::Asking) => 90.0,
+                Some(StatusData::Answer { .. }) => 90.0,
+                _ => 25.0,
+            };
+            if c.left <= 0.0 || c.age > max_age {
                 self.end_card();
                 self.gap = 0.6;
             }
@@ -2007,6 +2119,9 @@ impl Ui {
             return Hit::None;
         }
         if self.mode() == Mode::Card {
+            if matches!(self.card.as_ref().and_then(|c| c.n.status.as_ref()), Some(StatusData::Answer { .. })) {
+                return Hit::Answer;
+            }
             let app = self.card.as_ref().map(|c| c.n.aumid.clone()).unwrap_or_default();
             return Hit::Card(app);
         }
@@ -2611,6 +2726,45 @@ impl Ui {
                     }
                 }
             }
+            StatusData::Asking => {
+                // the brand's orange dot breathes, then the words, then three dots that rise one after the other
+                let orange = [255, 92, 40];
+                let breathe = 0.5 + 0.5 * (self.t_real * 3.2).sin();
+                let r = 5.0 + 1.6 * breathe;
+                gfx::fill_rrect(&mut self.pm, (x0 + 28.0 - r * 1.9) * s, (cy - r * 1.9) * s, r * 3.8 * s, r * 3.8 * s, [r * 1.9 * s; 4], orange, a * 0.16 * pop);
+                gfx::fill_rrect(&mut self.pm, (x0 + 28.0 - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], orange, a);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, "Reading your screen", (x0 + 48.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
+                for i in 0..3 {
+                    let lift = (self.t_real * 6.0 - i as f32 * 0.9).sin().max(0.0) * 3.5;
+                    let (dx, dy) = (x0 + w - 22.0 - 20.0 + i as f32 * 8.0, cy + 1.5 - lift);
+                    gfx::fill_rrect(&mut self.pm, (dx - 2.0) * s, (dy - 2.0) * s, 4.0 * s, 4.0 * s, [2.0 * s; 4], GRAY, a);
+                }
+            }
+            StatusData::AskFailed { text } => {
+                let amber = [255, 159, 10];
+                let max_w = (w - 52.0 - 20.0).max(40.0);
+                let t = self.fonts.fit(Weight::Semibold, text, 15.0 * s, max_w * s);
+                gfx::fill_rrect(&mut self.pm, (x0 + 22.0) * s, (cy - 8.0) * s, 16.0 * s, 16.0 * s, [8.0 * s; 4], amber, a * pop);
+                let ew = self.fonts.measure(Weight::Bold, "!", 12.0 * s);
+                self.fonts.draw(&mut self.pm, Weight::Bold, "!", (x0 + 30.0) * s - ew / 2.0, (cy + 4.2) * s, 12.0 * s, BLACK, a * pop);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x0 + 48.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
+            }
+            StatusData::Answer { .. } => {
+                let orange = [255, 92, 40];
+                gfx::fill_rrect(&mut self.pm, (x0 + 20.0) * s, (y0 + 19.0) * s, 9.0 * s, 9.0 * s, [4.5 * s; 4], orange, a);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, "Answer", (x0 + 36.0) * s, (y0 + 28.0) * s, 14.0 * s, WHITE, a);
+                // on the right: how to copy it, or that it was copied (for a moment)
+                let copied = (self.t - self.answer_copied) < 1.6;
+                let (label, col) = if copied { ("Copied", [48, 209, 88]) } else { ("Click to copy", [99, 99, 102]) };
+                let lw = self.fonts.measure(Weight::Regular, label, 12.0 * s);
+                self.fonts.draw(&mut self.pm, Weight::Regular, label, (x0 + w - 20.0) * s - lw, (y0 + 27.0) * s, 12.0 * s, col, a);
+                let lines = self.answer_lines.clone();
+                for (i, l) in lines.iter().enumerate() {
+                    // (the rows come in one after the other)
+                    let k = smooth((self.t - self.status_since - 0.06 * i as f32) / 0.3);
+                    self.fonts.draw(&mut self.pm, Weight::Regular, l, (x0 + 20.0) * s, (y0 + 51.0 + ANSWER_ROW * i as f32 + (1.0 - k) * 5.0) * s, 13.0 * s, [236, 236, 241], a * k);
+                }
+            }
             StatusData::Battery { label, level, charging, low } => {
                 let green = [48, 209, 88];
                 let red = [255, 69, 58];
@@ -2908,6 +3062,11 @@ impl Ui {
 }
 
 /// Word-wrap `text` to `max` pixels (measured at `px`, both already scaled).
+/// Is this the pill or the card of "Ask screen"? A message or a pill of the system waits its turn behind it instead of taking its place.
+fn is_ask_status(st: &Option<StatusData>) -> bool {
+    matches!(st, Some(StatusData::Asking | StatusData::AskFailed { .. } | StatusData::Answer { .. }))
+}
+
 fn wrap(fonts: &mut Fonts, text: &str, px: f32, max: f32) -> Vec<String> {
     let mut rows = Vec::new();
     let mut cur = String::new();

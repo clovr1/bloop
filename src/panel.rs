@@ -4,7 +4,7 @@
 #![allow(non_snake_case)] // (the palette's colours are named in capitals on purpose: CARD, EDGE, TEXT, DIM)
 
 use crate::gfx::{fill_rrect, Fonts, Weight};
-use crate::settings::{MaxMode, Settings};
+use crate::settings::{AskProvider, AskScope, MaxMode, Settings};
 use crate::lyrics::{parse_lrc, Found};
 use crate::ui::{ArtData, Env, Hit, MediaInfo, Need, NotifData, Ui};
 use tiny_skia::{Color, Mask, Paint, PathBuilder, Pixmap, Stroke, Transform};
@@ -54,6 +54,12 @@ pub enum Id {
     CardSecs,
     Test,
     MaxOpt(u8),
+    /// "Ask screen": the switch, the provider (0 Gemini / 1 Claude), the scope (0 window / 1 whole screen), the key button, and a note
+    AskEnabled,
+    AskProvider(u8),
+    AskScope(u8),
+    AskKey,
+    AskNote,
     FsHide,
     GameCalm,
     Scale,
@@ -109,11 +115,14 @@ pub enum Act {
     Test,
     Quit,
     InstallFile,
+    /// "Use key from clipboard" was pressed
+    AskKey,
 }
 
 /// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
+        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask screen", &[Id::AskEnabled, Id::AskProvider(0), Id::AskScope(0), Id::AskKey, Id::AskNote])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
@@ -176,6 +185,10 @@ enum Row {
     Themes(u8),
     /// how the lyrics move: chosen
     LyrAnims(u8),
+    /// a choice of a few: the id of option n, title, chosen, (name, description) of each
+    Pick(fn(u8) -> Id, &'static str, usize, Vec<(&'static str, &'static str)>),
+    /// a line of small text
+    Note(Id, String),
     /// id, title, description, button text, style (0 normal / 1 primary / 2 danger)
     Button(Id, &'static str, String, String, u8),
 }
@@ -207,6 +220,8 @@ pub struct Panel {
     ready: bool,
     busy: bool,
     page: u8,
+    /// is there an API key saved for Ask screen (the window only shows whether, never the key)
+    ask_key: bool,
     scroll: f32,
     max_scroll: f32,
     hot: Vec<Hot>,
@@ -575,6 +590,7 @@ impl Panel {
             slosh: 0.0,
             drag_y0: 0.0,
             group_shown: 0,
+            ask_key: false,
             swap_t: -10.0,
             sheet_disp: 260.0,
             peek_side: 0,
@@ -737,6 +753,7 @@ impl Panel {
             Id::PrivacyDots if s.privacy_dots => self.preview.push_status(StatusData::Privacy { kind: "microphone".into(), app: "Chrome".into() }),
             Id::DownloadPill if s.download_pill => self.preview.push_status(StatusData::Download { name: "Bloop.exe".into(), bytes: 2_400_000, done: false }),
             Id::CopiedPill if s.copied_pill => self.preview.push_status(StatusData::Copied { kind: "Text".into() }),
+            Id::AskEnabled if s.ask_enabled => self.preview.ask_answer("Your answers show up here.\n\nClick one to copy it.", 7.0),
             Id::MaxOpt(_) => {
                 self.demo_max = true;
                 self.demo_fs = false;
@@ -934,6 +951,14 @@ impl Panel {
         self.busy = false;
     }
 
+    /// Tell the window whether an API key for Ask screen is saved.
+    pub fn set_ask_key(&mut self, has: bool) {
+        if self.ask_key != has {
+            self.ask_key = has;
+            self.needs_full = true;
+        }
+    }
+
     pub fn set_busy(&mut self, text: &str) {
         self.needs_full = true;
         self.status = text.to_string();
@@ -966,6 +991,14 @@ impl Panel {
                 Row::Toggle(Id::Autostart, "Start with Windows", "Open the island automatically when you sign in (applied when you press Save)", self.autostart),
                 Row::Button(Id::Reset, "Reset all settings", "Put every setting back to how it was at the start (press Save to apply)".into(), "Reset".into(), 0),
                 Row::Button(Id::Quit, "Quit Bloop", "Close the island completely".into(), "Quit".into(), 2),
+                Row::Toggle(Id::AskEnabled, "Ask screen", "Press the hotkey and Bloop looks at your screen, finds the question and answers it in the island. Off until you turn it on", s.ask_enabled),
+                Row::Pick(Id::AskProvider, "Who answers", match s.ask_provider { AskProvider::Gemini => 0, AskProvider::Claude => 1 }, vec![("Gemini", "Google's Gemini (a free key exists, see the note)"), ("Claude", "Anthropic's Claude (a paid key)")]),
+                Row::Pick(Id::AskScope, "What it looks at", match s.ask_scope { AskScope::Window => 0, AskScope::Screen => 1 }, vec![("Window", "Only the window in front"), ("Screen", "Everything on the screen")]),
+                Row::Button(Id::AskKey, "API key", if self.ask_key { "A key is saved (encrypted for your Windows account)".into() } else { "No key yet. Copy your key, then press the button".into() }, "Use key from clipboard".into(), if self.ask_key { 0 } else { 1 }),
+                Row::Note(Id::AskNote, match s.ask_provider {
+                    AskProvider::Gemini => "Only when you press the hotkey, one picture of the window goes to Google. On Gemini's free tier Google may use it to improve its products; a paid key does not allow that. Nothing is kept by Bloop.".into(),
+                    AskProvider::Claude => "Only when you press the hotkey, one picture of the window goes to Anthropic. Nothing is kept by Bloop.".into(),
+                }),
             ],
             1 => vec![
                 Row::Toggle(Id::Pill, "Small pill while music plays", "Show the cover and equalizer at the top while a song plays", s.show_music_pill),
@@ -1679,6 +1712,11 @@ impl Panel {
                 Row::Radio(t, _, _, opts) => {
                     if let Id::MaxOpt(n) = id {
                         return format!("{t}: {}", opts[(n as usize).min(2)]);
+                    }
+                }
+                Row::Pick(f, t, _, opts) => {
+                    if let Some(i) = (0..opts.len()).find(|i| f(*i as u8) == id) {
+                        return format!("{t}: {}", opts[i].1);
                     }
                 }
                 Row::Themes(_) => {
@@ -2822,6 +2860,7 @@ impl Panel {
             Id::FsHide => "Videos and games get the screen",
             Id::GameCalm => "Pauses everything while a game is in front",
             Id::CheckUpd => "Every 6 hours, from GitHub",
+            Id::AskEnabled => "A hotkey that answers what is on screen",
             Id::MaxOpt(0) => "A thin notch hangs from the top",
             Id::MaxOpt(1) => "Gone until the mouse hits the top",
             Id::MaxOpt(2) => "The island stays as it is",
@@ -2841,6 +2880,8 @@ impl Panel {
             Row::Radio(..) => Id::MaxOpt(0),
             Row::LyrAnims(_) => Id::LyrAnim(0),
             Row::Themes(_) => Id::Theme(0),
+            Row::Pick(f, ..) => f(0),
+            Row::Note(i, _) => *i,
         };
         g[(self.group_shown as usize).min(g.len() - 1)].1.iter().any(|i| same_kind(*i, id))
     }
@@ -2907,6 +2948,13 @@ impl Panel {
                         out.push(Piece::Chip { id: Id::MaxOpt(i as u8), label: short[i].to_string(), desc: Self::short_desc(Id::MaxOpt(i as u8)).map(|d| d.to_string()).unwrap_or_else(|| opts[i].to_string()), on: *chosen == i, radio: true });
                     }
                 }
+                Row::Pick(f, title, chosen, opts) => {
+                    out.push(Piece::Heading(title.to_string()));
+                    for (i, (n, d)) in opts.iter().enumerate() {
+                        out.push(Piece::Chip { id: f(i as u8), label: n.to_string(), desc: d.to_string(), on: *chosen == i, radio: true });
+                    }
+                }
+                Row::Note(_, text) => out.push(Piece::Text(text.clone())),
                 Row::LyrAnims(chosen) => {
                     out.push(Piece::Heading("How the lyrics move".into()));
                     let names = [("Smooth", "Lines glide, the lit one grows"), ("Karaoke", "Words light up as they are sung")];
@@ -2924,7 +2972,7 @@ impl Panel {
                     }
                 }
                 Row::Button(id, title, desc, label, style) => {
-                    if *id == Id::CheckNow {
+                    if matches!(id, Id::CheckNow | Id::AskKey) {
                         out.push(Piece::Text(desc.clone()));
                     }
                     let text = match id {
@@ -2932,6 +2980,7 @@ impl Panel {
                         Id::Reset => "Reset all settings".to_string(),
                         Id::Quit => "Quit Bloop".to_string(),
                         Id::InstallFile => "Install from a file".to_string(),
+                        Id::AskKey => "Use key from clipboard".to_string(),
                         _ => {
                             let _ = title;
                             label.clone()
@@ -3242,6 +3291,22 @@ impl Panel {
                 self.autostart = !self.autostart;
                 return Some(Act::Changed(self.s.clone()));
             }
+            Id::AskEnabled => s.ask_enabled = !s.ask_enabled,
+            Id::AskProvider(n) => {
+                s.ask_provider = if n == 0 { AskProvider::Gemini } else { AskProvider::Claude };
+                if s.ask_provider == self.s.ask_provider {
+                    return None;
+                }
+                // the model name belongs to one provider
+                s.ask_model.clear();
+            }
+            Id::AskScope(n) => {
+                s.ask_scope = if n == 0 { AskScope::Window } else { AskScope::Screen };
+                if s.ask_scope == self.s.ask_scope {
+                    return None;
+                }
+            }
+            Id::AskKey => return Some(Act::AskKey),
             Id::Pill => s.show_music_pill = !s.show_music_pill,
             Id::PlayerFront => s.hide_when_player_front = !s.hide_when_player_front,
             Id::Lyrics => s.lyrics_button = !s.lyrics_button,

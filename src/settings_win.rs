@@ -60,6 +60,8 @@ pub enum Action {
     Test,
     Quit,
     InstallFile,
+    /// "Use key from clipboard" (Ask screen)
+    AskKey,
 }
 
 /// Where the window reports its changes to (set once by the main window).
@@ -280,6 +282,7 @@ fn handle_act(act: Act) {
         Act::Test => emit(Action::Test),
         Act::Quit => emit(Action::Quit),
         Act::InstallFile => emit(Action::InstallFile),
+        Act::AskKey => emit(Action::AskKey),
     }
 }
 

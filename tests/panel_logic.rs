@@ -126,3 +126,40 @@ fn the_pictures_of_letters_do_not_grow_without_end() {
     }
     assert!(peak < 3_300_000, "peak {peak} bytes");
 }
+
+#[test]
+fn ask_screen_page_changes_only_what_it_says() {
+    use island::settings::{AskProvider, AskScope};
+    let mut p = panel();
+    p.render();
+    p.set_page(0);
+    // off until it is turned on, and the defaults are Gemini / the window in front
+    assert!(!p.s.ask_enabled);
+    let s = changed(p.press(Id::AskEnabled)).expect("the switch");
+    assert!(s.ask_enabled);
+    assert_eq!(s.ask_provider, AskProvider::Gemini);
+    assert_eq!(s.ask_scope, AskScope::Window);
+    let s = changed(p.press(Id::AskProvider(1))).expect("another provider");
+    assert_eq!(s.ask_provider, AskProvider::Claude);
+    assert!(s.ask_model.is_empty());
+    assert!(p.press(Id::AskProvider(1)).is_none(), "the same choice again is no change");
+    let s = changed(p.press(Id::AskScope(1))).expect("the whole screen");
+    assert_eq!(s.ask_scope, AskScope::Screen);
+    assert!(p.press(Id::AskScope(1)).is_none());
+    // the key button asks the window for the clipboard, it changes no setting
+    assert!(matches!(p.press(Id::AskKey), Some(Act::AskKey)));
+    p.set_ask_key(true);
+    p.render();
+    // the old things on the General page still work
+    let s = changed(p.press(Id::AskEnabled)).expect("off again");
+    assert!(!s.ask_enabled);
+    assert!(matches!(p.press(Id::Quit), Some(Act::Quit)));
+}
+
+#[test]
+fn ask_screen_controls_can_be_found_by_pointing_at_them() {
+    let mut p = panel();
+    for id in [Id::Autostart, Id::AskEnabled, Id::AskProvider(0), Id::AskProvider(1), Id::AskScope(0), Id::AskScope(1), Id::AskKey] {
+        assert!(p.center_of(id).is_some(), "{id:?} is on show somewhere");
+    }
+}

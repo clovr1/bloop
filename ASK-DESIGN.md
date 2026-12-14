@@ -1,5 +1,11 @@
 # Rancangan: "Ask screen" — tanya lewat layar, tanpa mengetik
 
+> **Update:** the default provider is now **Gemini** (`gemini-flash-latest`), Claude is the second choice (`claude-sonnet-5-5`). The two differ only in
+> `src/ask.rs` (host, path, headers, request and reply shape). Steps 1-3 are written and tested on Linux (`ask.rs`, the island's Asking / Answer / error
+> states in `ui.rs`, the settings and the *Ask screen* group on the General page). Steps 4-7 (Windows only) are not written yet. Model names and request
+> shapes come from memory and must be checked against the providers' docs the first time a real key is used.
+
+
 Status: **rancangan, belum ada kode.** Dibuat dari pembacaan `ui.rs`, `win.rs`, `net.rs`, `watch.rs`, `settings.rs`, `panel.rs`,
 `ARCHITECTURE.md` dan `CONTRIBUTING.md` di commit `bd0ebb5`. File ini tidak di-commit dan clone ini hanya bisa baca.
 

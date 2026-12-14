@@ -1096,6 +1096,8 @@ fn on_settings_action(a: Action) {
             }
         }
         Action::Install => install_update(),
+        // step 4 of Ask screen (read the key from the clipboard, encrypt it) is not written yet
+        Action::AskKey => {}
         Action::InstallFile => {
             if let Some(path) = pick_exe() {
                 match update::stage_file(&path) {

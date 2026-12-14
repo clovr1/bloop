@@ -19,6 +19,12 @@ fn main() {
         run(&mut p, 2.0);
         p.render().save_png(format!("{out}/page_{i}_{}.png", name.to_lowercase())).unwrap();
     }
+    // the Ask screen group of the General page
+    let mut p = Panel::new(1.0, Settings::default(), true, size);
+    let _ = p.press(Id::AskEnabled);
+    let _ = p.center_of(Id::AskKey);
+    run(&mut p, 2.0);
+    p.render().save_png(format!("{out}/ask_group.png")).unwrap();
     // an unsaved change, the island open, a notification
     let mut p = Panel::new(1.0, Settings::default(), true, size);
     p.set_page(1);
