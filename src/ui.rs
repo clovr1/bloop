@@ -193,6 +193,8 @@ struct Ghost {
 struct LogEntry {
     n: Notif,
     at: Instant,
+    /// an answer of "Ask screen" (its whole text): kept in the list like a notification; a click copies it instead of opening an app
+    answer: Option<String>,
 }
 
 /// What the window must look up (title / artist / length of the song).
@@ -389,6 +391,8 @@ pub struct Ui {
     queue: VecDeque<Notif>,
     /// the notification list of the home view (newest first)
     log: Vec<LogEntry>,
+    /// the row of the home list whose answer was just copied, and when (it says "Copied" for a moment)
+    row_copied: Option<(usize, f32)>,
     /// the list is being cleared: when it started and how many rows are going; and when the empty view appeared (it fades in)
     clear_anim: Option<(f32, usize)>,
     empty_since: f32,
@@ -618,6 +622,7 @@ impl Ui {
             card: None,
             queue: VecDeque::new(),
             log: Vec::new(),
+            row_copied: None,
             clear_anim: None,
             empty_since: -100.0,
             dnd: false,
@@ -1276,10 +1281,22 @@ impl Ui {
         if rows.is_empty() {
             rows.push(String::new());
         }
+        // the answer is also kept in the list of the home view (with the notifications), until it is cleared there
+        let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let n = Notif { app: "Ask screen".into(), aumid: String::new(), title: "Answer".into(), body: one_line, icon: None, count: 1, status: None };
+        self.log.insert(0, LogEntry { n, at: Instant::now(), answer: Some(text.to_string()) });
+        self.log.truncate(8);
         self.answer_lines = rows;
         self.answer_copied = -100.0;
         self.show_ask_card(StatusData::Answer { text: text.to_string() }, secs.max(3.0));
         self.sound(Sound::Notify);
+    }
+
+    /// The whole text of row `i` of the home list when that row is an answer (a click on it copies it; None for a notification).
+    pub fn home_answer(&mut self, i: usize) -> Option<String> {
+        let t = self.log.get(i)?.answer.clone()?;
+        self.row_copied = Some((i, self.t_real));
+        Some(t)
     }
 
     /// The text of the answer that is on the card now (for the window to put on the clipboard).
@@ -1339,7 +1356,7 @@ impl Ui {
             self.recent.remove(0);
         }
         // the list in the home view keeps everything (also what Do Not Disturb kept quiet)
-        self.log.insert(0, LogEntry { n: n.clone(), at: Instant::now() });
+        self.log.insert(0, LogEntry { n: n.clone(), at: Instant::now(), answer: None });
         self.log.truncate(8);
         if self.dnd && self.cfg.dnd_quiet && !self.test_note {
             return;
@@ -2833,13 +2850,21 @@ impl Ui {
             if hov_row == Some(i) && self.clear_anim.is_none() {
                 gfx::fill_rrect(&mut self.pm, (x0 + 10.0) * s, top * s, (w - 20.0) * s, 42.0 * s, [14.0 * s; 4], [28, 28, 30], a);
             }
-            let (name, title, body, icon, at) = {
+            let (name, title, body, icon, at, is_answer) = {
                 let e = &self.log[i];
-                (if e.n.app.is_empty() { e.n.title.clone() } else { e.n.app.clone() }, e.n.title.clone(), e.n.body.clone(), e.n.icon.clone(), e.at)
+                (if e.n.app.is_empty() { e.n.title.clone() } else { e.n.app.clone() }, e.n.title.clone(), e.n.body.clone(), e.n.icon.clone(), e.at, e.answer.is_some())
             };
-            self.draw_icon(icon.as_deref(), &name, x0 + 20.0, top + 7.0, 28.0, 8.0, a);
+            if is_answer {
+                // an answer of Ask screen: an orange tile with an A
+                gfx::fill_rrect(&mut self.pm, (x0 + 20.0) * s, (top + 7.0) * s, 28.0 * s, 28.0 * s, [8.0 * s; 4], [255, 106, 26], a);
+                let lw = self.fonts.measure(Weight::Semibold, "A", 15.0 * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, "A", (x0 + 34.0) * s - lw / 2.0, (top + 27.0) * s, 15.0 * s, [26, 14, 6], a);
+            } else {
+                self.draw_icon(icon.as_deref(), &name, x0 + 20.0, top + 7.0, 28.0, 8.0, a);
+            }
             let secs = at.elapsed().as_secs();
-            let ago = if secs < 45 { "now".to_string() } else if secs < 3600 { format!("{}m", (secs / 60).max(1)) } else if secs < 86400 { format!("{}h", secs / 3600) } else { format!("{}d", secs / 86400) };
+            let just_copied = matches!(self.row_copied, Some((r, t0)) if r == i && self.t_real - t0 < 1.6);
+            let ago = if just_copied { "Copied".to_string() } else if secs < 45 { "now".to_string() } else if secs < 3600 { format!("{}m", (secs / 60).max(1)) } else if secs < 86400 { format!("{}h", secs / 3600) } else { format!("{}d", secs / 86400) };
             let aw = self.fonts.measure(Weight::Regular, &ago, 12.0 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, &ago, (x0 + w - 22.0) * s - aw, (top + 18.0) * s, 12.0 * s, [99, 99, 102], a);
             let max_w = (w - 20.0 - 58.0 - 18.0) - aw / s - 10.0;

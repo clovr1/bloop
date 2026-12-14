@@ -152,3 +152,43 @@ fn an_answer_replaces_the_waiting_pill() {
     assert!(!ui.asking());
     assert_eq!(ui.answer_text().as_deref(), Some("Done."));
 }
+
+#[test]
+fn answers_are_kept_in_the_list_with_the_notifications_and_clear_removes_them() {
+    let mut ui = mk();
+    assert!(!ui.has_log());
+    ui.ask_answer("Use a semicolon.", 5.0);
+    ui.push_notification(NotifData { app: "Mail".into(), aumid: "mail".into(), title: "Nova".into(), body: "Build finished".into(), icon: None });
+    run(&mut ui, 0.5);
+    assert!(ui.has_log());
+    // newest first: the message, then the answer; the answer has its whole text, the message has none
+    assert_eq!(ui.home_answer(0), None);
+    assert_eq!(ui.home_answer(1).as_deref(), Some("Use a semicolon."));
+    // the card has gone, the history stays
+    run(&mut ui, 30.0);
+    assert_eq!(ui.answer_text(), None);
+    assert!(ui.has_log());
+    assert_eq!(ui.home_answer(1).as_deref(), Some("Use a semicolon."), "a click on it copies it and does not remove it");
+    ui.clear_log();
+    run(&mut ui, 1.0);
+    assert!(!ui.has_log());
+    assert_eq!(ui.home_answer(0), None);
+}
+
+#[test]
+fn only_the_last_eight_are_kept() {
+    let mut ui = mk();
+    for i in 0..12 {
+        ui.ask_answer(&format!("Answer {i}"), 3.0);
+    }
+    assert_eq!(ui.home_answer(0).as_deref(), Some("Answer 11"));
+    assert_eq!(ui.home_answer(7).as_deref(), Some("Answer 4"));
+    assert_eq!(ui.home_answer(8), None);
+}
+
+#[test]
+fn a_failed_question_is_not_kept() {
+    let mut ui = mk();
+    ui.ask_failed("No connection");
+    assert!(!ui.has_log());
+}

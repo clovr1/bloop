@@ -46,6 +46,16 @@ fn main() {
         run(&mut ui, 1.0);
         shots.push(ui.render().clone());
     }
+    // the home list with two answers and a message
+    let mut ui = mk();
+    ui.ask_answer("The error is a missing semicolon on line 12. Add one after the closing parenthesis.", 3.0);
+    ui.ask_answer("Canberra.", 3.0);
+    ui.push_notification(island::ui::NotifData { app: "Mail".into(), aumid: String::new(), title: "Nova".into(), body: "Your build finished: 0 errors".into(), icon: None });
+    run(&mut ui, 20.0);
+    ui.set_clock("Friday, 27 November  14:05".into());
+    ui.set_cursor(Some((235.0, 28.0)));
+    run(&mut ui, 1.5);
+    shots.push(ui.render().clone());
     let cols = 3usize;
     let rows = (shots.len() + cols - 1) / cols;
     let mut sheet = tiny_skia::Pixmap::new(470 * cols as u32, 262 * rows as u32).unwrap();

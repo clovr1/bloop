@@ -410,7 +410,8 @@ impl App {
                 // a game: a full-screen app, or a big window that has taken the mouse (the pointer is hidden)
                 let mut ci = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
                 let hidden = GetCursorInfo(&mut ci).is_ok() && ci.flags.0 & CURSOR_SHOWING.0 == 0;
-                env.game = self.settings.pause_in_games && (fs || (hidden && (mx || covers)));
+                // ("Hide for full-screen apps" off means: the island stays on screen in a full-screen app, so it must stay alive too, with its lyrics moving)
+                env.game = self.settings.pause_in_games && ((fs && self.settings.fullscreen_hide) || (hidden && (mx || covers)));
             }
         }
         // is the window in front the music app that is playing? (then its own window shows the song: the island stays empty)
@@ -553,6 +554,14 @@ impl App {
                 let aumid = self.ui.bubble_aumid();
                 self.ui.dismiss_bubble();
                 open_app(&aumid);
+            }
+            // a row that is an answer of Ask screen: a click copies it and the row stays in the list; a notification's row opens its app
+            Hit::HomeRow(i) if self.ui.home_answer(i).is_some() => {
+                if let Some(t) = self.ui.home_answer(i) {
+                    if !askwin::copy_text(&t) {
+                        log("ask: could not copy the answer");
+                    }
+                }
             }
             Hit::HomeRow(i) => {
                 let aumid = self.ui.home_take(i);
@@ -722,7 +731,9 @@ impl App {
     /// Ask screen: the hotkey (or the tray item) was used. A second press while a question is under way cancels it.
     /// `from_tray`: the window in front is not known any more (the menu had the focus), so the whole screen is photographed.
     fn ask_hotkey(&mut self, from_tray: bool) {
-        if !self.settings.ask_enabled || self.in_game {
+        // (also while a full-screen app is in front: that is when you most want it. The island's cards stay visible then; only a game that
+        // draws in exclusive full-screen gives a black picture, and that is told as "Can't read this window")
+        if !self.settings.ask_enabled {
             return;
         }
         if self.ui.asking() {
