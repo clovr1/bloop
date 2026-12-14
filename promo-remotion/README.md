@@ -54,3 +54,14 @@ public/
 - Gradient mesh dan efek kaca sengaja tidak memakai `filter: blur()` besar atau `backdrop-filter`, karena keduanya merusak
   frame di Chrome headless (frame bertegel dan konten hilang). Efek kaca dibuat dari salinan mesh yang lebih lembut di dalam kartu.
 - Tidak ada musik. Tambahkan trek berlisensi dengan `<Audio>` dari `@remotion/media` di `MainPromo.tsx`.
+
+## Ask screen tutorial (`AskTutorial`, 1920x1080, 30 fps, 50 s)
+
+The settings cards and island animation frames are drawn by the real Bloop code, so they are not
+stored here (26 MB). Generate them from the `claude/ask-screen-design-179721362422518` branch:
+
+```
+cargo run --release --bin tutorialassets -- out
+cp out/ask_*.png public/ask/ && cp out/history_*.png public/history/
+npx remotion render AskTutorial out/tutorial.mp4
+```
