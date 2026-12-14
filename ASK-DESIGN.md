@@ -2,7 +2,7 @@
 
 > **Update:** the default provider is now **Gemini** (`gemini-flash-latest`), Claude is the second choice (`claude-sonnet-5-5`). The two differ only in
 > `src/ask.rs` (host, path, headers, request and reply shape). Steps 1-3 are written and tested on Linux (`ask.rs`, the island's Asking / Answer / error
-> states in `ui.rs`, the settings and the *Ask screen* group on the General page). Steps 4-7 (Windows only) are not written yet. Model names and request
+> states in `ui.rs`, the settings and the *Ask screen* group on the General page). Steps 4-6 (Windows only: `net::post_json`, `askwin.rs`, hotkey / tray item / `WM_ASK` in `win.rs`) are written and type-checked for the Windows target, but have never been run on a real PC. Differences from the plan: one key file per provider (`ask-gemini.key`, `ask-claude.key`); the island is left out of the picture only for the moment of the capture (`WDA_EXCLUDEFROMCAPTURE`, then back to normal), so screen recordings still show it; the tray item always photographs the whole screen; right-click closes or cancels (there is no Esc, the island never has the focus). Model names and request
 > shapes come from memory and must be checked against the providers' docs the first time a real key is used.
 
 

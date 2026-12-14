@@ -60,10 +60,11 @@ Updates: Bloop looks for a newer release on this page's GitHub Releases by itsel
 
 ## Privacy
 
-No accounts, no tracking. Bloop talks to the internet in two cases only:
+No accounts, no tracking. Bloop talks to the internet in three cases only, and the third is **off until you turn it on**:
 
 * **lrclib.net**: the title, artist and length of the song, only when you switch lyrics on.
 * **github.com**: asking whether a newer version exists (switch it off in Settings → Updates).
+* **Ask screen** (Settings → General → Ask screen, off by default): when you press **Ctrl+Alt+Space** (or choose *Ask about the screen* in the tray menu), one picture of the window in front goes to the AI service you picked (Google's Gemini or Anthropic's Claude), with *your own* API key, and the answer appears in the island. Nothing is taken in the background, the picture is never saved, and the island shows *Reading your screen* the whole time (press the hotkey again, or right-click the island, to cancel). The key is stored encrypted for your Windows account. It is never asked for in a text box: copy it and press *Use key from clipboard*. Windows of password managers are never sent. Mind the terms of your service: on Gemini's free tier Google may use what it receives to improve its products.
 
 Everything else stays on your PC. The microphone / camera dot asks Windows which program is recording (its audio sessions) and reads the list it keeps of who used the camera, and the
 download pill only looks at file names and sizes in your Downloads folder.

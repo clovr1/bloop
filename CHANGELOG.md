@@ -34,8 +34,12 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Under a maximized window the island becomes a slim notch; with a full-screen game it is really hidden (not drawn empty), so it cannot slow the game.
 - About 1% of a processor and 25 to 30 MB while it runs; the settings window opens about ten times faster than it did and gives its memory back when closed.
 
+### Ask screen (off by default)
+- Press **Ctrl+Alt+Space** (or *Ask about the screen* in the tray menu) and Bloop looks at the window in front, finds the question, error or task on it and answers in the island: no typing, no copy and paste. Click the answer to copy it; right-click the island, or press the hotkey again, to close or cancel.
+- Gemini by default, Claude as the second choice, with your own API key (stored encrypted for your Windows account; entered with *Use key from clipboard*). Nothing is taken in the background, the picture is never saved, the island says *Reading your screen* while it works, and password managers' windows are never sent.
+
 ### Good to know
-- Windows 10 and 11, 64-bit. No account. The only things that leave your PC are the lyrics lookup (when lyrics are switched on: the song's title and artist go to LRCLIB) and the check for updates.
+- Windows 10 and 11, 64-bit. No account. The only things that leave your PC are the lyrics lookup (when lyrics are switched on: the song's title and artist go to LRCLIB), the check for updates, and, only if you switch on Ask screen, the picture you ask about.
 - Updates arrive by themselves (Settings → Updates).
 
 ## Before 1.0.0 - every change on the way, one by one

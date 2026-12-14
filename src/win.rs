@@ -1,6 +1,8 @@
 //! The Windows shell around the island: one transparent window at the top edge of the screen, drawn with per-pixel alpha.
 //! Pixels that are fully transparent let the mouse through, so only the island itself ever catches the mouse.
 
+use crate::ask::{self, AskError};
+use crate::askwin::{self, WM_ASK};
 use crate::media::{self, Cmd, Shared, WM_MEDIA};
 use crate::net::{self, WM_LYRICS};
 use crate::notify::{self, WM_NOTIF};
@@ -25,7 +27,7 @@ use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProc
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_SINGLETHREADED};
 use windows::Win32::UI::HiDpi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, ReleaseCapture, SetCapture, TrackMouseEvent, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, TME_LEAVE, TRACKMOUSEEVENT, VK_MENU};
+use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, TME_LEAVE, TRACKMOUSEEVENT, VK_MENU, VK_SPACE};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, ShellExecuteW, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -34,6 +36,10 @@ pub const WM_ENV: u32 = 0x8003;
 const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
 const WINEVENT_OUTOFCONTEXT: u32 = 0;
 static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
+/// is the hotkey of "Ask screen" (Ctrl+Alt+Space) registered with Windows right now
+static ASK_HOTKEY_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const ASK_HOTKEY_ID: i32 = 1;
+const WM_HOTKEY: u32 = 0x0312;
 
 /// Dedicated music apps. A browser is not one: you are always "in" it, so its pill stays.
 const PLAYERS: [&str; 11] = ["spotify", "applemusic", "itunes", "tidal", "deezer", "amazonmusic", "musicbee", "foobar2000", "aimp", "winamp", "vlc"];
@@ -553,6 +559,14 @@ impl App {
                 open_app(&aumid);
             }
             Hit::HomeClear => self.ui.clear_log(),
+            // the answer is plain text: a click puts it on the clipboard (and the card says so)
+            Hit::Answer => {
+                if let Some(t) = self.ui.answer_text() {
+                    if askwin::copy_text(&t) {
+                        self.ui.answer_copied();
+                    }
+                }
+            }
             Hit::Volume(_) => self.apply_volume_request(),
             Hit::LyricsToggle => {
                 self.ui.toggle_lyrics();
@@ -602,7 +616,11 @@ impl App {
         if s.sounds != self.settings.sounds {
             crate::sound::set_enabled(s.sounds);
         }
+        let ask_changed = s.ask_enabled != self.settings.ask_enabled;
         self.settings = s.clone();
+        if ask_changed {
+            self.sync_ask_hotkey();
+        }
         crate::watch::PRIVACY_ON.store(s.privacy_dots, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(s.download_pill, Ordering::Relaxed);
         save_settings(&s);
@@ -672,7 +690,8 @@ impl App {
     /// copied it asked not to be recorded (password managers do).
     fn on_clipboard(&mut self) {
         use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
-        if self.in_game {
+        // (what Bloop itself puts on the clipboard, a copied answer, needs no "Copied" pill)
+        if self.in_game || askwin::own_clipboard_change() {
             return;
         }
         let kind = unsafe {
@@ -698,6 +717,100 @@ impl App {
         self.ui.push_status(StatusData::Copied { kind: kind.to_string() });
         self.present();
         self.kick();
+    }
+
+    /// Ask screen: the hotkey (or the tray item) was used. A second press while a question is under way cancels it.
+    /// `from_tray`: the window in front is not known any more (the menu had the focus), so the whole screen is photographed.
+    fn ask_hotkey(&mut self, from_tray: bool) {
+        if !self.settings.ask_enabled || self.in_game {
+            return;
+        }
+        if self.ui.asking() {
+            askwin::cancel();
+            self.ui.ask_cancel();
+            self.present();
+            self.kick();
+            return;
+        }
+        let provider = self.settings.ask_provider;
+        let fail = |app: &mut App, line: &str| {
+            app.ui.ask_failed(line);
+            app.present();
+            app.kick();
+        };
+        if !askwin::has_key(provider) {
+            return fail(self, AskError::NoKey.pill());
+        }
+        if from_tray {
+            // the menu has to be gone from the screen first
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        } else if askwin::never_photograph(&foreground_program()) {
+            return fail(self, "Not for password apps");
+        }
+        let scope = if from_tray { crate::settings::AskScope::Screen } else { self.settings.ask_scope };
+        match askwin::capture(scope, self.hwnd) {
+            Ok(shot) => {
+                self.ui.ask_start();
+                askwin::spawn(self.hwnd.0 as isize, provider, self.settings.ask_model.clone(), shot);
+                self.present();
+                self.kick();
+            }
+            Err(e) => {
+                log(&format!("ask: capture failed ({})", e.pill()));
+                fail(self, e.pill());
+            }
+        }
+    }
+
+    /// The answer (or an error) of the question that was under way is ready.
+    fn on_ask(&mut self) {
+        let Some(result) = askwin::take_result() else { return };
+        match result {
+            Ok(text) => {
+                self.ui.ask_answer(&text, ask::hold_secs(&text, self.settings.card_secs));
+                self.ui.play_sound(crate::ui::Sound::Notify);
+            }
+            Err(e) => {
+                // (only the short line is logged: never the picture, the key or what the service said)
+                log(&format!("ask: failed ({})", e.pill()));
+                self.ui.ask_failed(e.pill());
+            }
+        }
+        self.present();
+        self.kick();
+    }
+
+    fn on_right_click(&mut self) {
+        if self.ui.asking() {
+            askwin::cancel();
+            self.ui.ask_cancel();
+        } else if self.ui.answer_text().is_some() {
+            self.ui.dismiss_card();
+        } else {
+            return;
+        }
+        self.present();
+        self.kick();
+    }
+
+    /// The hotkey of Ask screen is registered with Windows while the feature is on, and only then.
+    fn sync_ask_hotkey(&mut self) {
+        let want = self.settings.ask_enabled;
+        let on = ASK_HOTKEY_ON.load(Ordering::Relaxed);
+        unsafe {
+            if want && !on {
+                if RegisterHotKey(self.hwnd, ASK_HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE.0 as u32).is_ok() {
+                    ASK_HOTKEY_ON.store(true, Ordering::Relaxed);
+                } else {
+                    // another program has Ctrl+Alt+Space: the tray item still works
+                    log("ask: the hotkey is taken by another program");
+                    self.ui.ask_failed("Hotkey is already used");
+                }
+            } else if !want && on {
+                let _ = UnregisterHotKey(self.hwnd, ASK_HOTKEY_ID);
+                ASK_HOTKEY_ON.store(false, Ordering::Relaxed);
+            }
+        }
     }
 
     /// The date and time line of the home view ("Friday, 27 November  14:05").
@@ -1007,6 +1120,9 @@ fn show_tray_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(menu, MF_STRING, 1, w!("Settings"));
+        if with_app(|a| a.settings.ask_enabled).unwrap_or(false) {
+            let _ = AppendMenuW(menu, MF_STRING, 3, w!("Ask about the screen\tCtrl+Alt+Space"));
+        }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, 2, w!("Quit Bloop"));
         let mut pt = POINT::default();
@@ -1020,6 +1136,10 @@ fn show_tray_menu(hwnd: HWND) {
             1 => open_settings(),
             2 => {
                 let _ = DestroyWindow(hwnd);
+            }
+            // (the menu has taken the focus: the question is about the whole screen, asked once the menu has closed)
+            3 => {
+                with_app(|a| a.ask_hotkey(true));
             }
             _ => {}
         }
@@ -1096,8 +1216,17 @@ fn on_settings_action(a: Action) {
             }
         }
         Action::Install => install_update(),
-        // step 4 of Ask screen (read the key from the clipboard, encrypt it) is not written yet
-        Action::AskKey => {}
+        Action::AskKey(p) => {
+            let r = askwin::key_from_clipboard(p);
+            settings_win::refresh_ask_keys();
+            if let Err(why) = r {
+                with_app(|a| {
+                    a.ui.ask_failed(why);
+                    a.present();
+                    a.kick();
+                });
+            }
+        }
         Action::InstallFile => {
             if let Some(path) = pick_exe() {
                 match update::stage_file(&path) {
@@ -1194,7 +1323,19 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 }
             }
             // (no context menu: everything lives in the settings window, which the tray icon opens)
-            WM_RBUTTONUP => return LRESULT(0),
+            // a right click closes an answer, or cancels a question that is still under way
+            WM_RBUTTONUP => {
+                with_app(|a| a.on_right_click());
+                return LRESULT(0);
+            }
+            WM_HOTKEY if wp.0 as i32 == ASK_HOTKEY_ID => {
+                with_app(|a| a.ask_hotkey(false));
+                return LRESULT(0);
+            }
+            WM_ASK => {
+                with_app(|a| a.on_ask());
+                return LRESULT(0);
+            }
             WM_TIMER if wp.0 == TIMER_ID => {
                 with_app(|a| a.on_timer());
                 return LRESULT(0);
@@ -1257,6 +1398,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 return LRESULT(0);
             }
             WM_DESTROY => {
+                if ASK_HOTKEY_ON.swap(false, Ordering::Relaxed) {
+                    let _ = UnregisterHotKey(hwnd, ASK_HOTKEY_ID);
+                }
                 let _ = windows::Win32::System::DataExchange::RemoveClipboardFormatListener(hwnd);
                 // Windows' own banners come back
                 crate::popups::restore();
@@ -1371,7 +1515,10 @@ pub fn run() {
         APP.with(|a| {
             *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
         });
-        with_app(|a| a.present());
+        with_app(|a| {
+            a.present();
+            a.sync_ask_hotkey();
+        });
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         media::start(hwnd.0 as isize, shared.clone());
         notify::start(hwnd.0 as isize, shared.clone());

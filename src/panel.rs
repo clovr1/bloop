@@ -115,8 +115,8 @@ pub enum Act {
     Test,
     Quit,
     InstallFile,
-    /// "Use key from clipboard" was pressed
-    AskKey,
+    /// "Use key from clipboard" was pressed, for this provider
+    AskKey(AskProvider),
 }
 
 /// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
@@ -220,8 +220,8 @@ pub struct Panel {
     ready: bool,
     busy: bool,
     page: u8,
-    /// is there an API key saved for Ask screen (the window only shows whether, never the key)
-    ask_key: bool,
+    /// is there an API key saved for Ask screen, for Gemini and for Claude (the window only shows whether, never the key)
+    ask_keys: [bool; 2],
     scroll: f32,
     max_scroll: f32,
     hot: Vec<Hot>,
@@ -590,7 +590,7 @@ impl Panel {
             slosh: 0.0,
             drag_y0: 0.0,
             group_shown: 0,
-            ask_key: false,
+            ask_keys: [false; 2],
             swap_t: -10.0,
             sheet_disp: 260.0,
             peek_side: 0,
@@ -951,12 +951,17 @@ impl Panel {
         self.busy = false;
     }
 
-    /// Tell the window whether an API key for Ask screen is saved.
-    pub fn set_ask_key(&mut self, has: bool) {
-        if self.ask_key != has {
-            self.ask_key = has;
+    /// Tell the window which API keys for Ask screen are saved.
+    pub fn set_ask_keys(&mut self, gemini: bool, claude: bool) {
+        if self.ask_keys != [gemini, claude] {
+            self.ask_keys = [gemini, claude];
             self.needs_full = true;
         }
+    }
+
+    /// Is there a key for the provider that is chosen in the window?
+    fn has_ask_key(&self) -> bool {
+        self.ask_keys[matches!(self.s.ask_provider, AskProvider::Claude) as usize]
     }
 
     pub fn set_busy(&mut self, text: &str) {
@@ -994,7 +999,7 @@ impl Panel {
                 Row::Toggle(Id::AskEnabled, "Ask screen", "Press the hotkey and Bloop looks at your screen, finds the question and answers it in the island. Off until you turn it on", s.ask_enabled),
                 Row::Pick(Id::AskProvider, "Who answers", match s.ask_provider { AskProvider::Gemini => 0, AskProvider::Claude => 1 }, vec![("Gemini", "Google's Gemini (a free key exists, see the note)"), ("Claude", "Anthropic's Claude (a paid key)")]),
                 Row::Pick(Id::AskScope, "What it looks at", match s.ask_scope { AskScope::Window => 0, AskScope::Screen => 1 }, vec![("Window", "Only the window in front"), ("Screen", "Everything on the screen")]),
-                Row::Button(Id::AskKey, "API key", if self.ask_key { "A key is saved (encrypted for your Windows account)".into() } else { "No key yet. Copy your key, then press the button".into() }, "Use key from clipboard".into(), if self.ask_key { 0 } else { 1 }),
+                Row::Button(Id::AskKey, "API key", if self.has_ask_key() { "A key is saved (encrypted for your Windows account)".into() } else { "No key yet. Copy your key, then press the button".into() }, "Use key from clipboard".into(), if self.has_ask_key() { 0 } else { 1 }),
                 Row::Note(Id::AskNote, match s.ask_provider {
                     AskProvider::Gemini => "Only when you press the hotkey, one picture of the window goes to Google. On Gemini's free tier Google may use it to improve its products; a paid key does not allow that. Nothing is kept by Bloop.".into(),
                     AskProvider::Claude => "Only when you press the hotkey, one picture of the window goes to Anthropic. Nothing is kept by Bloop.".into(),
@@ -3306,7 +3311,7 @@ impl Panel {
                     return None;
                 }
             }
-            Id::AskKey => return Some(Act::AskKey),
+            Id::AskKey => return Some(Act::AskKey(self.s.ask_provider)),
             Id::Pill => s.show_music_pill = !s.show_music_pill,
             Id::PlayerFront => s.hide_when_player_front = !s.hide_when_player_front,
             Id::Lyrics => s.lyrics_button = !s.lyrics_button,

@@ -14,6 +14,8 @@ pub mod version;
 pub mod watchlogic;
 
 #[cfg(windows)]
+pub mod askwin;
+#[cfg(windows)]
 pub mod media;
 #[cfg(windows)]
 pub mod net;

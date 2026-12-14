@@ -75,6 +75,7 @@ flowchart LR
 | Bluetooth device connected | `DeviceWatcher` | `sys.rs`, `deviceicons.rs` |
 | Volume of the music app | Core Audio session of that app (or the master volume) | `volume.rs` |
 | Lyrics | lrclib.net, only when you switch lyrics on | `net.rs`, `lyrics.rs` |
+| Ask screen | the AI service you chose (Gemini or Claude), only when you press the hotkey, and only after you switched it on and added your own key | `askwin.rs` (picture, key, clipboard, thread), `net.rs` (`post_json`), `ask.rs` (requests and replies) |
 | Updates | GitHub Releases API, then the release's `.exe` (checked against its SHA-256 when GitHub gives one) | `update.rs`, `version.rs` |
 
 ## Tests and tools

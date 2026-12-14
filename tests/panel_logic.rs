@@ -147,8 +147,8 @@ fn ask_screen_page_changes_only_what_it_says() {
     assert_eq!(s.ask_scope, AskScope::Screen);
     assert!(p.press(Id::AskScope(1)).is_none());
     // the key button asks the window for the clipboard, it changes no setting
-    assert!(matches!(p.press(Id::AskKey), Some(Act::AskKey)));
-    p.set_ask_key(true);
+    assert!(matches!(p.press(Id::AskKey), Some(Act::AskKey(AskProvider::Claude))), "the key is for the provider that is chosen");
+    p.set_ask_keys(false, true);
     p.render();
     // the old things on the General page still work
     let s = changed(p.press(Id::AskEnabled)).expect("off again");

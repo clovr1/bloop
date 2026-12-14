@@ -94,6 +94,63 @@ pub fn get_limit(host: &str, path: &str, limit: usize) -> Option<Vec<u8>> {
     }
 }
 
+/// POST a JSON body to https://host/path with some extra headers  ->  (HTTP status, body). Unlike `get`, a status other than 200 is
+/// returned too (the caller says what it means); None only when there was no answer at all (offline, timeout, a broken connection).
+/// Nothing about the request is logged here: the body is a picture of the screen and the headers hold a key.
+pub fn post_json(host: &str, path: &str, headers: &[(&str, String)], body: &[u8], limit: usize) -> Option<(u32, Vec<u8>)> {
+    unsafe {
+        let session = WinHttpOpen(w!("DynamicIslandNative/1.0"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
+        if session.is_null() {
+            return None;
+        }
+        let out = (|| {
+            // resolve, connect, send (the picture goes up), receive (the model may think for a while)
+            let _ = WinHttpSetTimeouts(session, 5000, 8000, 20_000, 60_000);
+            let h = wide(host);
+            let conn = WinHttpConnect(session, PCWSTR(h.as_ptr()), INTERNET_DEFAULT_HTTPS_PORT as u16, 0);
+            if conn.is_null() {
+                return None;
+            }
+            let p = wide(path);
+            let req = WinHttpOpenRequest(conn, w!("POST"), PCWSTR(p.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
+            if req.is_null() {
+                let _ = WinHttpCloseHandle(conn);
+                return None;
+            }
+            let result = (|| {
+                let head: Vec<u16> = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>().encode_utf16().collect();
+                let len = body.len() as u32;
+                WinHttpSendRequest(req, Some(&head), Some(body.as_ptr() as *const _), len, len, 0).ok()?;
+                WinHttpReceiveResponse(req, std::ptr::null_mut()).ok()?;
+                let mut status = 0u32;
+                let mut n = 4u32;
+                WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut status as *mut u32 as *mut _), &mut n, std::ptr::null_mut()).ok()?;
+                let mut data = Vec::new();
+                loop {
+                    let mut avail = 0u32;
+                    WinHttpQueryDataAvailable(req, &mut avail).ok()?;
+                    if avail == 0 {
+                        break;
+                    }
+                    let mut buf = vec![0u8; avail as usize];
+                    let mut got = 0u32;
+                    WinHttpReadData(req, buf.as_mut_ptr() as *mut _, avail, &mut got).ok()?;
+                    data.extend_from_slice(&buf[..got as usize]);
+                    if data.len() > limit {
+                        return None;
+                    }
+                }
+                Some((status, data))
+            })();
+            let _ = WinHttpCloseHandle(req);
+            let _ = WinHttpCloseHandle(conn);
+            result
+        })();
+        let _ = WinHttpCloseHandle(session);
+        out
+    }
+}
+
 /// Look the lyrics up in the background and tell the window when done.
 pub fn fetch_lyrics(hwnd: isize, shared: Arc<Shared>, key: String, title: String, artist: String, duration: f64) {
     let _ = std::thread::Builder::new().name("lyrics".into()).spawn(move || {
