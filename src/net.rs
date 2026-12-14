@@ -117,11 +117,15 @@ pub fn post_json(host: &str, path: &str, headers: &[(&str, String)], body: &[u8]
                 let _ = WinHttpCloseHandle(conn);
                 return None;
             }
+            let t0 = std::time::Instant::now();
             let result = (|| {
                 let head: Vec<u16> = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>().encode_utf16().collect();
                 let len = body.len() as u32;
                 WinHttpSendRequest(req, Some(&head), Some(body.as_ptr() as *const _), len, len, 0).ok()?;
+                let t_sent = t0.elapsed().as_millis();
                 WinHttpReceiveResponse(req, std::ptr::null_mut()).ok()?;
+                // (numbers only: how long the request took to go out, and how long the service took to start answering)
+                crate::win::log(&format!("net: request sent after {t_sent} ms, answer began after {} ms", t0.elapsed().as_millis()));
                 let mut status = 0u32;
                 let mut n = 4u32;
                 WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut status as *mut u32 as *mut _), &mut n, std::ptr::null_mut()).ok()?;

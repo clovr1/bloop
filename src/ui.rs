@@ -404,6 +404,8 @@ pub struct Ui {
     /// "Ask screen": the rows of the answer on the card (already wrapped), and when it was copied (for the "Copied" mark)
     answer_lines: Vec<String>,
     answer_copied: f32,
+    /// how long the answer took (seconds), shown small on the card; 0 = not known
+    answer_took: f32,
     /// the resting pill's face: how happy it is (pointed at), and when something last happened (it falls asleep after a while)
     face_happy: f32,
     face_poke: f32,
@@ -631,6 +633,7 @@ impl Ui {
             status_since: 0.0,
             answer_lines: Vec::new(),
             answer_copied: -100.0,
+            answer_took: 0.0,
             face_happy: 0.0,
             face_poke: 0.0,
             face_wake: -100.0,
@@ -1287,6 +1290,7 @@ impl Ui {
         self.log.insert(0, LogEntry { n, at: Instant::now(), answer: Some(text.to_string()) });
         self.log.truncate(8);
         self.answer_lines = rows;
+        self.answer_took = 0.0;
         self.answer_copied = -100.0;
         self.show_ask_card(StatusData::Answer { text: text.to_string() }, secs.max(3.0));
         self.sound(Sound::Notify);
@@ -1308,6 +1312,11 @@ impl Ui {
     }
 
     /// The window has copied the answer: the card says so for a moment, and stays a little longer.
+    /// Tell the card how long the answer took (from the hotkey to the answer).
+    pub fn ask_took(&mut self, secs: f32) {
+        self.answer_took = secs;
+    }
+
     pub fn answer_copied(&mut self) {
         self.answer_copied = self.t;
         if let Some(c) = &mut self.card {
@@ -2772,7 +2781,9 @@ impl Ui {
                 self.fonts.draw(&mut self.pm, Weight::Semibold, "Answer", (x0 + 36.0) * s, (y0 + 28.0) * s, 14.0 * s, WHITE, a);
                 // on the right: how to copy it, or that it was copied (for a moment)
                 let copied = (self.t - self.answer_copied) < 1.6;
-                let (label, col) = if copied { ("Copied", [48, 209, 88]) } else { ("Click to copy", [99, 99, 102]) };
+                let took = if self.answer_took > 0.0 { format!("{:.1} s - ", self.answer_took) } else { String::new() };
+                let (label, col) = if copied { ("Copied".to_string(), [48, 209, 88]) } else { (format!("{took}Click to copy"), [99, 99, 102]) };
+                let label = label.as_str();
                 let lw = self.fonts.measure(Weight::Regular, label, 12.0 * s);
                 self.fonts.draw(&mut self.pm, Weight::Regular, label, (x0 + w - 20.0) * s - lw, (y0 + 27.0) * s, 12.0 * s, col, a);
                 let lines = self.answer_lines.clone();

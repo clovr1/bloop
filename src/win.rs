@@ -132,6 +132,8 @@ struct App {
     in_game: bool,
     /// the window itself is hidden (not just drawn empty): while the island is tucked away it must not sit on top of a full-screen game
     window_hidden: bool,
+    /// when the question that is under way was asked
+    ask_began: Option<Instant>,
     ui: Ui,
     mem_dc: HDC,
     bits: *mut u8,
@@ -762,6 +764,7 @@ impl App {
         match askwin::capture(scope, self.hwnd) {
             Ok(shot) => {
                 self.ui.ask_start();
+                self.ask_began = Some(Instant::now());
                 askwin::spawn(self.hwnd.0 as isize, provider, self.settings.ask_model.clone(), shot);
                 self.present();
                 self.kick();
@@ -779,6 +782,9 @@ impl App {
         match result {
             Ok(text) => {
                 self.ui.ask_answer(&text, ask::hold_secs(&text, self.settings.card_secs));
+                if let Some(t0) = self.ask_began.take() {
+                    self.ui.ask_took(t0.elapsed().as_secs_f32());
+                }
                 self.ui.play_sound(crate::ui::Sound::Notify);
             }
             Err(e) => {
@@ -1524,7 +1530,7 @@ pub fn run() {
         crate::watch::PRIVACY_ON.store(settings.privacy_dots, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(settings.download_pill, Ordering::Relaxed);
         APP.with(|a| {
-            *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
+            *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ask_began: None, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
         });
         with_app(|a| {
             a.present();

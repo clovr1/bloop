@@ -37,8 +37,17 @@ impl AskProvider {
         }
     }
 
-    /// "alias" models follow the newest version, so the default does not go out of date.
+    /// The quick one, which is what an empty model setting means: a question about the screen needs a fast answer more than a deep one.
+    /// ("latest" aliases follow the newest version, so the name does not go out of date.)
     pub fn default_model(self) -> &'static str {
+        match self {
+            AskProvider::Gemini => "gemini-flash-lite-latest",
+            AskProvider::Claude => "claude-haiku-5-5",
+        }
+    }
+
+    /// The slower, more careful one (the "Careful" choice in the settings).
+    pub fn careful_model(self) -> &'static str {
         match self {
             AskProvider::Gemini => "gemini-flash-latest",
             AskProvider::Claude => "claude-sonnet-5-5",
@@ -352,7 +361,8 @@ mod tests {
         assert_eq!(v.pointer("/systemInstruction/parts/0/text").unwrap(), INSTRUCTION);
         assert!(v.pointer("/generationConfig/maxOutputTokens").is_some());
         // the model is in the address for Gemini, the key only in a header
-        assert_eq!(AskProvider::Gemini.path(""), "/v1beta/models/gemini-flash-latest:generateContent");
+        assert_eq!(AskProvider::Gemini.path(""), "/v1beta/models/gemini-flash-lite-latest:generateContent");
+        assert_eq!(AskProvider::Gemini.path(AskProvider::Gemini.careful_model()), "/v1beta/models/gemini-flash-latest:generateContent");
         assert_eq!(AskProvider::Gemini.path("gemini-x"), "/v1beta/models/gemini-x:generateContent");
         assert!(!body.contains("KEY123"));
         assert!(AskProvider::Gemini.headers("KEY123").iter().any(|(k, v)| *k == "x-goog-api-key" && v == "KEY123"));
@@ -363,7 +373,7 @@ mod tests {
     fn claude_request_has_the_picture_the_instruction_and_the_model() {
         let body = build_request(AskProvider::Claude, "", "QUJD");
         let v: Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(v["model"], "claude-sonnet-5-5");
+        assert_eq!(v["model"], "claude-haiku-5-5");
         assert_eq!(v["system"], INSTRUCTION);
         assert_eq!(v.pointer("/messages/0/content/0/source/data").unwrap(), "QUJD");
         assert_eq!(v.pointer("/messages/0/content/0/source/media_type").unwrap(), "image/jpeg");

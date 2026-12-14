@@ -58,6 +58,8 @@ pub enum Id {
     AskEnabled,
     AskProvider(u8),
     AskScope(u8),
+    /// 0 fast model (the default), 1 careful model
+    AskSpeed(u8),
     AskKey,
     AskNote,
     FsHide,
@@ -122,7 +124,7 @@ pub enum Act {
 /// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
-        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask screen", &[Id::AskEnabled, Id::AskProvider(0), Id::AskScope(0), Id::AskKey, Id::AskNote])],
+        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask screen", &[Id::AskEnabled, Id::AskProvider(0), Id::AskScope(0), Id::AskSpeed(0), Id::AskKey, Id::AskNote])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
@@ -999,6 +1001,7 @@ impl Panel {
                 Row::Toggle(Id::AskEnabled, "Ask screen", "Press the hotkey and Bloop looks at your screen, finds the question and answers it in the island. Off until you turn it on", s.ask_enabled),
                 Row::Pick(Id::AskProvider, "Who answers", match s.ask_provider { AskProvider::Gemini => 0, AskProvider::Claude => 1 }, vec![("Gemini", "Google's Gemini (a free key exists, see the note)"), ("Claude", "Anthropic's Claude (a paid key)")]),
                 Row::Pick(Id::AskScope, "What it looks at", match s.ask_scope { AskScope::Window => 0, AskScope::Screen => 1 }, vec![("Window", "Only the window in front"), ("Screen", "Everything on the screen")]),
+                Row::Pick(Id::AskSpeed, "Speed", if s.ask_model.is_empty() { 0 } else { 1 }, vec![("Fast", "A small, quick model: the answer comes in a few seconds"), ("Careful", "A bigger model: better for hard questions, but it can take much longer")]),
                 Row::Button(Id::AskKey, "API key", if self.has_ask_key() { "A key is saved (encrypted for your Windows account)".into() } else { "No key yet. Copy your key, then press the button".into() }, "Use key from clipboard".into(), if self.has_ask_key() { 0 } else { 1 }),
                 Row::Note(Id::AskNote, match s.ask_provider {
                     AskProvider::Gemini => "Only when you press the hotkey, one picture of the window goes to Google. On Gemini's free tier Google may use it to improve its products; a paid key does not allow that. Nothing is kept by Bloop.".into(),
@@ -3308,6 +3311,13 @@ impl Panel {
             Id::AskScope(n) => {
                 s.ask_scope = if n == 0 { AskScope::Window } else { AskScope::Screen };
                 if s.ask_scope == self.s.ask_scope {
+                    return None;
+                }
+            }
+            Id::AskSpeed(n) => {
+                // "Fast" is the empty setting (the provider's quick model); "Careful" names the provider's bigger one
+                s.ask_model = if n == 0 { String::new() } else { s.ask_provider.careful_model().to_string() };
+                if s.ask_model == self.s.ask_model {
                     return None;
                 }
             }
