@@ -20,7 +20,9 @@ one that stands out most. If there is nothing to answer, say so in one short sen
 /// The short line that goes with the picture (some services want some text next to an image).
 pub const USER_TEXT: &str = "Answer what is on my screen.";
 
-/// How many tokens an answer may use. A thinking model spends some of them thinking, so Gemini gets more.
+/// How many tokens an answer may use. With thinking switched off an answer of 60 words needs about 120; when thinking could not be
+/// switched off (see `build_request_with`) the model spends some of them thinking, so it gets more.
+const MAX_TOKENS_GEMINI_FAST: u32 = 512;
 const MAX_TOKENS_GEMINI: u32 = 2048;
 const MAX_TOKENS_CLAUDE: u32 = 600;
 
@@ -77,6 +79,13 @@ impl AskProvider {
 
 /// The JSON body for one question: the picture (already JPEG, then base64) and the standing instruction.
 pub fn build_request(provider: AskProvider, model: &str, jpeg_base64: &str) -> String {
+    build_request_with(provider, model, jpeg_base64, true)
+}
+
+/// `fast`: ask Gemini not to think before it answers (`thinkingBudget` 0). Most of the waiting time of a "flash" model is its thinking, and a
+/// screen question does not need it. If the model refuses that setting (HTTP 400, see `rejects_thinking_setting`) the question is sent again
+/// with `fast` false. Claude does not think unless asked, so it is not affected.
+pub fn build_request_with(provider: AskProvider, model: &str, jpeg_base64: &str, fast: bool) -> String {
     let model = provider.model_or_default(model);
     match provider {
         AskProvider::Gemini => json!({
@@ -85,7 +94,11 @@ pub fn build_request(provider: AskProvider, model: &str, jpeg_base64: &str) -> S
                 { "inline_data": { "mime_type": "image/jpeg", "data": jpeg_base64 } },
                 { "text": USER_TEXT }
             ] } ],
-            "generationConfig": { "maxOutputTokens": MAX_TOKENS_GEMINI, "temperature": 0.3 }
+            "generationConfig": if fast {
+                json!({ "maxOutputTokens": MAX_TOKENS_GEMINI_FAST, "temperature": 0.3, "thinkingConfig": { "thinkingBudget": 0 } })
+            } else {
+                json!({ "maxOutputTokens": MAX_TOKENS_GEMINI, "temperature": 0.3 })
+            }
         })
         .to_string(),
         AskProvider::Claude => json!({
@@ -99,6 +112,11 @@ pub fn build_request(provider: AskProvider, model: &str, jpeg_base64: &str) -> S
         })
         .to_string(),
     }
+}
+
+/// Did the service refuse the "do not think" setting? (HTTP 400 that talks about thinking: some models cannot run without it.)
+pub fn rejects_thinking_setting(status: u32, body: &[u8]) -> bool {
+    status == 400 && String::from_utf8_lossy(body).to_lowercase().contains("thinking")
 }
 
 /// Why there is no answer. Each one has a short line for the island's status pill (`pill`).
@@ -408,5 +426,24 @@ mod tests {
         assert_eq!(scaled_size(3136, 1764), (1568, 882));
         assert_eq!(scaled_size(1080, 3840), (441, 1568));
         assert_eq!(scaled_size(0, 0), (1, 1));
+    }
+
+    #[test]
+    fn gemini_does_not_think_unless_it_has_to() {
+        let fast: serde_json::Value = serde_json::from_str(&build_request_with(AskProvider::Gemini, "", "QUJD", true)).unwrap();
+        assert_eq!(fast["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0);
+        let slow: serde_json::Value = serde_json::from_str(&build_request_with(AskProvider::Gemini, "", "QUJD", false)).unwrap();
+        assert!(slow["generationConfig"].get("thinkingConfig").is_none());
+        assert!(slow["generationConfig"]["maxOutputTokens"].as_u64().unwrap() > fast["generationConfig"]["maxOutputTokens"].as_u64().unwrap());
+        assert_eq!(build_request(AskProvider::Gemini, "", "QUJD"), build_request_with(AskProvider::Gemini, "", "QUJD", true));
+        // Claude's request is the same either way
+        assert_eq!(build_request_with(AskProvider::Claude, "", "QUJD", true), build_request_with(AskProvider::Claude, "", "QUJD", false));
+    }
+
+    #[test]
+    fn only_a_400_about_thinking_asks_for_a_second_try() {
+        assert!(rejects_thinking_setting(400, br#"{"error":{"message":"Budget 0 is invalid. This model only works in thinking mode."}}"#));
+        assert!(!rejects_thinking_setting(400, br#"{"error":{"message":"API key not valid"}}"#));
+        assert!(!rejects_thinking_setting(429, b"thinking"));
     }
 }

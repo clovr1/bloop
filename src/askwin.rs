@@ -388,12 +388,27 @@ pub fn spawn(hwnd: isize, provider: AskProvider, model: String, shot: Shot) {
 
 fn run(provider: AskProvider, model: &str, shot: Shot) -> Result<String, AskError> {
     // the key is opened only now, in this thread, and only lives in this function
+    let t0 = Instant::now();
     let key = load_key(provider).ok_or(AskError::NoKey)?;
     let jpeg = to_jpeg(shot)?;
-    let body = ask::build_request(provider, model, &ask::base64(&jpeg));
+    let (jpeg_kb, t_prep) = (jpeg.len() / 1024, t0.elapsed().as_millis());
+    let b64 = ask::base64(&jpeg);
     drop(jpeg);
     let headers = provider.headers(&key);
-    match net::post_json(provider.host(), &provider.path(model), &headers, body.as_bytes(), 1_000_000) {
+    let send = |fast: bool| {
+        let body = ask::build_request_with(provider, model, &b64, fast);
+        net::post_json(provider.host(), &provider.path(model), &headers, body.as_bytes(), 1_000_000)
+    };
+    let mut reply = send(true);
+    if let Some((status, body)) = &reply {
+        // some models cannot run with thinking switched off: ask again the plain way
+        if ask::rejects_thinking_setting(*status, body) {
+            reply = send(false);
+        }
+    }
+    // (only numbers go to the log: how long the picture took to prepare and the whole question, and how big the picture was)
+    crate::win::log(&format!("ask: picture {jpeg_kb} KB ready after {t_prep} ms, reply after {} ms", t0.elapsed().as_millis()));
+    match reply {
         Some((status, reply)) => ask::parse_response(provider, status, &reply),
         None => Err(AskError::Offline),
     }
