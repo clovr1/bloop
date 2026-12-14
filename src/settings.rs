@@ -84,6 +84,8 @@ pub struct Settings {
     pub ask_scope: AskScope,
     /// the model to ask; empty = the provider's default (a hand-edited value in settings.ini is kept as it is)
     pub ask_model: String,
+    /// the key combination that asks about the screen, as text (see `ask::Hotkey`)
+    pub ask_hotkey: String,
 }
 
 impl Default for Settings {
@@ -120,6 +122,7 @@ impl Default for Settings {
             ask_provider: AskProvider::Gemini,
             ask_scope: AskScope::Window,
             ask_model: String::new(),
+            ask_hotkey: crate::ask::DEFAULT_HOTKEY.to_string(),
         }
     }
 }
@@ -196,6 +199,7 @@ impl Settings {
                     }
                 }
                 "ask_model" => s.ask_model = v.to_string(),
+                "ask_hotkey" => s.ask_hotkey = v.to_string(),
                 _ => {}
             }
         }
@@ -215,6 +219,8 @@ impl Settings {
         if self.ask_model.len() > 64 || !self.ask_model.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c)) {
             self.ask_model.clear();
         }
+        // a hotkey that cannot be read (or that has no modifier) means "the usual one"; a readable one is written the usual way
+        self.ask_hotkey = crate::ask::Hotkey::parse(&self.ask_hotkey).map(|h| h.text()).unwrap_or_else(|| crate::ask::DEFAULT_HOTKEY.to_string());
         // an "owner/repo" is letters, digits, - _ . and one slash; anything else is dropped
         let ok = self.update_repo.split('/').count() == 2 && self.update_repo.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
         // the project's old name (a settings file made by an early version has it): updates come from where the releases are now
@@ -229,7 +235,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nask_enabled = {}\nask_provider = {}\nask_scope = {}\nask_model = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nask_enabled = {}\nask_provider = {}\nask_scope = {}\nask_model = {}\nask_hotkey = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -270,7 +276,8 @@ impl Settings {
                 AskScope::Window => "window",
                 AskScope::Screen => "screen",
             },
-            self.ask_model
+            self.ask_model,
+            self.ask_hotkey
         )
     }
 }
@@ -303,6 +310,17 @@ mod tests {
         assert_eq!(Settings::parse(&s.to_text()), s);
         // an older settings file without these lines keeps the defaults
         assert_eq!(Settings::parse("sounds = no\n").ask_enabled, false);
+    }
+
+    #[test]
+    fn the_hotkey_is_kept_and_a_bad_one_becomes_the_usual_one() {
+        let mut s = Settings::default();
+        assert_eq!(s.ask_hotkey, "Ctrl+Alt+Space");
+        s.ask_hotkey = "shift+ctrl+f9".into();
+        let back = Settings::parse(&s.to_text());
+        assert_eq!(back.ask_hotkey, "Ctrl+Shift+F9");
+        assert_eq!(Settings::parse("ask_hotkey = Space\n").ask_hotkey, "Ctrl+Alt+Space");
+        assert_eq!(Settings::parse("ask_hotkey = \n").ask_hotkey, "Ctrl+Alt+Space");
     }
 
     #[test]

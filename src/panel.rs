@@ -60,6 +60,8 @@ pub enum Id {
     AskScope(u8),
     /// 0 fast model (the default), 1 careful model
     AskSpeed(u8),
+    /// the button that starts listening for a new shortcut
+    AskHotkey,
     AskKey,
     AskKeyCheck,
     AskKeyDelete,
@@ -152,7 +154,7 @@ pub enum Act {
 /// The groups of a page, the small planets that come out of its capsule: a name and what is in it. (A page without groups shows its card at once.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
-        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask screen", &[Id::AskEnabled, Id::AskProvider(0), Id::AskScope(0), Id::AskSpeed(0), Id::AskKey, Id::AskKeyCheck, Id::AskKeyDelete, Id::AskNote])],
+        0 => &[("Startup", &[Id::Autostart, Id::Reset, Id::Quit]), ("Ask", &[Id::AskEnabled, Id::AskScope(0), Id::AskHotkey, Id::AskNote]), ("Model", &[Id::AskProvider(0), Id::AskSpeed(0)]), ("API key", &[Id::AskKey, Id::AskKeyCheck, Id::AskKeyDelete])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
@@ -252,6 +254,9 @@ pub struct Panel {
     page: u8,
     /// is there an API key saved for Ask screen, for Gemini and for Claude (the window only shows whether, never the key)
     ask_keys: [KeyStatus; 2],
+    /// is the window waiting for the keys of a new shortcut, and what it wants to tell about the last try
+    capturing_hotkey: bool,
+    hotkey_hint: &'static str,
     scroll: f32,
     max_scroll: f32,
     hot: Vec<Hot>,
@@ -621,6 +626,8 @@ impl Panel {
             drag_y0: 0.0,
             group_shown: 0,
             ask_keys: [KeyStatus::NotSet; 2],
+            capturing_hotkey: false,
+            hotkey_hint: "",
             swap_t: -10.0,
             sheet_disp: 260.0,
             peek_side: 0,
@@ -955,6 +962,7 @@ impl Panel {
 
     pub fn set_page(&mut self, page: u8) {
         self.needs_full = true;
+        self.capturing_hotkey = false;
         if self.page != page || !self.open {
             self.page_anim = 0.0;
             self.pulse = (page.min(PAGES.len() as u8 - 1), self.t_anim);
@@ -986,6 +994,45 @@ impl Panel {
         if self.ask_keys != [gemini, claude] {
             self.ask_keys = [gemini, claude];
             self.needs_full = true;
+        }
+    }
+
+    /// Is the window waiting for the keys of a new shortcut? (Then the keys must not do anything else.)
+    pub fn capturing_keys(&self) -> bool {
+        self.capturing_hotkey
+    }
+
+    /// A key went down while the window waits for a new shortcut. `ctrl`, `alt`, `shift`: which modifiers are held. Esc gives up; a
+    /// modifier on its own is waited out; a usable combination becomes the draft's shortcut (applied when "Save" is pressed).
+    pub fn key_down(&mut self, vk: u32, ctrl: bool, alt: bool, shift: bool) -> Option<Act> {
+        if !self.capturing_hotkey {
+            return None;
+        }
+        self.needs_full = true;
+        if vk == 0x1B {
+            self.capturing_hotkey = false;
+            self.hotkey_hint = "";
+            return None;
+        }
+        // Shift, Ctrl, Alt (and their left / right ones), and the Windows keys: not a key of a shortcut by themselves
+        if matches!(vk, 0x10 | 0x11 | 0x12 | 0xA0..=0xA5 | 0x5B | 0x5C) {
+            return None;
+        }
+        match crate::ask::Hotkey::new(ctrl, alt, shift, vk) {
+            Some(h) => {
+                self.capturing_hotkey = false;
+                self.hotkey_hint = "";
+                if h.text() == self.s.ask_hotkey {
+                    return None;
+                }
+                self.s.ask_hotkey = h.text();
+                self.sync_preview();
+                Some(Act::Changed(self.s.clone()))
+            }
+            None => {
+                self.hotkey_hint = if ctrl || alt || shift { "That key cannot be used." } else { "Hold Ctrl, Alt or Shift as well." };
+                None
+            }
         }
     }
 
@@ -1040,6 +1087,17 @@ impl Panel {
                 Row::Pick(Id::AskProvider, "Who answers", match s.ask_provider { AskProvider::Gemini => 0, AskProvider::Claude => 1 }, vec![("Gemini", "Google's Gemini (a free key exists, see the note)"), ("Claude", "Anthropic's Claude (a paid key)")]),
                 Row::Pick(Id::AskScope, "What it looks at", match s.ask_scope { AskScope::Window => 0, AskScope::Screen => 1 }, vec![("Window", "Only the window in front"), ("Screen", "Everything on the screen")]),
                 Row::Pick(Id::AskSpeed, "Speed", if s.ask_model.is_empty() { 0 } else { 1 }, vec![("Fast", "A small, quick model: the answer comes in a few seconds"), ("Careful", "A bigger model: better for hard questions, but it can take much longer")]),
+                Row::Button(
+                    Id::AskHotkey,
+                    "Shortcut",
+                    if self.capturing_hotkey {
+                        format!("Press the new keys now: hold Ctrl, Alt or Shift and press a key. Esc cancels. {}", self.hotkey_hint)
+                    } else {
+                        format!("Ask about the screen with {}.", s.ask_hotkey)
+                    },
+                    if self.capturing_hotkey { "Waiting for the keys ...".into() } else { "Change shortcut".into() },
+                    if self.capturing_hotkey { 1 } else { 0 },
+                ),
                 Row::Note(Id::AskNote, match s.ask_provider {
                     AskProvider::Gemini => "Only when you press the hotkey, one picture of the window goes to Google. On Gemini's free tier Google may use it to improve its products; a paid key does not allow that. Nothing is kept by Bloop.".into(),
                     AskProvider::Claude => "Only when you press the hotkey, one picture of the window goes to Anthropic. Nothing is kept by Bloop.".into(),
@@ -3024,7 +3082,10 @@ impl Panel {
                     if *id == Id::AskKey {
                         out.push(Piece::Heading("API key".into()));
                     }
-                    if matches!(id, Id::CheckNow | Id::AskKey) {
+                    if *id == Id::AskHotkey {
+                        out.push(Piece::Heading("Shortcut".into()));
+                    }
+                    if matches!(id, Id::CheckNow | Id::AskKey | Id::AskHotkey) {
                         out.push(Piece::Text(desc.clone()));
                     }
                     let text = match id {
@@ -3339,6 +3400,10 @@ impl Panel {
         if released.is_none() || released != pressed {
             return None;
         }
+        // pressing anything else ends the wait for a shortcut
+        if released != Some(Id::AskHotkey) {
+            self.capturing_hotkey = false;
+        }
         let mut s = self.s.clone();
         match released? {
             Id::Autostart => {
@@ -3368,6 +3433,12 @@ impl Panel {
                 }
             }
             Id::AskKey => return Some(Act::AskKey(self.s.ask_provider)),
+            Id::AskHotkey => {
+                self.capturing_hotkey = !self.capturing_hotkey;
+                self.hotkey_hint = "";
+                self.needs_full = true;
+                return None;
+            }
             Id::AskKeyCheck => return Some(Act::AskKeyCheck(self.s.ask_provider)),
             Id::AskKeyDelete => return Some(Act::AskKeyDelete(self.s.ask_provider)),
             Id::Pill => s.show_music_pill = !s.show_music_pill,

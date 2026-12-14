@@ -14,7 +14,7 @@ use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -402,6 +402,18 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 }
                 return LRESULT(0);
             }
+            // while the window waits for the keys of a new shortcut, the keys are the answer (and do nothing else, not even a beep)
+            WM_KEYDOWN | WM_SYSKEYDOWN if with_win(|w| w.panel.capturing_keys()).unwrap_or(false) => {
+                let held = |vk: u16| GetKeyState(vk as i32) < 0;
+                let (ctrl, alt, shift) = (held(VK_CONTROL.0), held(VK_MENU.0), held(VK_SHIFT.0));
+                let act = with_win(|w| w.panel.key_down(wp.0 as u32, ctrl, alt, shift)).flatten();
+                if let Some(a) = act {
+                    handle_act(a);
+                }
+                with_win(|w| w.draw());
+                return LRESULT(0);
+            }
+            WM_CHAR | WM_SYSCHAR | WM_KEYUP | WM_SYSKEYUP if with_win(|w| w.panel.capturing_keys()).unwrap_or(false) => return LRESULT(0),
             WM_LBUTTONUP => {
                 let (x, y) = xy(lp);
                 let _ = ReleaseCapture();

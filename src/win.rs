@@ -27,7 +27,7 @@ use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProc
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_SINGLETHREADED};
 use windows::Win32::UI::HiDpi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, TME_LEAVE, TRACKMOUSEEVENT, VK_MENU, VK_SPACE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, RegisterHotKey, ReleaseCapture, SetCapture, TrackMouseEvent, UnregisterHotKey, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, TME_LEAVE, TRACKMOUSEEVENT, VK_MENU};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, ShellExecuteW, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -38,6 +38,8 @@ const WINEVENT_OUTOFCONTEXT: u32 = 0;
 static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
 /// is the hotkey of "Ask screen" (Ctrl+Alt+Space) registered with Windows right now
 static ASK_HOTKEY_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// the shortcut (as text) that is registered right now
+static ASK_HOTKEY_REG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 const ASK_HOTKEY_ID: i32 = 1;
 const WM_HOTKEY: u32 = 0x0312;
 
@@ -627,7 +629,7 @@ impl App {
         if s.sounds != self.settings.sounds {
             crate::sound::set_enabled(s.sounds);
         }
-        let ask_changed = s.ask_enabled != self.settings.ask_enabled;
+        let ask_changed = s.ask_enabled != self.settings.ask_enabled || s.ask_hotkey != self.settings.ask_hotkey;
         self.settings = s.clone();
         if ask_changed {
             self.sync_ask_hotkey();
@@ -813,19 +815,37 @@ impl App {
     /// The hotkey of Ask screen is registered with Windows while the feature is on, and only then.
     fn sync_ask_hotkey(&mut self) {
         let want = self.settings.ask_enabled;
-        let on = ASK_HOTKEY_ON.load(Ordering::Relaxed);
+        let text = self.settings.ask_hotkey.clone();
+        let registered = ASK_HOTKEY_REG.lock().map(|g| g.clone()).unwrap_or_default();
         unsafe {
-            if want && !on {
-                if RegisterHotKey(self.hwnd, ASK_HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE.0 as u32).is_ok() {
-                    ASK_HOTKEY_ON.store(true, Ordering::Relaxed);
-                } else {
-                    // another program has Ctrl+Alt+Space: the tray item still works
-                    log("ask: the hotkey is taken by another program");
-                    self.ui.ask_failed("Hotkey is already used");
-                }
-            } else if !want && on {
+            // off, or a different shortcut now: the old one is given back first
+            if ASK_HOTKEY_ON.load(Ordering::Relaxed) && (!want || registered != text) {
                 let _ = UnregisterHotKey(self.hwnd, ASK_HOTKEY_ID);
                 ASK_HOTKEY_ON.store(false, Ordering::Relaxed);
+            }
+            if want && !ASK_HOTKEY_ON.load(Ordering::Relaxed) {
+                let hk = ask::Hotkey::parse(&text).or_else(|| ask::Hotkey::parse(ask::DEFAULT_HOTKEY));
+                let Some(hk) = hk else { return };
+                let mut mods = MOD_NOREPEAT;
+                if hk.ctrl {
+                    mods |= MOD_CONTROL;
+                }
+                if hk.alt {
+                    mods |= MOD_ALT;
+                }
+                if hk.shift {
+                    mods |= MOD_SHIFT;
+                }
+                if RegisterHotKey(self.hwnd, ASK_HOTKEY_ID, mods, hk.vk).is_ok() {
+                    ASK_HOTKEY_ON.store(true, Ordering::Relaxed);
+                    if let Ok(mut g) = ASK_HOTKEY_REG.lock() {
+                        *g = text;
+                    }
+                } else {
+                    // another program has this shortcut: the tray item still works, and another shortcut can be chosen
+                    log("ask: the shortcut is taken by another program");
+                    self.ui.ask_failed("Shortcut already in use");
+                }
             }
         }
     }
@@ -1137,8 +1157,9 @@ fn show_tray_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(menu, MF_STRING, 1, w!("Settings"));
-        if with_app(|a| a.settings.ask_enabled).unwrap_or(false) {
-            let _ = AppendMenuW(menu, MF_STRING, 3, w!("Ask about the screen\tCtrl+Alt+Space"));
+        if let Some(hk) = with_app(|a| a.settings.ask_enabled.then(|| a.settings.ask_hotkey.clone())).flatten() {
+            let label: Vec<u16> = format!("Ask about the screen\t{hk}").encode_utf16().chain(std::iter::once(0)).collect();
+            let _ = AppendMenuW(menu, MF_STRING, 3, PCWSTR(label.as_ptr()));
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, 2, w!("Quit Bloop"));

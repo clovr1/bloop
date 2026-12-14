@@ -166,3 +166,35 @@ fn ask_screen_controls_can_be_found_by_pointing_at_them() {
         assert!(p.center_of(id).is_some(), "{id:?} is on show somewhere");
     }
 }
+
+#[test]
+fn the_shortcut_can_be_changed_by_pressing_the_new_keys() {
+    let mut p = panel();
+    p.render();
+    p.set_page(0);
+    assert_eq!(p.s.ask_hotkey, "Ctrl+Alt+Space");
+    // keys do nothing until the button was pressed
+    assert!(p.key_down(b'B' as u32, true, true, false).is_none());
+    assert!(!p.capturing_keys());
+    assert!(p.press(Id::AskHotkey).is_none(), "the button only starts the wait");
+    assert!(p.capturing_keys());
+    // a modifier on its own, and a key without a modifier, are not a shortcut: the wait goes on
+    assert!(p.key_down(0x11, true, false, false).is_none());
+    assert!(p.key_down(b'B' as u32, false, false, false).is_none());
+    assert!(p.capturing_keys());
+    assert_eq!(p.s.ask_hotkey, "Ctrl+Alt+Space");
+    // a real one
+    let s = changed(p.key_down(b'B' as u32, true, true, false)).expect("a new shortcut");
+    assert_eq!(s.ask_hotkey, "Ctrl+Alt+B");
+    assert!(!p.capturing_keys());
+    // Esc gives up
+    let _ = p.press(Id::AskHotkey);
+    assert!(p.key_down(0x1B, false, false, false).is_none());
+    assert!(!p.capturing_keys());
+    assert_eq!(p.s.ask_hotkey, "Ctrl+Alt+B");
+    // pressing something else ends the wait too
+    let _ = p.press(Id::AskHotkey);
+    assert!(p.capturing_keys());
+    let _ = p.press(Id::AskScope(1));
+    assert!(!p.capturing_keys());
+}

@@ -35,7 +35,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - About 1% of a processor and 25 to 30 MB while it runs; the settings window opens about ten times faster than it did and gives its memory back when closed.
 
 ### Ask screen (off by default)
-- Press **Ctrl+Alt+Space** (or *Ask about the screen* in the tray menu) and Bloop looks at the window in front, finds the question, error or task on it and answers in the island: no typing, no copy and paste. Click the answer to copy it; right-click the island, or press the hotkey again, to close or cancel.
+- Press **Ctrl+Alt+Space**, or a shortcut of your own choice (Settings → General → Ask screen), or *Ask about the screen* in the tray menu, and Bloop looks at the window in front, finds the question, error or task on it and answers in the island: no typing, no copy and paste. Click the answer to copy it; right-click the island, or press the hotkey again, to close or cancel.
 - Gemini by default, Claude as the second choice, with your own API key (stored encrypted for your Windows account; entered with *Use key from clipboard*). Nothing is taken in the background, the picture is never saved, the island says *Reading your screen* while it works, and password managers' windows are never sent.
 
 ### Good to know

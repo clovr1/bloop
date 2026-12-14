@@ -111,9 +111,9 @@ fn an_answer_stays_while_pointed_at_and_goes_when_not() {
 fn a_long_answer_stays_long_enough_to_read() {
     let mut ui = mk();
     ui.ask_answer(&long_text(), island::ask::hold_secs(&long_text(), 5));
-    run(&mut ui, 15.0);
-    assert_eq!(ui.mode(), Mode::Card, "about 55 words need about 20 seconds");
-    run(&mut ui, 15.0);
+    run(&mut ui, 10.0);
+    assert_eq!(ui.mode(), Mode::Card, "about 55 words need about 13 seconds");
+    run(&mut ui, 10.0);
     assert_eq!(ui.mode(), Mode::Idle);
 }
 

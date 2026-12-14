@@ -32,6 +32,16 @@ fn main() {
         let _ = p.center_of(Id::AskKey);
         run(&mut p, 2.0);
         p.render().save_png(format!("{out}/ask_key_{name}.png")).unwrap();
+        if name == "active" {
+            let _ = p.press(Id::AskHotkey);
+            let _ = p.center_of(Id::AskEnabled);
+            run(&mut p, 2.0);
+            p.render().save_png(format!("{out}/ask_tab_options.png")).unwrap();
+            let _ = p.press(Id::AskHotkey);
+            let _ = p.center_of(Id::AskSpeed(0));
+            run(&mut p, 2.0);
+            p.render().save_png(format!("{out}/ask_tab_model.png")).unwrap();
+        }
     }
     // an unsaved change, the island open, a notification
     let mut p = Panel::new(1.0, Settings::default(), true, size);

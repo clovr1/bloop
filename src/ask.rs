@@ -304,10 +304,77 @@ pub fn clean_text(s: &str) -> String {
     lines.join("\n")
 }
 
-/// How long the answer card stays: at least the usual card time, and long enough to read it (3 words a second, plus a moment).
+/// How long the answer card stays: at least the usual card time, and long enough to read it (5 words a second, plus a moment), but never
+/// more than 20 seconds: the answer is also kept in the home list, and a click on the card (or Ctrl+Alt+Space again) is not needed to close it.
 pub fn hold_secs(answer: &str, card_secs: u32) -> f32 {
     let words = answer.split_whitespace().count() as f32;
-    (words / 3.0 + 3.0).max(card_secs as f32).min(45.0)
+    (words / 5.0 + 2.5).max(card_secs as f32).min(20.0)
+}
+
+/// The key combination that asks about the screen: Ctrl, Alt and/or Shift (at least one, so that no ordinary typing is taken over) and one key.
+/// It is kept in the settings as text such as `Ctrl+Alt+Space`. (The Windows key is left out on purpose: Windows keeps most of those for itself.)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Hotkey {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    /// a Windows virtual-key code
+    pub vk: u32,
+}
+
+pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Space";
+
+/// The keys that may be used: (name, virtual-key code).
+fn key_table() -> Vec<(String, u32)> {
+    let mut t: Vec<(String, u32)> = Vec::new();
+    t.extend((b'A'..=b'Z').map(|c| ((c as char).to_string(), c as u32)));
+    t.extend((b'0'..=b'9').map(|c| ((c as char).to_string(), c as u32)));
+    t.extend((1..=12u32).map(|n| (format!("F{n}"), 0x6F + n)));
+    for (n, v) in [("Space", 0x20), ("Insert", 0x2D), ("Delete", 0x2E), ("Home", 0x24), ("End", 0x23), ("PageUp", 0x21), ("PageDown", 0x22), ("Left", 0x25), ("Up", 0x26), ("Right", 0x27), ("Down", 0x28)] {
+        t.push((n.to_string(), v));
+    }
+    t
+}
+
+impl Hotkey {
+    /// Read `Ctrl+Alt+Space` (any case, any order of the modifiers). None when it is not a usable combination.
+    pub fn parse(text: &str) -> Option<Hotkey> {
+        let parts: Vec<&str> = text.split('+').map(|p| p.trim()).collect();
+        let (key, mods) = parts.split_last()?;
+        let (mut ctrl, mut alt, mut shift) = (false, false, false);
+        for m in mods {
+            match m.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" => ctrl = true,
+                "alt" => alt = true,
+                "shift" => shift = true,
+                _ => return None,
+            }
+        }
+        let vk = key_table().into_iter().find(|(n, _)| n.eq_ignore_ascii_case(key))?.1;
+        Hotkey::new(ctrl, alt, shift, vk)
+    }
+
+    /// A key that was pressed while the modifiers were held. None when the key is not one that may be used (a modifier on its own, Esc, Enter
+    /// ...) or no modifier is held.
+    pub fn new(ctrl: bool, alt: bool, shift: bool, vk: u32) -> Option<Hotkey> {
+        if !(ctrl || alt || shift) || !key_table().iter().any(|(_, v)| *v == vk) {
+            return None;
+        }
+        Some(Hotkey { ctrl, alt, shift, vk })
+    }
+
+    /// The same combination as text, the way it is shown and kept: `Ctrl+Alt+Shift+Key`.
+    pub fn text(&self) -> String {
+        let mut s = String::new();
+        for (on, name) in [(self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.shift, "Shift")] {
+            if on {
+                s.push_str(name);
+                s.push('+');
+            }
+        }
+        s.push_str(&key_table().into_iter().find(|(_, v)| *v == self.vk).map(|(n, _)| n).unwrap_or_default());
+        s
+    }
 }
 
 /// A picture that is (almost) all black cannot be read: protected video and exclusive full-screen games come out black.
@@ -444,9 +511,34 @@ mod tests {
     fn a_long_answer_stays_longer_but_never_forever() {
         assert_eq!(hold_secs("ok", 5), 5.0);
         let sixty = vec!["word"; 60].join(" ");
-        assert_eq!(hold_secs(&sixty, 5), 23.0);
+        assert_eq!(hold_secs(&sixty, 5), 14.5);
         let huge = vec!["word"; 5000].join(" ");
-        assert_eq!(hold_secs(&huge, 5), 45.0);
+        assert_eq!(hold_secs(&huge, 5), 20.0);
+    }
+
+    #[test]
+    fn hotkeys_are_read_and_written_the_same_way() {
+        let h = Hotkey::parse("ctrl + ALT+space").unwrap();
+        assert_eq!(h, Hotkey { ctrl: true, alt: true, shift: false, vk: 0x20 });
+        assert_eq!(h.text(), "Ctrl+Alt+Space");
+        assert_eq!(Hotkey::parse(DEFAULT_HOTKEY).unwrap().text(), DEFAULT_HOTKEY);
+        assert_eq!(Hotkey::parse("Shift+Ctrl+f9").unwrap().text(), "Ctrl+Shift+F9");
+        assert_eq!(Hotkey::parse("Alt+7").unwrap().vk, 0x37);
+        assert_eq!(Hotkey::parse("Ctrl+Q").unwrap().vk, b'Q' as u32);
+    }
+
+    #[test]
+    fn a_hotkey_needs_a_modifier_and_a_known_key() {
+        assert_eq!(Hotkey::parse("Space"), None, "a key on its own would take over typing");
+        assert_eq!(Hotkey::parse("A"), None);
+        assert_eq!(Hotkey::parse("Ctrl+"), None);
+        assert_eq!(Hotkey::parse("Ctrl+Enter"), None);
+        assert_eq!(Hotkey::parse("Win+Space"), None);
+        assert_eq!(Hotkey::parse("Ctrl+Alt+Nonsense"), None);
+        assert_eq!(Hotkey::parse(""), None);
+        assert_eq!(Hotkey::new(true, false, false, 0x10), None, "Shift itself is no key");
+        assert_eq!(Hotkey::new(false, false, false, b'A' as u32), None);
+        assert!(Hotkey::new(false, true, false, 0x70).is_some());
     }
 
     #[test]
