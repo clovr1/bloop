@@ -1,48 +1,18 @@
 import React from 'react';
-import {AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import {CLAMP, COLORS, FONT, sp} from '../brand';
+import {AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {CLAMP, COLORS, FONT} from '../brand';
 import type {Still} from './data';
 
+/** Calm ease with no overshoot: things settle, they do not bounce. */
+export const sp = (frame: number, fps: number, delay = 0): number =>
+	spring({frame: frame - delay, fps, config: {damping: 200}});
+
+export const STEPS = 6;
 export const W = 1920;
 export const H = 1080;
 
-const rgba = (hex: string, a: number) => {
-	const n = parseInt(hex.slice(1), 16);
-	return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
-};
-
-// Soft colour fields in Bloop's tones, drawn with radial gradients only (no CSS blur).
-export const Background: React.FC = () => {
-	const frame = useCurrentFrame();
-	const t = frame / 30;
-	const blobs = [
-		{c: COLORS.orange, x: 260, y: 300, r: 900, a: 0.5, s: 0.5, p: 0},
-		{c: COLORS.violet, x: 1500, y: 800, r: 1000, a: 0.55, s: 0.4, p: 1.7},
-		{c: COLORS.plum, x: 400, y: 1000, r: 900, a: 0.55, s: 0.45, p: 3.1},
-		{c: COLORS.navy, x: 1600, y: 150, r: 900, a: 0.5, s: 0.35, p: 4.4},
-	];
-	return (
-		<AbsoluteFill style={{backgroundColor: COLORS.ink, overflow: 'hidden'}}>
-			{blobs.map((b, i) => {
-				const x = b.x + Math.sin(t * b.s * Math.PI + b.p) * 90;
-				const y = b.y + Math.cos(t * b.s * Math.PI * 0.8 + b.p) * 70;
-				return (
-					<div
-						key={i}
-						style={{
-							position: 'absolute',
-							left: x - b.r,
-							top: y - b.r,
-							width: b.r * 2,
-							height: b.r * 2,
-							background: `radial-gradient(circle at center, ${rgba(b.c, b.a)} 0%, ${rgba(b.c, 0)} 65%)`,
-						}}
-					/>
-				);
-			})}
-		</AbsoluteFill>
-	);
-};
+// Plain, quiet background: a tutorial should keep attention on the screen being explained.
+export const Background: React.FC = () => <AbsoluteFill style={{backgroundColor: '#17171b'}} />;
 
 /** Fades a scene in and out so the shared background stays continuous. */
 export const SceneFade: React.FC<{children: React.ReactNode}> = ({children}) => {
@@ -79,7 +49,7 @@ export const StepText: React.FC<StepProps> = ({n, title, lines, delay = 6, width
 				>
 					{n}
 				</div>
-				<div style={{color: COLORS.dimDark, fontSize: 28, fontWeight: 600, letterSpacing: 4}}>STEP {n} OF 5</div>
+				<div style={{color: COLORS.dimDark, fontSize: 28, fontWeight: 600, letterSpacing: 4}}>STEP {n} OF {STEPS}</div>
 			</div>
 			<div
 				style={{
@@ -160,7 +130,7 @@ export const PanelStack: React.FC<{layers: Layer[]; left: number; top: number; w
 	const {fps} = useVideoConfig();
 	const p = sp(frame, fps, enter);
 	return (
-		<div style={{position: 'absolute', left, top, width, opacity: interpolate(p, [0, 0.4], [0, 1], CLAMP), scale: String(0.92 + 0.08 * p), transformOrigin: 'center'}}>
+		<div style={{position: 'absolute', left, top, width, opacity: interpolate(p, [0, 0.4], [0, 1], CLAMP), }}>
 			{layers.map((l, i) => {
 				const o = i === 0 ? 1 : interpolate(frame, [l.from, l.from + 5], [0, 1], CLAMP);
 				return (

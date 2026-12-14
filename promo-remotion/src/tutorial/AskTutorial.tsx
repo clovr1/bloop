@@ -1,9 +1,8 @@
 import React from 'react';
 import {AbsoluteFill, Img, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import {CLAMP, COLORS, FONT, sp} from '../brand';
-import {BloopLogo} from '../components/BloopLogo';
+import {CLAMP, COLORS, FONT} from '../brand';
 import {Cursor} from '../components/Cursor';
-import {Background, KeyRow, PanelStack, SceneFade, StepText, W, H, stillHeight} from './common';
+import {Background, KeyRow, PanelStack, SceneFade, StepText, STEPS, W, H, sp, stillHeight} from './common';
 import {ASK, HISTORY, STILLS, TARGETS, pad} from './data';
 
 // "Ask screen" tutorial. 1920 x 1080 at 30 fps. The settings cards and the island frames are
@@ -11,15 +10,16 @@ import {ASK, HISTORY, STILLS, TARGETS, pad} from './data';
 // see is what the app draws.
 
 export const SCENES = {
-	title: {from: 0, len: 120},
-	on: {from: 120, len: 190},
-	key: {from: 310, len: 330},
-	shortcut: {from: 640, len: 240},
-	press: {from: 880, len: 290},
-	history: {from: 1170, len: 195},
-	outro: {from: 1365, len: 150},
+	title: {from: 0, len: 150},
+	on: {from: 150, len: 190},
+	getKey: {from: 340, len: 300},
+	key: {from: 640, len: 330},
+	shortcut: {from: 970, len: 240},
+	press: {from: 1210, len: 290},
+	history: {from: 1500, len: 195},
+	outro: {from: 1695, len: 240},
 };
-export const TOTAL = 1515;
+export const TOTAL = 1935;
 
 const clampIdx = (n: number, max: number) => Math.max(0, Math.min(max, Math.floor(n)));
 
@@ -27,27 +27,32 @@ const clampIdx = (n: number, max: number) => Math.max(0, Math.min(max, Math.floo
 const SceneTitle: React.FC = () => {
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
-	const logo = sp(frame, fps, 4);
-	const title = sp(frame, fps, 14);
-	const sub = sp(frame, fps, 30);
-	const idx = clampIdx(frame - 40, 60);
-	const show = sp(frame, fps, 36);
+	const title = sp(frame, fps, 4);
+	const sub = sp(frame, fps, 14);
+	const lines = ['Press a shortcut, and Bloop looks at the window in front of you.', 'The answer appears in the island. No typing, no copy and paste.'];
+	const idx = clampIdx(frame - 70, 60);
+	const show = sp(frame, fps, 66);
 	return (
 		<SceneFade>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 120, display: 'flex', justifyContent: 'center'}}>
-				<div style={{width: 170, height: 170, scale: String(0.4 + 0.6 * logo), opacity: interpolate(logo, [0, 0.4], [0, 1], CLAMP)}}>
-					<BloopLogo id="t-title" size={170} sun={sp(frame, fps, 14)} />
-				</div>
+			<div style={{position: 'absolute', left: 0, right: 0, top: 170, textAlign: 'center', color: COLORS.cream, fontSize: 112, fontWeight: 700, opacity: title, translate: `0 ${(1 - title) * 20}px`}}>
+				How to use Ask screen
 			</div>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 330, textAlign: 'center', color: COLORS.cream, fontSize: 140, fontWeight: 700, opacity: title, translate: `0 ${(1 - title) * 40}px`}}>
-				Ask your screen
+			<div style={{position: 'absolute', left: 0, right: 0, top: 340, textAlign: 'center'}}>
+				{lines.map((l, i) => {
+					const p = sp(frame, fps, 24 + i * 14);
+					return (
+						<div key={i} style={{color: COLORS.cream2, fontSize: 40, lineHeight: 1.5, opacity: p, translate: `0 ${(1 - p) * 16}px`}}>
+							{l}
+						</div>
+					);
+				})}
 			</div>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 510, textAlign: 'center', color: COLORS.dimDark, fontSize: 44, opacity: sub, translate: `0 ${(1 - sub) * 24}px`}}>
-				Bloop tutorial · get an answer without typing a word
+			<div style={{position: 'absolute', left: 0, right: 0, top: 530, textAlign: 'center', color: COLORS.dimDark, fontSize: 32, opacity: sub}}>
+				6 short steps, about 1 minute
 			</div>
 			<Img
 				src={staticFile(`ask/ask_${pad(idx)}.png`)}
-				style={{position: 'absolute', left: W / 2 - 470 * 0.9, top: 640 - 20 * 0.9, width: ASK.imgW * 0.9, height: ASK.imgH * 0.9, opacity: show}}
+				style={{position: 'absolute', left: W / 2 - 470 * 0.9, top: 700 - 20 * 0.9, width: ASK.imgW * 0.9, height: ASK.imgH * 0.9, opacity: show}}
 			/>
 		</SceneFade>
 	);
@@ -77,6 +82,48 @@ const SceneOn: React.FC = () => {
 };
 
 // ---------------------------------------------------------------------------------------
+const GK = {left: 1020, top: 170, w: 820, h: 640, bar: 56};
+const GK_BTN = {x: 48, y: 150, w: 300, h: 76};
+const GK_ROW = {x: 48, y: 280, w: 724, h: 96};
+const GK_COPY = {w: 150, h: 56, pad: 20};
+
+const SceneGetKey: React.FC = () => {
+	const frame = useCurrentFrame();
+	const {fps} = useVideoConfig();
+	const win = sp(frame, fps, 4);
+	const row = sp(frame, fps, 74);
+	const copied = frame >= 152;
+	const btnX = GK.left + GK_BTN.x + GK_BTN.w / 2;
+	const btnY = GK.top + GK.bar + GK_BTN.y + GK_BTN.h / 2;
+	const copyX = GK.left + GK_ROW.x + GK_ROW.w - GK_COPY.pad - GK_COPY.w / 2;
+	const copyY = GK.top + GK.bar + GK_ROW.y + GK_ROW.h / 2;
+	const note = sp(frame, fps, 168);
+	return (
+		<SceneFade>
+			<StepText n={2} title="Get an API key" lines={['Gemini (has a free tier): sign in to Google AI Studio and create an API key.', 'Claude: use the Anthropic Console. It needs credit.', 'Copy the key and keep it private.']} />
+			<div style={{position: 'absolute', left: GK.left, top: GK.top, width: GK.w, height: GK.h, borderRadius: 22, backgroundColor: COLORS.cream, overflow: 'hidden', opacity: win, fontFamily: FONT}}>
+				<div style={{height: GK.bar, backgroundColor: COLORS.cream2, display: 'flex', alignItems: 'center', gap: 10, padding: '0 22px'}}>
+					{['#ff5f57', '#febc2e', '#28c840'].map((c) => (
+						<div key={c} style={{width: 16, height: 16, borderRadius: 8, backgroundColor: c}} />
+					))}
+					<div style={{marginLeft: 20, height: 34, borderRadius: 17, backgroundColor: '#ffffff', color: COLORS.dim, fontSize: 22, fontWeight: 600, display: 'flex', alignItems: 'center', padding: '0 20px'}}>aistudio.google.com</div>
+				</div>
+				<div style={{position: 'relative'}}>
+					<div style={{position: 'absolute', left: 48, top: 40, color: COLORS.ink, fontSize: 52, fontWeight: 700}}>API keys</div>
+					<div style={{position: 'absolute', left: GK_BTN.x, top: GK_BTN.y, width: GK_BTN.w, height: GK_BTN.h, borderRadius: 16, backgroundColor: COLORS.orange, color: COLORS.ink, fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>Create API key</div>
+					<div style={{position: 'absolute', left: GK_ROW.x, top: GK_ROW.y, width: GK_ROW.w, height: GK_ROW.h, borderRadius: 16, backgroundColor: '#ffffff', border: `2px solid ${COLORS.cream2}`, boxSizing: 'border-box', display: 'flex', alignItems: 'center', padding: `0 ${GK_COPY.pad}px 0 28px`, opacity: row, translate: `0 ${(1 - row) * 16}px`}}>
+						<div style={{flex: 1, color: COLORS.ink, fontSize: 34, fontWeight: 600}}>AIza••••••••••••••••</div>
+						<div style={{width: GK_COPY.w, height: GK_COPY.h, borderRadius: 12, backgroundColor: copied ? COLORS.green : COLORS.ink, color: copied ? COLORS.ink : COLORS.cream, fontSize: 28, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>{copied ? 'Copied' : 'Copy'}</div>
+					</div>
+				</div>
+			</div>
+			<div style={{position: 'absolute', left: GK.left, top: GK.top + GK.h + 24, color: COLORS.dimDark, fontSize: 26, opacity: note}}>Example only. The website's layout can change.</div>
+			<Cursor frame={frame} fps={fps} path={[{frame: 0, x: 1780, y: 900}, {frame: 40, x: btnX, y: btnY}, {frame: 108, x: copyX, y: copyY}]} taps={[70, 150]} appearAt={24} hideAt={250} />
+		</SceneFade>
+	);
+};
+
+// ---------------------------------------------------------------------------------------
 const SceneKey: React.FC = () => {
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
@@ -93,7 +140,7 @@ const SceneKey: React.FC = () => {
 	const note = sp(frame, fps, 160);
 	return (
 		<SceneFade>
-			<StepText n={2} title="Add your API key" lines={['Copy a key from the AI service', '(Gemini or Claude). Then press', '“Use key from clipboard”.']} />
+			<StepText n={3} title="Add the key to Bloop" lines={['Settings → Ask screen → API key.', 'With the key still copied, press', '“Use key from clipboard”.']} />
 			<div
 				style={{
 					position: 'absolute',
@@ -153,7 +200,7 @@ const SceneShortcut: React.FC = () => {
 	const down = interpolate(frame, [104, 110, 150, 156], [0, 1, 1, 0], CLAMP);
 	return (
 		<SceneFade>
-			<StepText n={3} title="Pick your shortcut" lines={['Optional. The default is Ctrl+Alt+Space.', 'Press “Change shortcut”, then hold', 'Ctrl, Alt or Shift and press a key.']} />
+			<StepText n={4} title="Pick your shortcut" lines={['Optional. The default is Ctrl+Alt+Space.', 'Press “Change shortcut”, then hold', 'Ctrl, Alt or Shift and press a key.']} />
 			<div style={{position: 'absolute', left: 120, top: 820, opacity: keys, translate: `0 ${(1 - keys) * 24}px`}}>
 				<KeyRow keys={['Ctrl', 'Alt', 'K']} down={down} size={72} />
 			</div>
@@ -226,9 +273,9 @@ const ScenePress: React.FC = () => {
 	return (
 		<SceneFade>
 			<div style={{position: 'absolute', left: 240, top: 44, display: 'flex', alignItems: 'center', gap: 18}}>
-				<div style={{width: 52, height: 52, borderRadius: 26, backgroundColor: COLORS.orange, color: COLORS.ink, fontWeight: 700, fontSize: 30, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>4</div>
+				<div style={{width: 52, height: 52, borderRadius: 26, backgroundColor: COLORS.orange, color: COLORS.ink, fontWeight: 700, fontSize: 30, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>5</div>
 				<div style={{color: COLORS.cream, fontSize: 44, fontWeight: 700}}>Press the shortcut</div>
-				<div style={{color: COLORS.dimDark, fontSize: 26, fontWeight: 600, letterSpacing: 4, marginLeft: 12}}>STEP 4 OF 5</div>
+				<div style={{color: COLORS.dimDark, fontSize: 26, fontWeight: 600, letterSpacing: 4, marginLeft: 12}}>STEP 5 OF {STEPS}</div>
 			</div>
 			<div
 				style={{
@@ -289,7 +336,7 @@ const SceneHistory: React.FC = () => {
 	const o = sp(frame, fps, 2);
 	return (
 		<SceneFade>
-			<StepText n={5} title="Answers stay in the list" lines={['Every answer is kept in the', 'notification list. Click one to copy', 'it again, or press Clear.']} />
+			<StepText n={6} title="Answers stay in the list" lines={['Every answer is kept in the', 'notification list. Click one to copy', 'it again, or press Clear.']} />
 			<Img
 				src={staticFile(`history/history_${pad(idx)}.png`)}
 				style={{position: 'absolute', left, top, width: HISTORY.imgW * s, height: HISTORY.imgH * s, opacity: o}}
@@ -310,31 +357,29 @@ const SceneHistory: React.FC = () => {
 const SceneOutro: React.FC = () => {
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
-	const logo = sp(frame, fps, 2);
-	const head = sp(frame, fps, 10);
-	const items = ['Off by default.', 'Reads the screen only when you press the shortcut.', 'Your own API key, stored encrypted. Nothing is kept.'];
+	const head = sp(frame, fps, 4);
+	const steps = ['Turn on Ask screen in settings.', 'Create an API key at the AI service and copy it.', 'Press “Use key from clipboard” in Bloop.', 'Optional: choose your own shortcut.', 'Press the shortcut. The answer shows in the island.', 'Click the answer to copy it. Find it again in the list.'].slice(0, 6);
+	const notes = ['Off by default. It only looks when you press the shortcut.', 'You use your own API key, stored encrypted on this PC.', 'The picture is not saved. Answers stay in memory until you clear them.'];
 	return (
 		<SceneFade>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 110, display: 'flex', justifyContent: 'center'}}>
-				<div style={{width: 150, height: 150, scale: String(0.4 + 0.6 * logo), opacity: interpolate(logo, [0, 0.4], [0, 1], CLAMP)}}>
-					<BloopLogo id="t-outro" size={150} sun={sp(frame, fps, 10)} />
-				</div>
-			</div>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 300, textAlign: 'center', color: COLORS.cream, fontSize: 110, fontWeight: 700, opacity: head, translate: `0 ${(1 - head) * 30}px`}}>
-				That is all there is to it
-			</div>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 500}}>
-				{items.map((t, i) => {
-					const p = sp(frame, fps, 28 + i * 14);
+			<div style={{position: 'absolute', left: 160, top: 90, color: COLORS.cream, fontSize: 76, fontWeight: 700, opacity: head, translate: `0 ${(1 - head) * 20}px`}}>Recap</div>
+			<div style={{position: 'absolute', left: 160, top: 220, width: 960}}>
+				{steps.map((s, i) => {
+					const p = sp(frame, fps, 12 + i * 10);
 					return (
-						<div key={t} style={{display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 20, color: COLORS.cream2, fontSize: 44, marginBottom: 26, opacity: p, translate: `0 ${(1 - p) * 24}px`}}>
-							<div style={{width: 18, height: 18, borderRadius: 9, backgroundColor: COLORS.orange}} />
-							{t}
+						<div key={s} style={{display: 'flex', alignItems: 'center', gap: 22, marginBottom: 30, opacity: p, translate: `0 ${(1 - p) * 16}px`}}>
+							<div style={{flex: 'none', width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.orange, color: COLORS.ink, fontWeight: 700, fontSize: 28, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>{i + 1}</div>
+							<div style={{color: COLORS.cream, fontSize: 36}}>{s}</div>
 						</div>
 					);
 				})}
 			</div>
-			<div style={{position: 'absolute', left: 0, right: 0, top: 900, textAlign: 'center', color: COLORS.dimDark, fontSize: 36, opacity: sp(frame, fps, 80)}}>github.com/clovr1/bloop</div>
+			<div style={{position: 'absolute', left: 1180, top: 220, width: 600, padding: '34px 40px', boxSizing: 'border-box', borderRadius: 24, backgroundColor: COLORS.inkSoft, border: `2px solid ${COLORS.line}`, opacity: sp(frame, fps, 70)}}>
+				<div style={{color: COLORS.dimDark, fontSize: 26, fontWeight: 600, letterSpacing: 4, marginBottom: 20}}>GOOD TO KNOW</div>
+				{notes.map((n) => (
+					<div key={n} style={{color: COLORS.cream2, fontSize: 32, lineHeight: 1.4, marginBottom: 22}}>{n}</div>
+				))}
+			</div>
 		</SceneFade>
 	);
 };
@@ -347,11 +392,12 @@ export const AskTutorial: React.FC = () => (
 			[
 				['1 Title', SCENES.title, SceneTitle],
 				['2 Turn it on', SCENES.on, SceneOn],
-				['3 API key', SCENES.key, SceneKey],
-				['4 Shortcut', SCENES.shortcut, SceneShortcut],
-				['5 Press the shortcut', SCENES.press, ScenePress],
-				['6 History', SCENES.history, SceneHistory],
-				['7 Outro', SCENES.outro, SceneOutro],
+				['3 Get an API key', SCENES.getKey, SceneGetKey],
+				['4 Add the key', SCENES.key, SceneKey],
+				['5 Shortcut', SCENES.shortcut, SceneShortcut],
+				['6 Press the shortcut', SCENES.press, ScenePress],
+				['7 History', SCENES.history, SceneHistory],
+				['8 Recap', SCENES.outro, SceneOutro],
 			] as const
 		).map(([name, s, C]) => (
 			<Sequence key={name} name={name} from={s.from} durationInFrames={s.len}>

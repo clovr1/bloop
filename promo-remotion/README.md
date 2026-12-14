@@ -55,7 +55,7 @@ public/
   frame di Chrome headless (frame bertegel dan konten hilang). Efek kaca dibuat dari salinan mesh yang lebih lembut di dalam kartu.
 - Tidak ada musik. Tambahkan trek berlisensi dengan `<Audio>` dari `@remotion/media` di `MainPromo.tsx`.
 
-## Ask screen tutorial (`AskTutorial`, 1920x1080, 30 fps, 50 s)
+## Ask screen tutorial (`AskTutorial`, 1920x1080, 30 fps, 64 s, no audio)
 
 The settings cards and island animation frames are drawn by the real Bloop code, so they are not
 stored here (26 MB). Generate them from the `claude/ask-screen-design-179721362422518` branch:
