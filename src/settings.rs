@@ -10,6 +10,24 @@ pub enum MaxMode {
     Normal,
 }
 
+/// Which AI service "Ask screen" sends the picture of the screen to.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum AskProvider {
+    /// Google's Gemini API (a key from Google AI Studio)
+    Gemini,
+    /// Anthropic's Claude API
+    Claude,
+}
+
+/// What "Ask screen" takes a picture of.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum AskScope {
+    /// only the window that is in front (less private data leaves the PC, and the text is sharper)
+    Window,
+    /// the whole screen the window is on
+    Screen,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
     pub show_music_pill: bool,
@@ -59,6 +77,13 @@ pub struct Settings {
     pub volume: u32,
     /// a volume slider for the music in the open player
     pub player_volume: bool,
+    /// "Ask screen": a hotkey sends a picture of the screen to an AI service and the answer appears in the island. Off until the user
+    /// switches it on (and adds their own key): it is the only thing in Bloop that sends something of the screen anywhere.
+    pub ask_enabled: bool,
+    pub ask_provider: AskProvider,
+    pub ask_scope: AskScope,
+    /// the model to ask; empty = the provider's default (a hand-edited value in settings.ini is kept as it is)
+    pub ask_model: String,
 }
 
 impl Default for Settings {
@@ -91,6 +116,10 @@ impl Default for Settings {
             sounds: true,
             volume: 30,
             player_volume: true,
+            ask_enabled: false,
+            ask_provider: AskProvider::Gemini,
+            ask_scope: AskScope::Window,
+            ask_model: String::new(),
         }
     }
 }
@@ -151,6 +180,22 @@ impl Settings {
                 "pause_in_games" => s.pause_in_games = parse_bool(v).unwrap_or(s.pause_in_games),
                 "dnd_quiet" => s.dnd_quiet = parse_bool(v).unwrap_or(s.dnd_quiet),
                 "theme" => s.theme = v.trim().parse().unwrap_or(0),
+                "ask_enabled" => s.ask_enabled = parse_bool(v).unwrap_or(s.ask_enabled),
+                "ask_provider" => {
+                    s.ask_provider = match v.to_lowercase().as_str() {
+                        "gemini" => AskProvider::Gemini,
+                        "claude" => AskProvider::Claude,
+                        _ => s.ask_provider,
+                    }
+                }
+                "ask_scope" => {
+                    s.ask_scope = match v.to_lowercase().as_str() {
+                        "window" => AskScope::Window,
+                        "screen" => AskScope::Screen,
+                        _ => s.ask_scope,
+                    }
+                }
+                "ask_model" => s.ask_model = v.to_string(),
                 _ => {}
             }
         }
@@ -166,6 +211,10 @@ impl Settings {
         self.volume = self.volume.min(100);
         // 0 smooth, 1 karaoke (older files had four styles: karaoke was 3, the others become smooth)
         self.lyrics_anim = if self.lyrics_anim >= 3 { 1 } else if self.lyrics_anim == 1 { 1 } else { 0 };
+        // a model name is letters, digits and - _ . : only (it goes into a web address); anything else means "the default"
+        if self.ask_model.len() > 64 || !self.ask_model.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c)) {
+            self.ask_model.clear();
+        }
         // an "owner/repo" is letters, digits, - _ . and one slash; anything else is dropped
         let ok = self.update_repo.split('/').count() == 2 && self.update_repo.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
         // the project's old name (a settings file made by an early version has it): updates come from where the releases are now
@@ -180,7 +229,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nask_enabled = {}\nask_provider = {}\nask_scope = {}\nask_model = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -211,7 +260,17 @@ impl Settings {
             b(self.mascot),
             b(self.privacy_dots),
             b(self.download_pill),
-            b(self.pause_in_games)
+            b(self.pause_in_games),
+            b(self.ask_enabled),
+            match self.ask_provider {
+                AskProvider::Gemini => "gemini",
+                AskProvider::Claude => "claude",
+            },
+            match self.ask_scope {
+                AskScope::Window => "window",
+                AskScope::Screen => "screen",
+            },
+            self.ask_model
         )
     }
 }
@@ -229,6 +288,32 @@ mod tests {
         s.update_repo = "someone/dynamic-island".into();
         s.accent_eq = false;
         assert_eq!(Settings::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn ask_screen_is_off_by_default_and_round_trips() {
+        let d = Settings::default();
+        assert!(!d.ask_enabled);
+        assert_eq!((d.ask_provider, d.ask_scope), (AskProvider::Gemini, AskScope::Window));
+        let mut s = Settings::default();
+        s.ask_enabled = true;
+        s.ask_provider = AskProvider::Claude;
+        s.ask_scope = AskScope::Screen;
+        s.ask_model = "claude-sonnet-5-5".into();
+        assert_eq!(Settings::parse(&s.to_text()), s);
+        // an older settings file without these lines keeps the defaults
+        assert_eq!(Settings::parse("sounds = no\n").ask_enabled, false);
+    }
+
+    #[test]
+    fn ask_screen_bad_input_is_harmless() {
+        let s = Settings::parse("ask_provider = skynet\nask_scope = galaxy\nask_enabled = maybe\nask_model = ../../etc/passwd\n");
+        assert_eq!(s.ask_provider, AskProvider::Gemini);
+        assert_eq!(s.ask_scope, AskScope::Window);
+        assert!(!s.ask_enabled);
+        assert_eq!(s.ask_model, "");
+        let long = format!("ask_model = {}\n", "a".repeat(200));
+        assert_eq!(Settings::parse(&long).ask_model, "");
     }
 
     #[test]
