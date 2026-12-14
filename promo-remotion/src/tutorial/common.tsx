@@ -1,6 +1,5 @@
 import React from 'react';
-import {Audio} from '@remotion/media';
-import {AbsoluteFill, Img, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {CLAMP, COLORS, FONT, sp} from '../brand';
 import type {Still} from './data';
 
@@ -52,12 +51,6 @@ export const SceneFade: React.FC<{children: React.ReactNode}> = ({children}) => 
 	const o = interpolate(frame, [0, 8, durationInFrames - 8, durationInFrames], [0, 1, 1, 0], CLAMP);
 	return <AbsoluteFill style={{opacity: o, fontFamily: FONT}}>{children}</AbsoluteFill>;
 };
-
-export const Sfx: React.FC<{at: number; name: string; volume?: number}> = ({at, name, volume = 0.6}) => (
-	<Sequence from={at} durationInFrames={90}>
-		<Audio src={staticFile(`sfx/${name}.wav`)} volume={volume} />
-	</Sequence>
-);
 
 type StepProps = {n: number; title: string; lines: string[]; delay?: number; width?: number};
 

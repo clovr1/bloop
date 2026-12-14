@@ -3,7 +3,7 @@ import {AbsoluteFill, Img, Sequence, interpolate, staticFile, useCurrentFrame, u
 import {CLAMP, COLORS, FONT, sp} from '../brand';
 import {BloopLogo} from '../components/BloopLogo';
 import {Cursor} from '../components/Cursor';
-import {Background, KeyRow, PanelStack, SceneFade, Sfx, StepText, W, H, stillHeight} from './common';
+import {Background, KeyRow, PanelStack, SceneFade, StepText, W, H, stillHeight} from './common';
 import {ASK, HISTORY, STILLS, TARGETS, pad} from './data';
 
 // "Ask screen" tutorial. 1920 x 1080 at 30 fps. The settings cards and the island frames are
@@ -49,7 +49,6 @@ const SceneTitle: React.FC = () => {
 				src={staticFile(`ask/ask_${pad(idx)}.png`)}
 				style={{position: 'absolute', left: W / 2 - 470 * 0.9, top: 640 - 20 * 0.9, width: ASK.imgW * 0.9, height: ASK.imgH * 0.9, opacity: show}}
 			/>
-			<Sfx at={36} name="bubble" volume={0.5} />
 		</SceneFade>
 	);
 };
@@ -73,7 +72,6 @@ const SceneOn: React.FC = () => {
 			<div style={{position: 'absolute', left: 120, top: 820, color: COLORS.orange, fontSize: 34, fontWeight: 600, opacity: note, translate: `0 ${(1 - note) * 16}px`}}>
 				Ask screen is on ✓
 			</div>
-			<Sfx at={82} name="status_wifi_on" volume={0.5} />
 		</SceneFade>
 	);
 };
@@ -138,8 +136,6 @@ const SceneKey: React.FC = () => {
 				appearAt={36}
 				hideAt={270}
 			/>
-			<Sfx at={90} name="bubble" volume={0.5} />
-			<Sfx at={150} name="notify" volume={0.4} />
 		</SceneFade>
 	);
 };
@@ -173,8 +169,6 @@ const SceneShortcut: React.FC = () => {
 				]}
 			/>
 			<Cursor frame={frame} fps={fps} path={[{frame: 0, x: 1730, y: 800}, {frame: 30, x: sx, y: sy}]} taps={[60]} appearAt={14} hideAt={100} />
-			<Sfx at={60} name="bubble" volume={0.5} />
-			<Sfx at={128} name="notify" volume={0.4} />
 		</SceneFade>
 	);
 };
@@ -278,9 +272,6 @@ const ScenePress: React.FC = () => {
 					<KeyRow keys={['Ctrl', 'Alt', 'Space']} down={down} size={64} />
 				</div>
 			</div>
-			<Sfx at={ASK_OFFSET + 8} name="bubble" volume={0.4} />
-			<Sfx at={ASK_OFFSET + ASK.answerAt} name="notify" volume={0.6} />
-			<Sfx at={ASK_OFFSET + ASK.copiedAt - 2} name="bubble" volume={0.5} />
 		</SceneFade>
 	);
 };
@@ -311,7 +302,6 @@ const SceneHistory: React.FC = () => {
 				appearAt={0}
 				hideAt={150}
 			/>
-			<Sfx at={HISTORY.clearAt - 2} name="skip" volume={0.5} />
 		</SceneFade>
 	);
 };
