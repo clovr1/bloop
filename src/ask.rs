@@ -27,7 +27,7 @@ const MAX_TOKENS_GEMINI: u32 = 2048;
 const MAX_TOKENS_CLAUDE: u32 = 600;
 
 /// The longest side of the picture that is sent, in pixels (bigger pictures are scaled down by the service anyway).
-pub const MAX_SIDE: u32 = 1568;
+pub const MAX_SIDE: u32 = 1280;
 
 impl AskProvider {
     pub fn host(self) -> &'static str {
@@ -79,13 +79,47 @@ impl AskProvider {
 
 /// The JSON body for one question: the picture (already JPEG, then base64) and the standing instruction.
 pub fn build_request(provider: AskProvider, model: &str, jpeg_base64: &str) -> String {
-    build_request_with(provider, model, jpeg_base64, true)
+    build_request_with(provider, model, jpeg_base64, Think::Minimal)
 }
 
-/// `fast`: ask Gemini not to think before it answers (`thinkingBudget` 0). Most of the waiting time of a "flash" model is its thinking, and a
-/// screen question does not need it. If the model refuses that setting (HTTP 400, see `rejects_thinking_setting`) the question is sent again
-/// with `fast` false. Claude does not think unless asked, so it is not affected.
-pub fn build_request_with(provider: AskProvider, model: &str, jpeg_base64: &str, fast: bool) -> String {
+/// How much Gemini may think before it answers. Most of the waiting time of a "flash" model is its thinking, and a screen question does
+/// not need it. The newer models want a *level* (`thinkingLevel`), the older ones a *budget* (`thinkingBudget`), and a model answers HTTP 400
+/// to the kind it does not know: so the kinds are tried one after the other (`next`), from the least thinking to the model's own default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Think {
+    /// `thinkingLevel: "minimal"`
+    Minimal,
+    /// `thinkingBudget: 0`
+    Off,
+    /// nothing is said: the model decides
+    Default,
+}
+
+impl Think {
+    pub fn next(self) -> Option<Think> {
+        match self {
+            Think::Minimal => Some(Think::Off),
+            Think::Off => Some(Think::Default),
+            Think::Default => None,
+        }
+    }
+
+    pub fn index(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_index(i: u8) -> Think {
+        match i {
+            0 => Think::Minimal,
+            1 => Think::Off,
+            _ => Think::Default,
+        }
+    }
+}
+
+/// `think`: see `Think`. If the model refuses it (HTTP 400, see `rejects_thinking_setting`) the question is sent again with `think.next()`.
+/// Claude does not think unless asked, so it is not affected.
+pub fn build_request_with(provider: AskProvider, model: &str, jpeg_base64: &str, think: Think) -> String {
     let model = provider.model_or_default(model);
     match provider {
         AskProvider::Gemini => json!({
@@ -94,10 +128,10 @@ pub fn build_request_with(provider: AskProvider, model: &str, jpeg_base64: &str,
                 { "inline_data": { "mime_type": "image/jpeg", "data": jpeg_base64 } },
                 { "text": USER_TEXT }
             ] } ],
-            "generationConfig": if fast {
-                json!({ "maxOutputTokens": MAX_TOKENS_GEMINI_FAST, "temperature": 0.3, "thinkingConfig": { "thinkingBudget": 0 } })
-            } else {
-                json!({ "maxOutputTokens": MAX_TOKENS_GEMINI, "temperature": 0.3 })
+            "generationConfig": match think {
+                Think::Minimal => json!({ "maxOutputTokens": MAX_TOKENS_GEMINI_FAST, "temperature": 0.3, "thinkingConfig": { "thinkingLevel": "minimal" } }),
+                Think::Off => json!({ "maxOutputTokens": MAX_TOKENS_GEMINI_FAST, "temperature": 0.3, "thinkingConfig": { "thinkingBudget": 0 } }),
+                Think::Default => json!({ "maxOutputTokens": MAX_TOKENS_GEMINI, "temperature": 0.3 }),
             }
         })
         .to_string(),
@@ -422,22 +456,28 @@ mod tests {
     #[test]
     fn pictures_are_scaled_down_never_up() {
         assert_eq!(scaled_size(800, 600), (800, 600));
-        assert_eq!(scaled_size(1568, 900), (1568, 900));
-        assert_eq!(scaled_size(3136, 1764), (1568, 882));
-        assert_eq!(scaled_size(1080, 3840), (441, 1568));
+        assert_eq!(scaled_size(1280, 720), (1280, 720));
+        assert_eq!(scaled_size(2560, 1440), (1280, 720));
+        assert_eq!(scaled_size(1080, 3840), (360, 1280));
         assert_eq!(scaled_size(0, 0), (1, 1));
     }
 
     #[test]
     fn gemini_does_not_think_unless_it_has_to() {
-        let fast: serde_json::Value = serde_json::from_str(&build_request_with(AskProvider::Gemini, "", "QUJD", true)).unwrap();
-        assert_eq!(fast["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0);
-        let slow: serde_json::Value = serde_json::from_str(&build_request_with(AskProvider::Gemini, "", "QUJD", false)).unwrap();
-        assert!(slow["generationConfig"].get("thinkingConfig").is_none());
-        assert!(slow["generationConfig"]["maxOutputTokens"].as_u64().unwrap() > fast["generationConfig"]["maxOutputTokens"].as_u64().unwrap());
-        assert_eq!(build_request(AskProvider::Gemini, "", "QUJD"), build_request_with(AskProvider::Gemini, "", "QUJD", true));
-        // Claude's request is the same either way
-        assert_eq!(build_request_with(AskProvider::Claude, "", "QUJD", true), build_request_with(AskProvider::Claude, "", "QUJD", false));
+        let get = |t| serde_json::from_str::<serde_json::Value>(&build_request_with(AskProvider::Gemini, "", "QUJD", t)).unwrap();
+        let (min, off, def) = (get(Think::Minimal), get(Think::Off), get(Think::Default));
+        assert_eq!(min["generationConfig"]["thinkingConfig"]["thinkingLevel"], "minimal");
+        assert_eq!(off["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0);
+        assert!(def["generationConfig"].get("thinkingConfig").is_none());
+        assert!(def["generationConfig"]["maxOutputTokens"].as_u64().unwrap() > off["generationConfig"]["maxOutputTokens"].as_u64().unwrap());
+        assert_eq!(build_request(AskProvider::Gemini, "", "QUJD"), build_request_with(AskProvider::Gemini, "", "QUJD", Think::Minimal));
+        // the kinds are tried in this order, and only once each
+        assert_eq!(Think::Minimal.next(), Some(Think::Off));
+        assert_eq!(Think::Off.next(), Some(Think::Default));
+        assert_eq!(Think::Default.next(), None);
+        assert_eq!(Think::from_index(Think::Off.index()), Think::Off);
+        // Claude's request is the same whatever is asked
+        assert_eq!(build_request_with(AskProvider::Claude, "", "QUJD", Think::Minimal), build_request_with(AskProvider::Claude, "", "QUJD", Think::Default));
     }
 
     #[test]

@@ -349,6 +349,9 @@ fn to_jpeg(shot: Shot) -> Result<Vec<u8>, AskError> {
 // The question, in the background
 // ---------------------------------------------------------------------------------------------------------------------------------
 
+/// Which way of asking Gemini not to think worked last (an index of `ask::Think`).
+static THINK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 /// Which question is the current one. Starting or cancelling one changes it; an answer that arrives for an older one is thrown away.
 static CURRENT: AtomicU32 = AtomicU32::new(0);
 
@@ -395,19 +398,30 @@ fn run(provider: AskProvider, model: &str, shot: Shot) -> Result<String, AskErro
     let b64 = ask::base64(&jpeg);
     drop(jpeg);
     let headers = provider.headers(&key);
-    let send = |fast: bool| {
-        let body = ask::build_request_with(provider, model, &b64, fast);
+    let send = |t: ask::Think| {
+        let body = ask::build_request_with(provider, model, &b64, t);
         net::post_json(provider.host(), &provider.path(model), &headers, body.as_bytes(), 1_000_000)
     };
-    let mut reply = send(true);
-    if let Some((status, body)) = &reply {
-        // some models cannot run with thinking switched off: ask again the plain way
-        if ask::rejects_thinking_setting(*status, body) {
-            reply = send(false);
+    // The least thinking the model understands: a model answers 400 to a kind of setting it does not know (that is quick), and the next kind
+    // is tried. The kind that worked is remembered, so only the first question of a session can pay for the tries.
+    let mut think = ask::Think::from_index(THINK.load(Ordering::Relaxed));
+    let mut tries = 1;
+    let mut reply = send(think);
+    while let Some((status, body)) = &reply {
+        match think.next() {
+            Some(next) if ask::rejects_thinking_setting(*status, body) => {
+                think = next;
+                tries += 1;
+                reply = send(think);
+            }
+            _ => break,
         }
     }
-    // (only numbers go to the log: how long the picture took to prepare and the whole question, and how big the picture was)
-    crate::win::log(&format!("ask: picture {jpeg_kb} KB ready after {t_prep} ms, reply after {} ms", t0.elapsed().as_millis()));
+    if matches!(&reply, Some((200, _))) {
+        THINK.store(think.index(), Ordering::Relaxed);
+    }
+    // (only numbers go to the log: how big the picture was, how long it took to prepare and the whole question, and which way of thinking worked)
+    crate::win::log(&format!("ask: picture {jpeg_kb} KB ready after {t_prep} ms, reply after {} ms ({tries} tries, thinking {:?})", t0.elapsed().as_millis(), think));
     match reply {
         Some((status, reply)) => ask::parse_response(provider, status, &reply),
         None => Err(AskError::Offline),
