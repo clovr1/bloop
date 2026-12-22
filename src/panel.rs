@@ -1416,10 +1416,11 @@ impl Panel {
         "Berry: raspberry, purple and rose drifting over each other.",
         "Cover: while a song plays, the island drifts between dark shades of its cover.",
     ];
-    const LYR_STYLES: [(&'static str, &'static str); 3] = [
+    const LYR_STYLES: [(&'static str, &'static str); 4] = [
         ("Smooth", "Lines glide up, the lit one is bright"),
         ("Focus", "The lit line grows, the others shrink and fade"),
         ("Colour", "The lit line takes the colour of the cover"),
+        ("Word", "The lit line lights up word by word as it is sung"),
     ];
     const LYR_TIP: &'static str = "Tip: hold Ctrl and turn the mouse wheel over the lyrics to move one song's words earlier or later (it is remembered for that song).";
 
@@ -1602,7 +1603,7 @@ impl Panel {
             Row::LyrAnims(chosen) => {
                 self.text_a(vp, Weight::Semibold, "How the lyrics move", x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
                 let sy = y + 14.0 + 18.0 + 12.0;
-                let sw = (w - 36.0) / 3.0;
+                let sw = (w - 36.0) / Self::LYR_STYLES.len() as f32;
                 rr(vp, s, x + 18.0, sy, w - 36.0, 36.0, 18.0, CHIP, a);
                 for (i, (n, d)) in Self::LYR_STYLES.iter().enumerate() {
                     let on = *chosen as usize == i;
@@ -1890,7 +1891,7 @@ impl Panel {
                 if s.lyrics_anim == n {
                     return None;
                 }
-                s.lyrics_anim = n.min(2);
+                s.lyrics_anim = n.min(3);
             }
             Id::Look(n) => {
                 if s.theme == n {

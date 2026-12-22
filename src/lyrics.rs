@@ -298,6 +298,37 @@ pub fn plausible(list: &Value, title: &str, artist: &str) -> Value {
 }
 
 /// Index of the line being sung at `pos` seconds (-1 before the first line).
+/// When each word of a line is sung, as (start, end) seconds from the start of the song. The lyrics from LRCLIB only say when a line starts, so
+/// the words are spread over the time the line is sung: longer words take longer, a comma or a full stop leaves a small pause. A line is not
+/// sung through the whole gap to the next one (there may be an instrumental), but for about as long as its letters need.
+pub fn word_spans(text: &str, t0: f32, next: Option<f32>) -> Vec<(f32, f32)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let chars: usize = words.iter().map(|w| w.chars().count()).sum();
+    let need = chars as f32 * 0.13 + 0.7;
+    let total = match next {
+        Some(n) if n > t0 => ((n - t0) * 0.92).min(need).max(0.4),
+        _ => need,
+    };
+    let weight = |w: &str| {
+        let pause = if w.ends_with(['.', '!', '?']) { 4.0 } else if w.ends_with([',', ';', ':', '-', '\u{2014}']) { 2.0 } else { 0.0 };
+        (w.chars().count() as f32 + 1.0, pause)
+    };
+    // (the pauses count as time between words, the letters as the time of the words)
+    let sum: f32 = words.iter().map(|w| { let (c, p) = weight(w); c + p }).sum();
+    let mut t = t0;
+    let mut out = Vec::new();
+    for w in &words {
+        let (c, p) = weight(w);
+        let d = total * c / sum;
+        out.push((t, t + d));
+        t += d + total * p / sum;
+    }
+    out
+}
+
 pub fn index_at(lines: &[Line], pos: f32) -> i32 {
     let mut i = -1;
     for (k, l) in lines.iter().enumerate() {
@@ -310,6 +341,22 @@ pub fn index_at(lines: &[Line], pos: f32) -> i32 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_words_of_a_line_are_spread_over_the_time_it_is_sung() {
+        let sp = word_spans("I belong with you, you belong with me", 10.0, Some(14.0));
+        assert_eq!(sp.len(), 8);
+        assert!(sp[0].0 >= 10.0 && sp.last().unwrap().1 <= 14.0, "inside the line: {sp:?}");
+        assert!(sp.windows(2).all(|w| w[0].1 <= w[1].0 + 1e-4), "in order, one after the other");
+        // a longer word takes longer
+        assert!(word_spans("a extraordinary", 0.0, Some(5.0)).iter().map(|s| s.1 - s.0).collect::<Vec<_>>()[1] > word_spans("a extraordinary", 0.0, Some(5.0))[0].1 - 0.0);
+        // a long instrumental after a short line: the line is not stretched over it
+        let sp = word_spans("Hey you", 0.0, Some(40.0));
+        assert!(sp.last().unwrap().1 < 3.0, "{sp:?}");
+        // the last line has no next one
+        assert!(!word_spans("The end", 100.0, None).is_empty());
+        assert!(word_spans("   ", 0.0, None).is_empty());
+    }
 
     #[test]
     fn lrc_basic_and_multi_stamps() {

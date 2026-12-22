@@ -2996,9 +2996,9 @@ impl Ui {
                 let (px, lh) = if self.lyr_synced { (19.0, 23.75) } else { (15.0, 18.75) };
                 let scroll = if self.lyr_synced { self.lyr_scroll.x } else { 0.0 };
                 // the style the user chose: 0 smooth, 1 focus (the lit line grows, the others shrink and dim), 2 colour (smooth, the lit line in the cover's colour)
-                let style = self.cfg.lyrics_anim.min(2);
-                let lit_dur = if style == 1 { 0.4 } else { 0.3 };
-                let (dim_a, dim_s, lit_s) = if style == 1 { (0.22, 0.84, 1.06) } else { (0.34, 0.93, 1.0) };
+                let style = self.cfg.lyrics_anim.min(3);
+                let lit_dur = if style == 1 || style == 3 { 0.4 } else { 0.3 };
+                let (dim_a, dim_s, lit_s) = if style == 1 || style == 3 { (0.22, 0.84, 1.06) } else { (0.34, 0.93, 1.0) };
                 let tint = if style == 2 { self.lyric_ink() } else { WHITE };
                 for (i, b) in self.lyr_blocks.iter().enumerate() {
                     let by = top + b.top - scroll;
@@ -3019,10 +3019,35 @@ impl Ui {
                     // the other lines are smaller (scaled about their left-centre) and dimmer
                     let sk = if !self.lyr_synced { 1.0 } else if i as i32 == self.lyr_idx { lerp(dim_s, lit_s, lit) } else if i as i32 == self.lyr_prev { lerp(lit_s, dim_s, lit) } else { dim_s };
                     let ink = [0, 1, 2].map(|c| (WHITE[c] as f32 + (tint[c] as f32 - WHITE[c] as f32) * glow) as u8);
+                    // the style "Word": the lit line lights up one word at a time, as each is sung
+                    let spans = if style == 3 && self.lyr_synced && i as i32 == self.lyr_idx {
+                        let l = &self.lyr_lines[i];
+                        lyrics::word_spans(&l.text, l.t, self.lyr_lines.get(i + 1).map(|n| n.t))
+                    } else {
+                        Vec::new()
+                    };
+                    let now = self.position() as f32 + 0.15 + self.lyrics_offset();
+                    let mut wi = 0usize;
                     for (ri, row) in b.rows.iter().enumerate() {
                         let center = by + 5.0 + ri as f32 * lh + lh / 2.0;
                         let (rx, ry, rpx) = ((x0 + 26.0) * s, (center + 0.31 * px * sk) * s, px * sk * s);
-                        self.fonts.draw_faded(&mut self.pm, Weight::Bold, row, rx, ry, rpx, ink, a * la, win);
+                        if spans.is_empty() {
+                            self.fonts.draw_faded(&mut self.pm, Weight::Bold, row, rx, ry, rpx, ink, a * la, win);
+                            continue;
+                        }
+                        let mut prefix = String::new();
+                        for word in row.split_whitespace() {
+                            let xw = rx + self.fonts.measure(Weight::Bold, &prefix, rpx);
+                            let u = spans.get(wi).map(|sp| clamp01((now - sp.0) / 0.28)).unwrap_or(1.0);
+                            let ue = smooth(u);
+                            // a word that is being sung rises a little and glows brighter; the ones before it stay lit, the ones after are dim
+                            let lift = 2.2 * s * (u * std::f32::consts::PI).sin() * if u < 1.0 { 1.0 } else { 0.0 };
+                            let wa = a * lerp(0.55, 1.0, lit) * lerp(0.4, 1.0, ue);
+                            self.fonts.draw_faded(&mut self.pm, Weight::Bold, word, xw, ry - lift, rpx, ink, wa, win);
+                            prefix.push_str(word);
+                            prefix.push(' ');
+                            wi += 1;
+                        }
                     }
                 }
             }

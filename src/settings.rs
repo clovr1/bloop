@@ -180,7 +180,7 @@ impl Settings {
         }
         self.volume = self.volume.min(100);
         // (older files had a `lyrics_anim` key with karaoke among its styles: it is not read any more)
-        self.lyrics_anim = self.lyrics_anim.min(2);
+        self.lyrics_anim = self.lyrics_anim.min(3);
         // an "owner/repo" is letters, digits, - _ . and one slash; anything else is dropped
         let ok = self.update_repo.split('/').count() == 2 && self.update_repo.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
         // the project's old name (a settings file made by an early version has it): updates come from where the releases are now
