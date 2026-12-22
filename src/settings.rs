@@ -10,19 +10,6 @@ pub enum MaxMode {
     Normal,
 }
 
-/// The colours the island can have: name and body colour. The last one takes its colour from the cover of the song that plays
-/// (black while nothing plays). The first one is the island as it always was.
-pub const ISLAND_THEMES: [(&str, [u8; 3]); 8] = [
-    ("Black", [0, 0, 0]),
-    ("Graphite", [48, 48, 54]),
-    ("Midnight", [16, 28, 92]),
-    ("Ocean", [6, 62, 96]),
-    ("Forest", [12, 74, 44]),
-    ("Plum", [82, 22, 92]),
-    ("Ember", [112, 34, 8]),
-    ("Cover", [0, 0, 0]),
-];
-
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
     pub show_music_pill: bool,
@@ -46,8 +33,12 @@ pub struct Settings {
     pub check_updates: bool,
     /// "owner/repo" on GitHub that new versions are published to
     pub update_repo: String,
-    /// colour of the island (index into `ISLAND_THEMES`)
+    /// 0: the island has the colour below; 1: it takes a dark shade of the cover of the song that plays (and the colour below while nothing plays)
     pub theme: u8,
+    /// the island's own colour: hue (0..=359), strength (0..=100) and lightness (0..=40; 0 is black, so the other two do not show)
+    pub island_hue: u32,
+    pub island_sat: u32,
+    pub island_lum: u32,
     /// quick-setting and battery pills (Wi-Fi, Bluetooth, charging ...)
     pub status_pills: bool,
     /// notifications stay quiet (only listed) while Windows' Do Not Disturb is on
@@ -92,6 +83,9 @@ impl Default for Settings {
             check_updates: true,
             update_repo: "clovr1/bloop".to_string(),
             theme: 0,
+            island_hue: 220,
+            island_sat: 70,
+            island_lum: 0,
             status_pills: true,
             dnd_quiet: true,
             device_pills: true,
@@ -117,6 +111,14 @@ fn parse_bool(v: &str) -> Option<bool> {
 }
 
 impl Settings {
+    /// The colour the island is painted in when it has its own: black while the lightness is 0.
+    pub fn island_rgb(&self) -> [u8; 3] {
+        if self.island_lum == 0 {
+            return [0, 0, 0];
+        }
+        crate::gfx::hsl(self.island_hue as f32, self.island_sat as f32, self.island_lum as f32)
+    }
+
     /// Lenient: unknown lines are ignored, bad values fall back to the default, numbers are kept in their range.
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
@@ -164,6 +166,9 @@ impl Settings {
                 "pause_in_games" => s.pause_in_games = parse_bool(v).unwrap_or(s.pause_in_games),
                 "dnd_quiet" => s.dnd_quiet = parse_bool(v).unwrap_or(s.dnd_quiet),
                 "theme" => s.theme = v.trim().parse().unwrap_or(0),
+                "island_hue" => s.island_hue = n.unwrap_or(s.island_hue),
+                "island_sat" => s.island_sat = n.unwrap_or(s.island_sat),
+                "island_lum" => s.island_lum = n.unwrap_or(s.island_lum),
                 _ => {}
             }
         }
@@ -175,7 +180,11 @@ impl Settings {
         self.card_secs = self.card_secs.clamp(2, 20);
         self.scale_pct = self.scale_pct.clamp(80, 140);
         self.speed_pct = self.speed_pct.clamp(50, 200);
-        self.theme = self.theme.min(ISLAND_THEMES.len() as u8 - 1);
+        // (a file from a build that had eight ready-made colours: only its last one, the cover, still exists)
+        self.theme = if self.theme == 1 || self.theme == 7 { 1 } else { 0 };
+        self.island_hue = self.island_hue.min(359);
+        self.island_sat = self.island_sat.min(100);
+        self.island_lum = self.island_lum.min(40);
         self.volume = self.volume.min(100);
         // (older files had a `lyrics_anim` key with karaoke among its styles: it is not read any more)
         self.lyrics_anim = self.lyrics_anim.min(2);
@@ -193,7 +202,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nisland_hue = {}\nisland_sat = {}\nisland_lum = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -212,6 +221,9 @@ impl Settings {
             b(self.check_updates),
             self.update_repo,
             self.theme,
+            self.island_hue,
+            self.island_sat,
+            self.island_lum,
             b(self.status_pills),
             b(self.dnd_quiet),
             b(self.sounds),

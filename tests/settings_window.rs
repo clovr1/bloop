@@ -192,24 +192,48 @@ fn nothing_moves_when_nothing_happens() {
 }
 
 #[test]
-fn the_colour_of_the_island_and_the_style_of_the_lyrics_are_chosen_and_saved() {
+fn the_colour_of_the_island_is_dragged_out_and_the_lyrics_style_chosen() {
     let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
     p.set_page(4);
-    let _ = p.press(Id::Theme(2));
+    assert_eq!(p.s.island_rgb(), [0, 0, 0], "the island starts black");
+    // pressing on the colour bar picks a colour, and a black island becomes dark enough to show it
+    let (x, y) = p.center_of(Id::IslandHue).unwrap();
+    let _ = p.mouse_move(x, y);
+    let _ = p.mouse_down(x, y);
+    let _ = p.mouse_up(x, y);
     assert!(p.dirty(), "a colour is a change that waits for Save");
-    assert_eq!(p.s.theme, 2);
-    assert!(p.press(Id::Theme(2)).is_none(), "the same colour again changes nothing");
+    assert!(p.s.island_lum > 0 && p.s.island_rgb() != [0, 0, 0], "{:?}", p.s);
+    let hue = p.s.island_hue;
+    assert!((100..260).contains(&hue), "the middle of the bar is a middle hue: {hue}");
+    // the lightness slider all the way to the left is black again
+    let (x, y) = p.center_of(Id::IslandLum).unwrap();
+    let _ = p.mouse_move(x, y);
+    let _ = p.mouse_down(x, y);
+    let _ = p.mouse_move(x - 400.0, y);
+    let _ = p.mouse_up(x - 400.0, y);
+    assert_eq!(p.s.island_rgb(), [0, 0, 0]);
+    // "colour from the cover" and "back to black"
+    let _ = p.press(Id::CoverColour);
+    assert_eq!(p.s.theme, 1);
+    let _ = p.press(Id::IslandHue);
+    let _ = p.press(Id::IslandBlack);
+    assert_eq!((p.s.theme, p.s.island_lum), (0, 0));
     p.set_page(1);
     let _ = p.press(Id::LyrAnim(1));
     assert_eq!(p.s.lyrics_anim, 1);
     let _ = p.press(Id::LyrAnim(2));
     assert_eq!(p.s.lyrics_anim, 2);
-    // a style that does not exist is not stored
-    let text = p.s.to_text();
-    assert!(text.contains("lyrics_style = 2") && text.contains("theme = 2"), "{text}");
-    let back = Settings::parse(&text);
-    assert_eq!((back.theme, back.lyrics_anim), (2, 2));
+    let mut s = p.s.clone();
+    s.island_hue = 200;
+    s.island_sat = 55;
+    s.island_lum = 22;
+    s.theme = 1;
+    let text = s.to_text();
+    assert!(text.contains("lyrics_style = 2") && text.contains("island_hue = 200") && text.contains("theme = 1"), "{text}");
+    assert_eq!(Settings::parse(&text), s);
     // a settings file of an older version (it had karaoke as lyrics_anim = 1 or 3) is read as the smooth style
     assert_eq!(Settings::parse("lyrics_anim = 3\ntheme = 0").lyrics_anim, 0);
-    assert_eq!(Settings::parse("theme = 99").theme, 7, "a colour that does not exist falls back to the last one");
+    // numbers out of range are brought in
+    let odd = Settings::parse("island_hue = 900\nisland_sat = 400\nisland_lum = 99");
+    assert_eq!((odd.island_hue, odd.island_sat, odd.island_lum), (359, 100, 40));
 }

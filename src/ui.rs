@@ -4,7 +4,7 @@
 use crate::anim::{clamp01, lerp, smooth, Curve, Tween, EASE, H_EXPAND, SPRING, SUCK, W_EXPAND};
 use crate::gfx::{self, Fonts, Weight};
 use crate::lyrics::{self, Found, Line};
-use crate::settings::{MaxMode, Settings, ISLAND_THEMES};
+use crate::settings::{MaxMode, Settings};
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 use tiny_skia::{Color, FillRule, Mask, Pixmap, PixmapPaint, Transform};
@@ -302,6 +302,9 @@ pub struct Ui {
     accent: [u8; 3],
     /// the colour of the island's body now (it moves to the theme's colour a little at a time)
     body_c: [f32; 3],
+    /// the lighter shades drawn on the body (the hover patch of a button, the track of a slider ...): the body made lighter by 11, 17, 15 and 23 %,
+    /// which on a black island are the greys they always were
+    surf: [[u8; 3]; 4],
     media: MediaInfo,
     media_at: Instant,
     w: Tween,
@@ -546,6 +549,7 @@ impl Ui {
             art: None,
             accent: [255, 255, 255],
             body_c: [0.0; 3],
+            surf: [[28, 28, 28], [44, 44, 44], [38, 38, 38], [58, 58, 58]],
             media: MediaInfo::default(),
             media_at: Instant::now(),
             w: Tween::new(120.0),
@@ -1530,6 +1534,10 @@ impl Ui {
                 self.body_c[c] = target[c];
             }
         }
+        let b = self.body();
+        for (i, k) in [0.11f32, 0.1725, 0.149, 0.227].iter().enumerate() {
+            self.surf[i] = b.map(|c| (c as f32 + (255.0 - c as f32) * k).round() as u8);
+        }
         if let Some((start, count)) = self.clear_anim {
             let total = 0.34 + 0.09 * count.min(3).saturating_sub(1) as f32;
             if self.t - start >= total {
@@ -1674,20 +1682,16 @@ impl Ui {
         self.need()
     }
 
-    /// The colour the body of the island is moving to: the theme's, or (theme "Cover") a dark shade of the cover's colour.
+    /// The colour the body of the island is moving to: the colour chosen in Settings, or (with "colour from the cover") a dark shade of the cover.
     fn body_target(&self) -> [f32; 3] {
-        let t = self.cfg.theme as usize;
-        if t == ISLAND_THEMES.len() - 1 {
-            let a = self.accent;
-            let mx = a[0].max(a[1]).max(a[2]) as f32;
-            // (white is what "no cover" leaves: the island stays black then)
-            if a == [255, 255, 255] || mx < 1.0 {
-                return [0.0; 3];
-            }
+        let a = self.accent;
+        let mx = a[0].max(a[1]).max(a[2]) as f32;
+        // (white is what "no cover" leaves: then the colour chosen in Settings stays)
+        if self.cfg.theme == 1 && a != [255, 255, 255] && mx >= 1.0 {
             let k = 62.0 / mx;
             return [a[0] as f32 * k, a[1] as f32 * k, a[2] as f32 * k];
         }
-        let c = ISLAND_THEMES[t.min(ISLAND_THEMES.len() - 1)].1;
+        let c = self.cfg.island_rgb();
         [c[0] as f32, c[1] as f32, c[2] as f32]
     }
 
@@ -2416,7 +2420,7 @@ impl Ui {
             );
             match &self.art {
                 Some(art) => gfx::draw_art(&mut self.pm, &art.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, ar * s, show),
-                None => gfx::fill_rrect(&mut self.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, asz * s, [ar * s; 4], [44, 44, 46], show),
+                None => gfx::fill_rrect(&mut self.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, asz * s, [ar * s; 4], self.surf[1], show),
             }
             let playing = self.media.playing;
             // equalizer: tiny in the notch, small in the pill, large in the player
@@ -2459,7 +2463,7 @@ impl Ui {
         let s = self.scale;
         match icon {
             Some(i) if i.shape == Shape::Glyph => {
-                gfx::fill_rrect(&mut self.pm, x * s, y * s, size * s, size * s, [size / 2.0 * s; 4], [38, 38, 42], alpha);
+                gfx::fill_rrect(&mut self.pm, x * s, y * s, size * s, size * s, [size / 2.0 * s; 4], self.surf[2], alpha);
                 let g = size * 0.62;
                 gfx::draw_art(&mut self.pm, &i.pm, (x + (size - g) / 2.0) * s, (y + (size - g) / 2.0) * s, g * s, 0.0, alpha);
             }
@@ -2613,7 +2617,7 @@ impl Ui {
                     let bw = (x0 + w - 22.0) - bx;
                     if bw > 24.0 {
                         let (by, bh) = (cy + 11.3, 3.6);
-                        gfx::fill_rrect(&mut self.pm, bx * s, by * s, bw * s, bh * s, [bh / 2.0 * s; 4], [58, 58, 60], a);
+                        gfx::fill_rrect(&mut self.pm, bx * s, by * s, bw * s, bh * s, [bh / 2.0 * s; 4], self.surf[3], a);
                         let seg = bw * 0.38;
                         let hx = bx + (bw + seg) * (self.t_real * 0.9).fract() - seg;
                         let (l, r) = (hx.max(bx), (hx + seg).min(bx + bw));
@@ -2690,7 +2694,7 @@ impl Ui {
             }
             let top = y0 + 50.0 + 44.0 * i as f32;
             if hov_row == Some(i) && self.clear_anim.is_none() {
-                gfx::fill_rrect(&mut self.pm, (x0 + 10.0) * s, top * s, (w - 20.0) * s, 42.0 * s, [14.0 * s; 4], [28, 28, 30], a);
+                gfx::fill_rrect(&mut self.pm, (x0 + 10.0) * s, top * s, (w - 20.0) * s, 42.0 * s, [14.0 * s; 4], self.surf[0], a);
             }
             let (name, title, body, icon, at) = {
                 let e = &self.log[i];
@@ -2760,7 +2764,7 @@ impl Ui {
             let (bx, by) = (x0 + tx, y0 + ty + dy);
             let ar = a_player * reach(ty + 8.0);
             let th = lerp(6.0, 10.0, self.track_k.x); // thick while hovered or dragged
-            gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, tw * s, th * s, [th / 2.0 * s; 4], [44, 44, 46], ar);
+            gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, tw * s, th * s, [th / 2.0 * s; 4], self.surf[1], ar);
             gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, (tw * frac).max(th) * s, th * s, [th / 2.0 * s; 4], WHITE, ar);
             let cur = fmt_time(self.position());
             let rem = format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0)));
@@ -2777,7 +2781,7 @@ impl Ui {
             let sc = 1.0 - 0.12 * this.btn_press[i].x;
             let al = this.btn_hover[i].x * ac;
             if al > 0.01 {
-                gfx::fill_rrect(&mut this.pm, (cx - bw * sc / 2.0) * s, (cy - 24.0 * sc) * s, bw * sc * s, 48.0 * sc * s, [14.0 * sc * s; 4], [28, 28, 30], al);
+                gfx::fill_rrect(&mut this.pm, (cx - bw * sc / 2.0) * s, (cy - 24.0 * sc) * s, bw * sc * s, 48.0 * sc * s, [14.0 * sc * s; 4], this.surf[0], al);
             }
             sc
         };
@@ -2802,7 +2806,7 @@ impl Ui {
             let by = y0 + vy + dy;
             let th = lerp(6.0, 10.0, self.vol_k.x);
             let vol = self.vol;
-            gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, vw * s, th * s, [th / 2.0 * s; 4], [44, 44, 46], av);
+            gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, vw * s, th * s, [th / 2.0 * s; 4], self.surf[1], av);
             gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, (vw * vol).max(th) * s, th * s, [th / 2.0 * s; 4], WHITE, av);
             let (sx, sy) = ((x0 + vx - 16.0) * s, by * s);
             gfx::fill_icon(&mut self.pm, &ic.speaker, sx, sy, 17.0 * s, false, [142, 142, 147], av);
@@ -2823,7 +2827,7 @@ impl Ui {
             let sc = 1.0 - 0.12 * self.btn_press[4].x;
             let al = self.btn_hover[4].x * a * k_in;
             if al > 0.01 {
-                gfx::fill_rrect(&mut self.pm, bx - 17.0 * sc * s, by - 17.0 * sc * s, 34.0 * sc * s, 34.0 * sc * s, [11.0 * sc * s; 4], [28, 28, 30], al);
+                gfx::fill_rrect(&mut self.pm, bx - 17.0 * sc * s, by - 17.0 * sc * s, 34.0 * sc * s, 34.0 * sc * s, [11.0 * sc * s; 4], self.surf[0], al);
             }
             gfx::fill_icon(&mut self.pm, &ic.lyrics_bubble, bx, by, 22.0 * sc * s, false, WHITE, a * k_in);
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, bx, by, 22.0 * sc * s, 1.7, body, a * k_in);
@@ -2845,7 +2849,7 @@ impl Ui {
         let tw = self.fonts.measure(Weight::Semibold, &text, 12.0 * s);
         let pw = tw / s + 22.0;
         let (px, py) = (x0 + ow - 64.0 - pw, y0 + 39.0);
-        gfx::fill_rrect(&mut self.pm, px * s, (py - 13.0) * s, pw * s, 26.0 * s, [13.0 * s; 4], [44, 44, 46], al);
+        gfx::fill_rrect(&mut self.pm, px * s, (py - 13.0) * s, pw * s, 26.0 * s, [13.0 * s; 4], self.surf[1], al);
         self.fonts.draw(&mut self.pm, Weight::Semibold, &text, (px + 11.0) * s, (py + 4.2) * s, 12.0 * s, WHITE, al);
     }
 

@@ -30,12 +30,13 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
   asleep after a while (closed eyes and a *z*) and wakes with a start.
 
 ### Settings you can understand at a glance
-- A settings window with a **live island** on a pretend desktop on the left: press *Notification*, *Status pill*, *Connect a device*, *Microphone*,
-  *Download* or *Copied* to see what happens, or switch the pretend window to *Maximized* or *Full screen*. Change a setting and the island answers at once.
+- A settings window with a **live island** on a pretend desktop on the left: press *Message*, *Wi-Fi*, *Device*, *Microphone*,
+  *Download* or *Copied* under the stage to see what happens, or switch the pretend window to *Maximized* or *Full screen*. Change a setting and the island answers at once.
 - The settings are cards on the right, one page for each of *General*, *Music*, *Alerts*, *Screen*, *Look* and *Updates*. A bar at the bottom says what the
   setting under the mouse does, the top bar says whether there is something unsaved (Save and Discard light up only then), and **How to use** plays a
   four-step tour (it also opens by itself the first time).
-- **Eight colours for the island:** black (as it always was), graphite, midnight, ocean, forest, plum, ember, and *Cover*, which takes a dark shade of the song's artwork.
+- **Your own colour for the island:** drag the colour, its strength and its lightness (Settings, Look; black as it always was is the left end of the lightness), or switch on
+  *Colour from the cover* for a dark shade of the song's artwork. The buttons, tracks and hover patches inside the island follow the colour.
 
 ### Out of the way, and light
 - Under a maximized window the island becomes a slim notch; with a full-screen game it is really hidden (not drawn empty), so it cannot slow the game.

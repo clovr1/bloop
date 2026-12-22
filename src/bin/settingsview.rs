@@ -27,14 +27,17 @@ fn main() {
     let _ = p.press(Id::DemoNotif);
     run(&mut p, 1.2);
     p.render().save_png(format!("{out}/unsaved.png")).unwrap();
-    // the island in a colour of its own
-    for (n, name) in [(2u8, "midnight"), (6, "ember"), (7, "cover")] {
+    // the island in a colour of its own: the colour slider dragged to a place, and the cover
+    for (frac, name) in [(0.62f32, "blue"), (0.08, "orange"), (0.82, "purple")] {
         let mut p = Panel::new(1.0, Settings::default(), true, size);
         p.set_page(4);
         run(&mut p, 1.0);
-        let _ = p.press(Id::Theme(n));
+        let (x, y) = p.center_of(Id::IslandHue).unwrap();
+        let _ = p.mouse_move(x, y);
+        let _ = p.mouse_down(x - 200.0 + 400.0 * frac, y);
+        let _ = p.mouse_up(x - 200.0 + 400.0 * frac, y);
         run(&mut p, 1.5);
-        p.render().save_png(format!("{out}/theme_{name}.png")).unwrap();
+        p.render().save_png(format!("{out}/colour_{name}.png")).unwrap();
     }
     // the tour
     let mut p = Panel::new(1.0, Settings::default(), true, size);
