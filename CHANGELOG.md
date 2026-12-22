@@ -50,6 +50,8 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Under a maximized window the island becomes a slim notch; with a full-screen game it is really hidden (not drawn empty), so it cannot slow the game.
 - About 1% of a processor and 25 to 30 MB while it runs; the settings window opens about ten times faster than it did and gives its memory back when closed.
 - The moving gradient of the island's looks is painted about 40% cheaper, and the settings window no longer redraws everything 30 times a second just because the island on its stage moves (only the stage); its opening is a plain fade with the cards sliding in, not a scaling of the whole window (which cost ~60 ms a frame).
+- The look *Cover* now shows the cover itself, blurred and turning slowly (two copies at different sizes), not only three colours taken from it.
+- Lyrics whose timing runs on past the end of the song that plays (a longer album version uploaded with the wrong length) are no longer used as synced lyrics: they would be late all song. "Show" in Notifications works every time you press it, and the small bubble stays as long as a card does (it was 7 seconds).
 - The notification bubble now slides back into the pill when its time is up, instead of vanishing in one frame.
 
 ### Good to know

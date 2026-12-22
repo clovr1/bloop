@@ -119,7 +119,24 @@ pub fn first_artist(s: &str) -> String {
 
 /// Pick the best LRCLIB result: synced lyrics first (else plain), the one whose length is closest to the song's.
 pub fn pick_best(list: &Value, duration: f64) -> Option<Found> {
-    let arr = list.as_array()?;
+    let all = list.as_array()?;
+    // Many uploads at LRCLIB are one and the same timed text with another length written on it. Timing that runs on past the end of the
+    // song that plays is for a longer recording (the album version of a song that streams as its radio edit ...): it would be late all song.
+    let fitting: Vec<Value> = all
+        .iter()
+        .map(|x| {
+            let mut x = x.clone();
+            let too_long = duration > 0.0
+                && x.get("syncedLyrics").and_then(|v| v.as_str()).and_then(|s| parse_lrc(s).last().map(|l| l.t as f64)).map(|last| last > duration + 3.0).unwrap_or(false);
+            if too_long {
+                if let Some(o) = x.as_object_mut() {
+                    o.remove("syncedLyrics");
+                }
+            }
+            x
+        })
+        .collect();
+    let arr = &fitting;
     let field = |x: &Value, k: &str| x.get(k).and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let rank = |key: &str| -> Option<String> {
         let mut c: Vec<&Value> = arr.iter().filter(|x| field(x, key).is_some()).collect();
@@ -310,6 +327,25 @@ pub fn index_at(lines: &[Line], pos: f32) -> i32 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn timing_that_runs_past_the_end_of_the_song_is_not_used() {
+        let long = "[00:00.00] a\n[00:20.00] b\n[01:40.00] c\n[04:57.00] d\n";
+        let ok = "[00:00.00] a\n[00:20.00] b\n[01:40.00] c\n[03:30.00] d\n";
+        // the one with the right length written on it has the timing of a 5-minute version; the other one fits a 3:44 song
+        let list = json!([
+            {"duration": 224.0, "syncedLyrics": long, "plainLyrics": "a\nb\nc\nd"},
+            {"duration": 226.0, "syncedLyrics": ok, "plainLyrics": "a\nb\nc\nd"}
+        ]);
+        let f = pick_best(&list, 224.0).unwrap();
+        assert!(f.synced);
+        assert!((f.lines.last().unwrap().t - 210.0).abs() < 0.01);
+        // when only the too-long one exists, the words are shown without a clock rather than late
+        let f = pick_best(&json!([{"duration": 224.0, "syncedLyrics": long, "plainLyrics": "a\nb\nc\nd"}]), 224.0).unwrap();
+        assert!(!f.synced);
+        // unknown length: nothing to compare with
+        assert!(pick_best(&json!([{"duration": 224.0, "syncedLyrics": long}]), 0.0).unwrap().synced);
+    }
 
     #[test]
     fn lrc_basic_and_multi_stamps() {

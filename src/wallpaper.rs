@@ -17,6 +17,35 @@ pub fn spread(pal: &[[f32; 3]; 3]) -> f32 {
     pal.iter().map(|p| (0..3).map(|c| (p[c] - m[c]).abs()).sum::<f32>()).fold(0.0, f32::max)
 }
 
+/// The cover itself, blurred and drifting, over what `render` drew (the "Cover" look): two copies of the picture turn slowly against each
+/// other at different sizes, so the colours of the cover flow into each other like the background of a music app. `small` is the cover
+/// already shrunk to a few pixels (the blur), `a` fades it in (0..1) and `t` is the time in seconds.
+pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
+    use tiny_skia::{FilterQuality, PixmapPaint};
+    if a <= 0.003 {
+        return;
+    }
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let cs = small.width() as f32;
+    // (the picture is stretched over a wide island afterwards, so a "circle" here is an ellipse there: sizes are in texture pixels)
+    let layers = [(1.5f32, 0.12f32, 0.17f32, 0.23f32, 0.0f32, 0.92f32), (2.3, -0.09, 0.13, 0.19, 2.4, 0.55)];
+    for (side_k, spin, fx, fy, ph, op) in layers {
+        let side = h * side_k;
+        let (cx, cy) = (w * (0.5 + 0.3 * (t * fx + ph).sin()), h * (0.5 + 0.28 * (t * fy + ph * 1.3).cos()));
+        let k = side / cs;
+        let ang = (t * spin + ph).to_degrees();
+        let ts = Transform::from_translate(cx, cy).pre_rotate(ang).pre_scale(k, k).pre_translate(-cs / 2.0, -cs / 2.0);
+        let pp = PixmapPaint { opacity: (op * a).clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
+        pm.draw_pixmap(0, 0, small.as_ref(), &pp, ts, None);
+    }
+    // darker, so that the white words and buttons stay easy to read on a bright cover
+    if let Some(full) = Rect::from_xywh(0.0, 0.0, w, h) {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(0, 0, 0, (100.0 * a) as u8);
+        pm.fill_rect(full, &paint, Transform::identity(), None);
+    }
+}
+
 /// Draw the wallpaper of `pal` at time `t` seconds into `pm`.
 pub fn render(pm: &mut Pixmap, pal: &[[f32; 3]; 3], t: f32) {
     let m = mean(pal);

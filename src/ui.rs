@@ -16,7 +16,6 @@ pub const TOP: f32 = 10.0;
 
 /// the slim notch under a maximized window (a real notch is wide and low)
 const NOTCH_W: f32 = 196.0;
-const BUBBLE_SECS: f32 = 7.0;
 
 #[derive(Clone, Default, Debug)]
 pub struct MediaInfo {
@@ -298,6 +297,9 @@ pub struct Ui {
     out: Pixmap,
     fonts: Fonts,
     art: Option<Icon>,
+    /// the cover shrunk to a few pixels (the look "Cover" blurs it over the island), and when it arrived
+    art_small: Option<Pixmap>,
+    art_since: f32,
     /// colour of the equalizer, taken from the cover
     accent: [u8; 3],
     /// the three colours of the island's body now (they move to the look's colours a little at a time)
@@ -558,6 +560,8 @@ impl Ui {
             out: Pixmap::new(pw, ph).expect("pixmap"),
             fonts: Fonts::new(),
             art: None,
+            art_small: None,
+            art_since: 0.0,
             accent: [255, 255, 255],
             pal_c: [[0.0; 3]; 3],
             wall: Pixmap::new(crate::wallpaper::TEX_W, crate::wallpaper::TEX_H).expect("pixmap"),
@@ -897,6 +901,14 @@ impl Ui {
     pub fn set_art(&mut self, art: Option<ArtData>) {
         self.accent = art.as_ref().map(accent_of).unwrap_or([255, 255, 255]);
         self.art = art.and_then(make_icon);
+        self.art_small = self.art.as_ref().and_then(|i| {
+            let mut sm = Pixmap::new(16, 16)?;
+            let k = 16.0 / i.pm.width().max(1) as f32;
+            let pp = PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..PixmapPaint::default() };
+            sm.draw_pixmap(0, 0, i.pm.as_ref(), &pp, Transform::from_scale(k, 16.0 / i.pm.height().max(1) as f32), None);
+            Some(sm)
+        });
+        self.art_since = self.t;
     }
 
     pub fn set_env(&mut self, env: Env) {
@@ -1246,13 +1258,14 @@ impl Ui {
         let mut n = Notif { app: d.app, aumid: d.aumid, title: d.title, body: d.body, icon, count: 1, status: None };
         // the very same notification again (a browser re-sends "You have unseen notifications" over and over): nothing new to show
         let same = |o: &Notif| o.app == n.app && o.title == n.title && o.body == n.body;
-        if self.card.as_ref().map(|c| same(&c.n)).unwrap_or(false) || self.bubble.as_ref().map(|b| same(&b.n)).unwrap_or(false) || self.queue.back().map(same).unwrap_or(false) {
+        // (the test button may be pressed again and again: each press shows a card)
+        if !self.test_note && self.card.as_ref().map(|c| same(&c.n)).unwrap_or(false) || self.bubble.as_ref().map(|b| same(&b.n)).unwrap_or(false) || self.queue.back().map(same).unwrap_or(false) {
             return;
         }
         // ... and the same one that was shown a moment ago is not shown again either
         let sig = format!("{}|{}|{}", n.app, n.title, n.body);
         self.recent.retain(|(_, at)| at.elapsed().as_secs() < 60);
-        if self.recent.iter().any(|(s, _)| *s == sig) {
+        if !self.test_note && self.recent.iter().any(|(s, _)| *s == sig) {
             return;
         }
         self.recent.push((sig, Instant::now()));
@@ -1265,17 +1278,18 @@ impl Ui {
         if self.dnd && self.cfg.dnd_quiet && !self.test_note {
             return;
         }
-        // while music plays in the small pill: a small bubble beside it. Otherwise: a card.
+        // while music plays in the small pill: a small bubble beside it (it stays as long as a card does). Otherwise: a card.
+        let bubble_secs = self.cfg.card_secs.max(2) as f32;
         if self.mode() == Mode::Play && !self.concealed() && self.cfg.use_bubble {
             match &mut self.bubble {
                 Some(b) if b.n.app == n.app => {
                     n.count = b.n.count + 1;
                     b.n = n;
-                    b.left = BUBBLE_SECS;
+                    b.left = bubble_secs;
                 }
                 _ => {
                     self.bubble_exit = None;
-                    self.bubble = Some(Bubble { n, left: BUBBLE_SECS, hover: 0.0 })
+                    self.bubble = Some(Bubble { n, left: bubble_secs, hover: 0.0 })
                 }
 
             }
@@ -2330,6 +2344,13 @@ impl Ui {
         self.pm.fill(Color::TRANSPARENT);
         if self.cfg.theme != 0 {
             crate::wallpaper::render(&mut self.wall, &self.pal_c, self.t);
+            // the look "Cover": the cover itself, blurred and moving, over the soft colours
+            if self.cfg.theme as usize >= LOOKS.len() - 1 {
+                if let Some(sm) = &self.art_small {
+                    let a = smooth(clamp01((self.t - self.art_since) / 1.2));
+                    crate::wallpaper::render_cover(&mut self.wall, sm, a, self.t);
+                }
+            }
         }
         self.draw_island();
         // like `overflow: hidden` on the island: nothing may show outside its (moving) shape
