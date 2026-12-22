@@ -53,7 +53,7 @@ top edge), adjustable size and animation speed, and a **look** for the island: b
 2. Windows asks once whether Bloop may read your notifications. Allow it, or notifications will not show.
 3. Click the tray icon (next to the clock) to open **Settings**. A short tour shows you around the first time; press **How to use** at the bottom right to see it again. Turn on **Start with Windows** if you like.
 
-To remove it: right-click the tray icon → **Quit Bloop** (or the **Quit** button at the top right of Settings), then delete the file. Settings live in `%APPDATA%\DynamicIsland`.
+To remove it: right-click the tray icon → **Quit Bloop** (or the **Quit** button on the General page of Settings), then delete the file. Settings live in `%APPDATA%\DynamicIsland`.
 
 Updates: Bloop looks for a newer release on this page's GitHub Releases by itself (Settings → Updates) and offers a restart.
 
