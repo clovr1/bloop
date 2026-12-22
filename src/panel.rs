@@ -235,6 +235,12 @@ pub struct Panel {
     page: u8,
     /// seconds since the page changed (its cards slide in)
     page_anim: f32,
+    /// which way the last page change went (+1: to a page further right, -1: back)
+    page_dir: f32,
+    /// the dark pill behind the chosen tab: where it is and how fast it moves (x, width), and where it is going
+    tab_pill: [f32; 2],
+    tab_vel: [f32; 2],
+    tab_goal: [f32; 2],
     scroll: f32,
     scroll_to: f32,
     max_scroll: f32,
@@ -325,6 +331,10 @@ impl Panel {
             busy: false,
             page: 1,
             page_anim: 0.0,
+            page_dir: 1.0,
+            tab_pill: [0.0; 2],
+            tab_vel: [0.0; 2],
+            tab_goal: [0.0; 2],
             scroll: 0.0,
             scroll_to: 0.0,
             max_scroll: 0.0,
@@ -736,6 +746,7 @@ impl Panel {
         self.needs_full = true;
         if self.page != page {
             self.page_anim = 0.0;
+            self.page_dir = if page > self.page { 1.0 } else { -1.0 };
         }
         self.page = page;
         self.scroll = 0.0;
@@ -863,6 +874,24 @@ impl Panel {
                 self.sync_preview();
             }
         }
+        // the pill behind the chosen tab glides to it: a soft spring, so it arrives a touch fast and settles
+        if self.tab_goal[1] > 0.0 {
+            if self.tab_pill[1] <= 0.0 {
+                self.tab_pill = self.tab_goal;
+            }
+            for i in 0..2 {
+                let dt = dt.min(0.033);
+                let acc = 520.0 * (self.tab_goal[i] - self.tab_pill[i]) - 30.0 * self.tab_vel[i];
+                self.tab_vel[i] += acc * dt;
+                self.tab_pill[i] += self.tab_vel[i] * dt;
+                if (self.tab_goal[i] - self.tab_pill[i]).abs() < 0.15 && self.tab_vel[i].abs() < 2.0 {
+                    self.tab_pill[i] = self.tab_goal[i];
+                    self.tab_vel[i] = 0.0;
+                } else {
+                    moving = true;
+                }
+            }
+        }
         // the opening: the window grows into place
         if self.t_anim < 0.75 {
             moving = true;
@@ -893,6 +922,8 @@ impl Panel {
         let busy = self.t_anim < 1.2
             || self.t_anim - self.last_input < 0.6
             || self.page_anim < 1.0
+            || self.tab_vel[0] != 0.0
+            || self.tab_vel[1] != 0.0
             || self.saved_t >= 0.0
             || self.tour.is_some()
             || self.demo_open_until.is_some()
@@ -1394,9 +1425,24 @@ impl Panel {
         } else {
             self.flow(&labels, rw)
         };
-        for (i, (cx, cy, cw)) in pos.into_iter().enumerate() {
-            let on = self.page as usize == i;
-            self.button(pm, Some(Id::Nav(i as u8)), PAGES[i], rx + cx, top + cy, cw, 32.0, if on { 4 } else { 3 }, (0.0, 0.0), (0.0, self.h), 1.0);
+        if let Some(&(gx, _, gw)) = pos.get(self.page as usize) {
+            self.tab_goal = [rx + gx, gw];
+        }
+        let pill = if self.tab_pill[1] > 0.0 { self.tab_pill } else { self.tab_goal };
+        let (py, ph) = (top + pos.first().map(|p| p.1).unwrap_or(0.0), 32.0);
+        for (i, &(cx, cy, cw)) in pos.iter().enumerate() {
+            self.button(pm, Some(Id::Nav(i as u8)), PAGES[i], rx + cx, top + cy, cw, 32.0, 3, (0.0, 0.0), (0.0, self.h), 1.0);
+        }
+        // the pill itself (a little taller while it is running), and over it the white label of each tab it covers
+        let run = (self.tab_vel[0].abs() / 900.0).min(1.0);
+        rr(pm, s, pill[0] - 1.5 * run, py - 1.5 * run, pill[1] + 3.0 * run, ph + 3.0 * run, (ph + 3.0 * run) / 2.0, INK, 1.0);
+        for (i, &(cx, cy, cw)) in pos.iter().enumerate() {
+            let (x0, x1) = ((rx + cx).max(pill[0]), (rx + cx + cw).min(pill[0] + pill[1]));
+            let cover = ((x1 - x0) / cw).clamp(0.0, 1.0);
+            if cover > 0.01 && cy == pos[0].1 {
+                let lw = self.text_w(Weight::Semibold, PAGES[i], 13.0);
+                self.text_a(pm, Weight::Semibold, PAGES[i], rx + cx + (cw - lw) / 2.0, top + cy + 16.0, 13.0, [255, 255, 255], cover);
+            }
         }
         let vp_top = top + th + 12.0;
         let vp_h = (hh - th - 12.0).max(40.0);
@@ -1417,14 +1463,22 @@ impl Panel {
         for (si, (name, rows)) in sections.iter().enumerate() {
             let hs: Vec<f32> = rows.iter().map(|r| self.row_h(r, cw)).collect();
             let card_h = 44.0 + hs.iter().sum::<f32>() + 6.0;
-            let e = { let u = ((self.page_anim - si as f32 * 0.07) / 0.4).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
-            let dy = (1.0 - e) * 14.0;
+            // (each card slides in from the side the page change came from, one after the other, and its rows follow it one by one)
+            let ease = |t: f32| {
+                let u = t.clamp(0.0, 1.0);
+                1.0 - (1.0 - u).powi(3)
+            };
+            let e = ease((self.page_anim - si as f32 * 0.06) / 0.45);
+            let dx = self.page_dir * (1.0 - e) * 44.0;
+            let dy = (1.0 - e) * 12.0;
             let cy = y - self.scroll + dy;
             if cy + card_h > -20.0 && cy < vp_h + 20.0 {
-                self.card(&mut vp, 0.0, cy, cw, card_h, name, e);
+                self.card(&mut vp, dx, cy, cw, card_h, name, e);
                 let mut ry = cy + 40.0;
                 for (ri, row) in rows.iter().enumerate() {
-                    self.draw_row(&mut vp, row, 0.0, ry, cw, hs[ri], e, (rx, vp_top), clip, ri > 0);
+                    let er = ease((self.page_anim - si as f32 * 0.06 - 0.08 - ri as f32 * 0.035) / 0.4);
+                    let rdx = dx + self.page_dir * (1.0 - er) * 14.0;
+                    self.draw_row(&mut vp, row, rdx, ry, cw, hs[ri], er.min(e), (rx, vp_top), clip, ri > 0);
                     ry += hs[ri];
                 }
             }
@@ -1447,7 +1501,7 @@ impl Panel {
             let total = y - GAP;
             let bh = (vp_h * vp_h / total).max(30.0);
             let by = (vp_h - bh) * (self.scroll / self.max_scroll);
-            rr(&mut vp, s, rw - 4.0, by, 4.0, bh, 2.0, [74, 71, 64], 1.0);
+            rr(&mut vp, s, rw - 4.0, by, 4.0, bh, 2.0, [196, 196, 210], 1.0);
         }
         blit_over(pm, &vp, (rx * s).round() as i32, (vp_top * s).round() as i32);
         self.vp_pm = Some(vp);

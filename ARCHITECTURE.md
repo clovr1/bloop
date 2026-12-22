@@ -89,6 +89,7 @@ without a Windows machine:
 | `lyricstart`, `lyricstyles`, `crossfade`, `preview_lyrics` | the lyrics view |
 | `settingsview` | the settings window: every page, an unsaved change, the looks of the island, the tour |
 | `motion`, `fuzz` | stray-pixel and random-input checks |
+| `openframes` | the player opening, six moments side by side |
 | `islandcolours` | the open player in a few looks of the island |
 | `uibench` | how long a frame takes |
 | `makeicon`, `makesounds`, `sitepics` | build the app icon, the sound files and the website's pictures |

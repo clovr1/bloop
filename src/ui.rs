@@ -356,6 +356,9 @@ pub struct Ui {
     /// animation speed (1.0 = normal); real time for things that must not speed up (the equalizer)
     speed: f32,
     t_real: f32,
+    /// seconds since the player opened (the things in it come in one after the other); large while it is closed or long open
+    open_clock: f32,
+    was_open: bool,
     /// the lyrics are being scrolled by hand (mouse wheel) until this time
     lyr_manual_until: f32,
     /// how much this song's words are moved (seconds, + = earlier), by the song's name, as set with the small buttons of the lyrics view
@@ -590,6 +593,8 @@ impl Ui {
             cfg: Settings::default(),
             speed: 1.0,
             t_real: 0.0,
+            open_clock: 99.0,
+            was_open: false,
             lyr_manual_until: 0.0,
             lyr_song_off: HashMap::new(),
             lyr_nudge_at: -100.0,
@@ -1529,6 +1534,14 @@ impl Ui {
     pub fn tick(&mut self, dt: f32) -> Need {
         self.t += dt * self.speed;
         self.t_real += dt;
+        // the player opening: a clock for the things that come in one after the other
+        let open_now = self.mode() == Mode::Open;
+        if open_now && !self.was_open {
+            self.open_clock = 0.0;
+        } else if open_now {
+            self.open_clock += dt * self.speed;
+        }
+        self.was_open = open_now;
         let target = self.pal_target();
         let k = 1.0 - (-dt * 7.0).exp();
         for i in 0..3 {
@@ -1733,6 +1746,9 @@ impl Ui {
             return Need::Fast;
         }
         if self.clear_anim.is_some() {
+            return Need::Fast;
+        }
+        if self.was_open && self.open_clock < 1.0 {
             return Need::Fast;
         }
         // a game is in front: nothing moves of its own accord (a message still gets its time)
@@ -2449,6 +2465,21 @@ impl Ui {
                 lerp(lerp(16.0, 28.0, ts), lerp(64.0, 42.0, k), p_open),
                 lerp(lerp(5.0, 9.0, ts), lerp(16.0, 11.0, k), p_open),
             );
+            // the open player glows softly in the colour of the cover, from behind it, and the glow drifts a little
+            if p_open > 0.02 && self.accent != [255, 255, 255] {
+                let g = p_open * (1.0 - self.lyr_k.x) * self.content.x;
+                let drift = (self.t * 0.7).sin();
+                let (gx, gy) = ((x0 + 58.0 + 26.0 * drift) * s, (y0 + 52.0 + 8.0 * (self.t * 0.5).cos()) * s);
+                let c = |a: u8| Color::from_rgba8(self.accent[0], self.accent[1], self.accent[2], a);
+                let stops = vec![tiny_skia::GradientStop::new(0.0, c((70.0 * g) as u8)), tiny_skia::GradientStop::new(1.0, c(0))];
+                if let Some(sh) = tiny_skia::RadialGradient::new(tiny_skia::Point::from_xy(gx, gy), tiny_skia::Point::from_xy(gx, gy), 230.0 * s, stops, tiny_skia::SpreadMode::Pad, Transform::identity()) {
+                    let mut paint = tiny_skia::Paint::default();
+                    paint.shader = sh;
+                    if let Some(r) = tiny_skia::Rect::from_xywh((x0 * s).floor(), (y0 * s).floor(), (w * s).ceil(), (h * s).ceil()) {
+                        self.pm.fill_rect(r, &paint, Transform::identity(), None);
+                    }
+                }
+            }
             match &self.art {
                 Some(art) => gfx::draw_art(&mut self.pm, &art.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, ar * s, show),
                 None => gfx::fill_rrect(&mut self.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, asz * s, [ar * s; 4], self.surf[1], show),
@@ -2778,13 +2809,25 @@ impl Ui {
         let dy = (1.0 - a) * 4.0; // the content drifts up into place while it fades in
         const GRAY: [u8; 3] = [142, 142, 147];
 
+        // the things in the player come in one after the other (the clock starts when it opens): the words slide in, the bars fill, the buttons pop
+        let tc = self.open_clock;
+        let ease = |d: f32, dur: f32| {
+            let u = clamp01((tc - d) / dur);
+            1.0 - (1.0 - u).powi(3)
+        };
+        let pop = |d: f32, dur: f32| {
+            let u = clamp01((tc - d) / dur);
+            let c = 1.9;
+            1.0 + (c + 1.0) * (u - 1.0).powi(3) + c * (u - 1.0).powi(2)
+        };
         let left = x0 + lerp(104.0, 82.0, k);
         let max_w = (x0 + w - 26.0 - 44.0) - left;
         let (tpx, apx) = (lerp(17.0, 14.5, k), lerp(15.0, 12.0, k));
         let title = self.fonts.fit(Weight::Semibold, &self.media.title, tpx * s, max_w * s);
         let artist = self.fonts.fit(Weight::Regular, &self.media.artist, apx * s, max_w * s);
-        self.fonts.draw(&mut self.pm, Weight::Semibold, &title, left * s, (y0 + lerp(47.0, 38.0, k) + dy) * s, tpx * s, WHITE, a);
-        self.fonts.draw(&mut self.pm, Weight::Regular, &artist, left * s, (y0 + lerp(69.0, 55.0, k) + dy) * s, apx * s, GRAY, a);
+        let (t_in, a_in) = (ease(0.10, 0.45), ease(0.16, 0.45));
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &title, (left - 18.0 * (1.0 - t_in)) * s, (y0 + lerp(47.0, 38.0, k) + dy) * s, tpx * s, WHITE, a * t_in.max(0.001));
+        self.fonts.draw(&mut self.pm, Weight::Regular, &artist, (left - 18.0 * (1.0 - a_in)) * s, (y0 + lerp(69.0, 55.0, k) + dy) * s, apx * s, GRAY, a * a_in.max(0.001));
 
         // lyrics and controls never show at the same time: one is gone before the other appears (like the Electron version)
         let a_player = a * clamp01((0.5 - k) / 0.5);
@@ -2795,7 +2838,7 @@ impl Ui {
             let ar = a_player * reach(ty + 8.0);
             let th = lerp(6.0, 10.0, self.track_k.x); // thick while hovered or dragged
             gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, tw * s, th * s, [th / 2.0 * s; 4], self.surf[1], ar);
-            gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, (tw * frac).max(th) * s, th * s, [th / 2.0 * s; 4], WHITE, ar);
+            gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, ((tw * frac).max(th) * ease(0.18, 0.6)).max(th * 0.5) * s, th * s, [th / 2.0 * s; 4], WHITE, ar);
             let cur = fmt_time(self.position());
             let rem = format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0)));
             let rw = self.fonts.measure(Weight::Regular, &rem, 12.0 * s);
@@ -2815,13 +2858,18 @@ impl Ui {
             }
             sc
         };
-        let sc = btn_bg(self, 0, x0 + lay.prev.0, 52.0);
-        gfx::fill_icon(&mut self.pm, &ic.fwd, (x0 + lay.prev.0) * s, cy * s, 32.0 * sc * s, true, WHITE, ac);
-        let sc = btn_bg(self, 2, x0 + lay.next.0, 52.0);
-        gfx::fill_icon(&mut self.pm, &ic.fwd, (x0 + lay.next.0) * s, cy * s, 32.0 * sc * s, false, WHITE, ac);
+        // (the play button pops first, the others fan out from it)
+        let (pp, pn, pl, pv) = (pop(0.14, 0.5), pop(0.20, 0.5), pop(0.24, 0.5), pop(0.30, 0.5));
+        let (ep, en, el) = (ease(0.20, 0.45), ease(0.24, 0.45), ease(0.28, 0.45));
+        let (xp, xn) = (x0 + lay.prev.0 + 22.0 * (1.0 - ep), x0 + lay.next.0 - 22.0 * (1.0 - en));
+        let sc = btn_bg(self, 0, xp, 52.0);
+        gfx::fill_icon(&mut self.pm, &ic.fwd, xp * s, cy * s, 32.0 * sc * pn.max(0.01) * s, true, WHITE, ac * clamp01(pn * 1.5));
+        let sc = btn_bg(self, 2, xn, 52.0);
+        gfx::fill_icon(&mut self.pm, &ic.fwd, xn * s, cy * s, 32.0 * sc * pl.max(0.01) * s, false, WHITE, ac * clamp01(pl * 1.5));
         let sc = btn_bg(self, 1, x0 + lay.play.0, 56.0);
         let main = if self.media.playing { &ic.pause } else { &ic.play };
-        gfx::fill_icon(&mut self.pm, main, (x0 + lay.play.0) * s, cy * s, 38.0 * sc * s, false, WHITE, ac);
+        gfx::fill_icon(&mut self.pm, main, (x0 + lay.play.0) * s, cy * s, 38.0 * sc * pp.max(0.01) * s, false, WHITE, ac * clamp01(pp * 1.5));
+        let _ = (el, pv);
         // the lyrics button, at the right end of the controls (22px icon)
         if self.cfg.lyrics_button {
             let sc = btn_bg(self, 3, x0 + lay.lyr_btn.0, 44.0);
@@ -2837,7 +2885,7 @@ impl Ui {
             let th = lerp(6.0, 10.0, self.vol_k.x);
             let vol = self.vol;
             gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, vw * s, th * s, [th / 2.0 * s; 4], self.surf[1], av);
-            gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, (vw * vol).max(th) * s, th * s, [th / 2.0 * s; 4], WHITE, av);
+            gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, ((vw * vol).max(th) * ease(0.30, 0.55)).max(th * 0.5) * s, th * s, [th / 2.0 * s; 4], WHITE, av);
             let (sx, sy) = ((x0 + vx - 16.0) * s, by * s);
             gfx::fill_icon(&mut self.pm, &ic.speaker, sx, sy, 17.0 * s, false, [142, 142, 147], av);
             if vol > 0.02 {

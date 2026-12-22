@@ -48,6 +48,19 @@ fn main() {
         }
         p.render().save_png(format!("{out}/open_{i}.png")).unwrap();
     }
+    // changing page: the pill glides and the cards slide in
+    let mut p = Panel::new(1.0, Settings::default(), true, size);
+    p.set_page(1);
+    run(&mut p, 1.2);
+    let _ = p.press(Id::Nav(4));
+    let mut t = 0.0;
+    for (i, at) in [0.06f32, 0.14, 0.24, 0.4].iter().enumerate() {
+        while t < *at {
+            p.tick(1.0 / 60.0);
+            t += 1.0 / 60.0;
+        }
+        p.render().save_png(format!("{out}/switch_{i}.png")).unwrap();
+    }
     // the tour
     let mut p = Panel::new(1.0, Settings::default(), true, size);
     p.start_tour();
