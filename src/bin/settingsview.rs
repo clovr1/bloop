@@ -61,6 +61,31 @@ fn main() {
         }
         p.render().save_png(format!("{out}/switch_{i}.png")).unwrap();
     }
+    // saved, asking to quit, and the smallest window with something unsaved
+    let mut p = Panel::new(1.0, Settings::default(), true, size);
+    p.set_page(1);
+    let _ = p.mouse_move(10.0, 10.0);
+    p.render();
+    let _ = p.press(Id::Lyrics);
+    p.render();
+    run(&mut p, 0.5);
+    p.render();
+    let _ = p.mouse_move(10.0, 10.0);
+    p.mark_saved();
+    run(&mut p, 0.5);
+    p.render().save_png(format!("{out}/saved.png")).unwrap();
+    p.set_page(0);
+    let _ = p.press(Id::Quit);
+    run(&mut p, 0.3);
+    p.render().save_png(format!("{out}/quit_ask.png")).unwrap();
+    let mut p = Panel::new(1.0, Settings::default(), true, (860, 640));
+    p.set_page(1);
+    let _ = p.mouse_move(10.0, 10.0);
+    p.render();
+    let _ = p.press(Id::Lyrics);
+    p.render();
+    run(&mut p, 0.8);
+    p.render().save_png(format!("{out}/small_unsaved.png")).unwrap();
     // the tour
     let mut p = Panel::new(1.0, Settings::default(), true, size);
     p.start_tour();

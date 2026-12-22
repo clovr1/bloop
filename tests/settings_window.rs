@@ -121,11 +121,11 @@ fn a_slider_follows_the_mouse() {
 #[test]
 fn quit_asks_first() {
     let mut p = panel();
-    assert!(p.press(Id::QuitTop).is_none(), "the first press only asks");
+    assert!(p.press(Id::Quit).is_none(), "the first press only asks");
     assert!(p.center_of_hot(Id::QuitYes).is_some() && p.center_of_hot(Id::QuitNo).is_some());
     assert!(matches!(p.press(Id::QuitYes), Some(Act::Quit)));
     let mut p = panel();
-    let _ = p.press(Id::QuitTop);
+    let _ = p.press(Id::Quit);
     let _ = p.press(Id::QuitNo);
     assert!(p.center_of_hot(Id::QuitYes).is_none(), "No takes the question back");
 }

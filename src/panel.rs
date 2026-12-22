@@ -88,7 +88,6 @@ pub enum Id {
     /// the logo in the top bar
     Logo,
     /// the small Quit button in the top bar, and the two answers of its question
-    QuitTop,
     QuitYes,
     QuitNo,
     /// "How to use", and the tour's buttons
@@ -1130,51 +1129,6 @@ impl Panel {
         let vw = self.text_w(Weight::Bold, "Bloop", 21.0);
         self.text_a(pm, Weight::Regular, &format!("v{}", crate::version::VERSION), tx + vw + 8.0, 28.0, 12.0, TXT_DIM, 1.0);
         self.add_hot(Id::Logo, px, 8.0, pw + vw + 90.0, 40.0, (0.0, BAR));
-        // the buttons on the right
-        let (bh, by) = (34.0, 11.0);
-        let mut x = self.w - M;
-        if self.quit_ask {
-            let (ny, yw) = (60.0, 64.0);
-            x -= ny;
-            self.button(pm, Some(Id::QuitNo), "No", x, by, ny, bh, 3, (0.0, 0.0), (0.0, BAR), 1.0);
-            x -= 8.0 + yw;
-            self.button(pm, Some(Id::QuitYes), "Yes, quit", x, by, yw + 24.0, bh, 2, (0.0, 0.0), (0.0, BAR), 1.0);
-            x -= 12.0;
-            let q = "Quit Bloop?";
-            let qw = self.text_w(Weight::Semibold, q, 13.5);
-            self.text_a(pm, Weight::Semibold, q, x - qw - 24.0, by + bh / 2.0, 13.5, TXT, 1.0);
-            return;
-        }
-        let dirty = self.dirty();
-        let qw = self.text_w(Weight::Semibold, "Quit", 13.0) + 32.0;
-        x -= qw;
-        self.button(pm, Some(Id::QuitTop), "Quit", x, by, qw, bh, 2, (0.0, 0.0), (0.0, BAR), 1.0);
-        let sw = self.text_w(Weight::Semibold, "Save", 13.0) + 36.0;
-        x -= 10.0 + sw;
-        if dirty {
-            // a soft ring breathes round Save while there is something to save
-            let br = 0.5 + 0.5 * (self.t_anim * 3.0).sin();
-            rr(pm, s, x - 3.0, by - 3.0, sw + 6.0, bh + 6.0, (bh + 6.0) / 2.0, ACC, 0.18 + 0.18 * br);
-        }
-        self.button(pm, Some(Id::Save), "Save", x, by, sw, bh, if dirty { 1 } else { 5 }, (0.0, 0.0), (0.0, BAR), 1.0);
-        self.save_rect = (x, by, sw, bh);
-        let dw = self.text_w(Weight::Semibold, "Discard", 13.0) + 32.0;
-        x -= 10.0 + dw;
-        self.button(pm, Some(Id::Discard), "Discard", x, by, dw, bh, if dirty { 3 } else { 5 }, (0.0, 0.0), (0.0, BAR), 1.0);
-        // what the state is, in words
-        let (msg, col) = if dirty {
-            ("Unsaved changes: press Save to apply", ACC)
-        } else if self.saved_t >= 0.0 {
-            ("Saved. The island has your changes", [124, 205, 128])
-        } else {
-            ("Everything is saved", TXT_DIM)
-        };
-        let mw = self.text_w(Weight::Regular, msg, 12.5);
-        let mx = x - 16.0 - mw;
-        if dirty {
-            rr(pm, s, mx - 14.0, by + bh / 2.0 - 3.5, 7.0, 7.0, 3.5, ACC, 1.0);
-        }
-        self.text_a(pm, Weight::Regular, msg, mx, by + bh / 2.0, 12.5, col, 1.0);
     }
 
     fn make_backdrop(&self, pw: u32, ph: u32) -> Option<Pixmap> {
@@ -1323,16 +1277,81 @@ impl Panel {
         }
     }
 
+    /// The bar at the bottom: what hovering a setting does; and, when something is waiting to be saved, Save and Discard come up here, next to the work.
     fn draw_foot(&mut self, pm: &mut Pixmap) {
         let s = self.scale;
         let y = self.h - FOOT;
         rr(pm, s, M, y, self.w - 2.0 * M, 1.0, 0.0, [226, 226, 235], 1.0);
-        let bw = self.text_w(Weight::Semibold, "How to use", 13.0) + 32.0;
+        let (bh, by, cy) = (34.0, y + (FOOT - 34.0) / 2.0 + 1.0, y + FOOT / 2.0 + 1.0);
+        // asking whether to quit: the question and its two answers take the bar
+        if self.quit_ask {
+            let (nw, yw) = (64.0, 108.0);
+            let mut x = self.w - M - nw;
+            self.button(pm, Some(Id::QuitNo), "No", x, by, nw, bh, 3, (0.0, 0.0), (0.0, self.h), 1.0);
+            x -= 8.0 + yw;
+            self.button(pm, Some(Id::QuitYes), "Yes, quit", x, by, yw, bh, 2, (0.0, 0.0), (0.0, self.h), 1.0);
+            self.text_a(pm, Weight::Semibold, "Quit Bloop? The island closes until you start it again.", M, cy, 13.0, TXT, 1.0);
+            return;
+        }
+        let dirty = self.dirty() || self.tour.is_some();
+        let f = self.want(Id::Save, if dirty { 1.0 } else { 0.0 });
+        let hw = self.text_w(Weight::Semibold, "How to use", 13.0) + 32.0;
+        let mut x = self.w - M - hw;
+        self.button(pm, Some(Id::Help), "How to use", x, by, hw, bh, 3, (0.0, 0.0), (0.0, self.h), 1.0);
+        if f > 0.02 || dirty {
+            let rise = (1.0 - f) * 10.0;
+            let sw = self.text_w(Weight::Semibold, "Save", 14.0) + 48.0;
+            x -= 14.0 + sw;
+            if dirty {
+                let br = 0.5 + 0.5 * (self.t_anim * 3.0).sin();
+                rr(pm, s, x - 3.0, by + rise - 3.0, sw + 6.0, bh + 6.0, (bh + 6.0) / 2.0, ACC, (0.16 + 0.16 * br) * f);
+            }
+            self.button(pm, Some(Id::Save), "Save", x, by + rise, sw, bh, 1, (0.0, 0.0), (0.0, self.h), f);
+            self.save_rect = (x, by, sw, bh);
+            let dw = self.text_w(Weight::Semibold, "Discard", 13.0) + 32.0;
+            x -= 8.0 + dw;
+            self.button(pm, Some(Id::Discard), "Discard", x, by + rise, dw, bh, 3, (0.0, 0.0), (0.0, self.h), f);
+            self.hints.push((Id::Save, "Apply your changes for real.".to_string()));
+            self.hints.push((Id::Discard, "Throw your changes away and go back to what is saved.".to_string()));
+        }
         let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_) | Id::Look(_)))).map(|x| x.1.clone()));
-        let text = hint.unwrap_or_else(|| "Hover a setting to see what it does. Nothing changes for real until you press Save.".to_string());
-        let text = self.fonts.fit(Weight::Regular, &text, 12.5 * s, (self.w - 2.0 * M - bw - 24.0) * s);
-        self.text_a(pm, Weight::Regular, &text, M, y + FOOT / 2.0 + 1.0, 12.5, TXT_DIM, 1.0);
-        self.button(pm, Some(Id::Help), "How to use", self.w - M - bw, y + (FOOT - 32.0) / 2.0 + 1.0, bw, 32.0, 3, (0.0, 0.0), (0.0, self.h), 1.0);
+        // (what is said: what the mouse is over, or else the state of the settings)
+        let free = x - 20.0 - M;
+        let (text, col, lead): (String, [u8; 3], u8) = if let Some(h) = hint {
+            (h, TXT_DIM, 0)
+        } else if dirty {
+            ("Unsaved changes. Press Save to apply them.".to_string(), ACC, 1)
+        } else if self.saved_t >= 0.0 {
+            ("Saved. The island has your changes.".to_string(), [24, 128, 62], 2)
+        } else {
+            ("Hover a setting to see what it does. Nothing changes for real until you press Save.".to_string(), TXT_DIM, 0)
+        };
+        let text = self.fonts.fit(Weight::Regular, &text, 12.5 * s, free * s);
+        let mut tx = M;
+        match lead {
+            1 => {
+                rr(pm, s, M, cy - 3.5, 7.0, 7.0, 3.5, ACC, 1.0);
+                tx += 16.0;
+            }
+            2 => {
+                // a tick in a small green disc
+                rr(pm, s, M, cy - 8.0, 16.0, 16.0, 8.0, [24, 128, 62], 1.0);
+                let mut pb = PathBuilder::new();
+                pb.move_to((M + 4.3) * s, (cy + 0.2) * s);
+                pb.line_to((M + 7.0) * s, (cy + 3.0) * s);
+                pb.line_to((M + 11.8) * s, (cy - 2.8) * s);
+                if let Some(path) = pb.finish() {
+                    let mut p = Paint::default();
+                    p.set_color_rgba8(255, 255, 255, 255);
+                    p.anti_alias = true;
+                    let st = Stroke { width: 1.8 * s, line_cap: tiny_skia::LineCap::Round, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
+                    pm.stroke_path(&path, &p, &st, Transform::identity(), None);
+                }
+                tx += 24.0;
+            }
+            _ => {}
+        }
+        self.text_a(pm, Weight::Regular, &text, tx, cy, 12.5, col, 1.0);
     }
 
     // ---------- the settings on the right ----------
@@ -1981,8 +2000,9 @@ impl Panel {
                 self.discard();
                 return Some(Act::Changed(self.s.clone()));
             }
-            Id::Quit | Id::QuitYes => return Some(Act::Quit),
-            Id::QuitTop => {
+            Id::QuitYes => return Some(Act::Quit),
+            Id::Quit => {
+                // (the first press only asks, in the bar at the bottom)
                 self.quit_ask = true;
                 return None;
             }
@@ -2061,7 +2081,7 @@ impl Panel {
 
     /// Bring the control `id` on show (its page, its place in the list).
     fn reveal(&mut self, id: Id) {
-        if let Id::Nav(_) | Id::Save | Id::Discard | Id::QuitTop | Id::Help | Id::Logo | Id::DemoNotif | Id::DemoStatus | Id::DemoDevice | Id::DemoMic | Id::DemoDownload | Id::DemoCopied | Id::DemoNormal | Id::DemoMax | Id::DemoFs | Id::TourNext | Id::TourSkip | Id::QuitYes | Id::QuitNo = id {
+        if let Id::Nav(_) | Id::Save | Id::Discard | Id::Help | Id::Logo | Id::DemoNotif | Id::DemoStatus | Id::DemoDevice | Id::DemoMic | Id::DemoDownload | Id::DemoCopied | Id::DemoNormal | Id::DemoMax | Id::DemoFs | Id::TourNext | Id::TourSkip | Id::QuitYes | Id::QuitNo = id {
             return;
         }
         for p in 0..PAGES.len() as u8 {
