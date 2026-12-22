@@ -4,7 +4,7 @@
 
 ## How it looks / how to try it
 
-<!-- A picture from one of the tools in src/bin (panelview, preview ...), or steps to try it on Windows. -->
+<!-- A picture from one of the tools in src/bin (settingsview, preview ...), or steps to try it on Windows. -->
 
 ## Checklist
 

@@ -6,11 +6,11 @@
 
 use crate::gfx::{fill_rrect, Fonts, Weight};
 use crate::lyrics::{parse_lrc, Found};
-use crate::settings::{MaxMode, Settings};
+use crate::settings::{MaxMode, Settings, ISLAND_THEMES};
 use crate::ui::{ArtData, Env, Hit, MediaInfo, Need, NotifData, Ui};
 use tiny_skia::{Color, GradientStop, Mask, Paint, PathBuilder, Pixmap, Point, RadialGradient, Rect, SpreadMode, Stroke, Transform};
 
-pub const PAGES: [&str; 6] = ["General", "Music", "Notifications", "Windows", "Look", "Updates"];
+pub const PAGES: [&str; 6] = ["General", "Music", "Alerts", "Screen", "Look", "Updates"];
 
 // ---- the look: black window, cream cards, orange (the colours of Bloop) ----
 const WIN: [u8; 3] = [15, 15, 14];
@@ -82,6 +82,8 @@ pub enum Id {
     Volume,
     PlayerVolume,
     LyrAnim(u8),
+    /// one of the island's colours
+    Theme(u8),
     /// the logo in the top bar
     Logo,
     /// the small Quit button in the top bar, and the two answers of its question
@@ -113,7 +115,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
-        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
+        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island", &[Id::Theme(0), Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
 }
@@ -131,6 +133,8 @@ enum Row {
     Radio(&'static str, &'static str, usize, [&'static str; 3]),
     /// how the lyrics move: chosen
     LyrAnims(u8),
+    /// the colour of the island: chosen
+    Themes(u8),
     /// id, title, description, button text, style (0 normal / 1 primary / 2 danger)
     Button(Id, &'static str, String, String, u8),
 }
@@ -140,6 +144,7 @@ fn row_id(r: &Row) -> Id {
         Row::Toggle(id, ..) | Row::Slider(id, ..) | Row::Button(id, ..) => *id,
         Row::Radio(..) => Id::MaxOpt(0),
         Row::LyrAnims(_) => Id::LyrAnim(0),
+        Row::Themes(_) => Id::Theme(0),
     }
 }
 
@@ -406,7 +411,7 @@ impl Panel {
     }
 
     fn left_w(&self) -> f32 {
-        (self.w * 0.5).clamp(420.0, 500.0)
+        (self.w * 0.42).clamp(380.0, 440.0)
     }
 
     /// How much the island on the stage is scaled to fit the stage.
@@ -596,6 +601,7 @@ impl Panel {
             ],
             4 => vec![
                 Row::Toggle(Id::Sounds, "Sound effects", "Soft sounds for notifications, status pills and the play, pause and skip buttons (hovering is silent)", s.sounds),
+                Row::Themes(s.theme),
                 Row::Toggle(Id::Mascot, "Pill face", "A little face in the pill while nothing is playing: it blinks, looks around, and falls asleep when it is quiet", s.mascot),
                 Row::Slider(Id::Volume, "Volume", "How loud the sound effects are", s.volume as f32, 0.0, 100.0, format!("{} %", s.volume)),
                 Row::Slider(Id::Scale, "Size", "Makes the whole island bigger or smaller", s.scale_pct as f32, 80.0, 140.0, format!("{} %", s.scale_pct)),
@@ -1256,7 +1262,7 @@ impl Panel {
         let y = self.h - FOOT;
         rr(pm, s, M, y, self.w - 2.0 * M, 1.0, 0.0, [38, 37, 34], 1.0);
         let bw = self.text_w(Weight::Semibold, "How to use", 13.0) + 32.0;
-        let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_)))).map(|x| x.1.clone()));
+        let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_) | Id::Theme(_)))).map(|x| x.1.clone()));
         let text = hint.unwrap_or_else(|| "Hover a setting to see what it does. Nothing changes for real until you press Save.".to_string());
         let text = self.fonts.fit(Weight::Regular, &text, 12.5 * s, (self.w - 2.0 * M - bw - 24.0) * s);
         self.text_a(pm, Weight::Regular, &text, M, y + FOOT / 2.0 + 1.0, 12.5, TXT_DIM, 1.0);
@@ -1298,6 +1304,10 @@ impl Panel {
                 let n = self.wrap_lines(d, w - 36.0, 11.5).len() as f32;
                 14.0 + 18.0 + n * 15.0 + 8.0 + 3.0 * 46.0 + 6.0
             }
+            Row::Themes(_) => {
+                let n = self.wrap_lines(Self::THEME_DESC, w - 36.0 - 80.0, 11.5).len() as f32;
+                14.0 + 18.0 + n * 15.0 + 12.0 + 30.0 + 16.0
+            }
             Row::LyrAnims(_) => {
                 let n = self.wrap_lines(Self::LYR_TIP, w - 36.0, 11.5).len() as f32;
                 14.0 + 18.0 + 12.0 + 36.0 + 12.0 + n * 15.0 + 14.0
@@ -1310,6 +1320,12 @@ impl Panel {
         }
     }
 
+    const THEME_DESC: &'static str = "The colour of the whole island. Cover takes its colour from the song's artwork.";
+    const LYR_STYLES: [(&'static str, &'static str); 3] = [
+        ("Smooth", "Lines glide up, the lit one is bright"),
+        ("Focus", "The lit line grows, the others shrink and fade"),
+        ("Colour", "The lit line takes the colour of the cover"),
+    ];
     const LYR_TIP: &'static str = "Tip: hold Ctrl and turn the mouse wheel over the lyrics to move one song's words earlier or later (it is remembered for that song).";
 
     fn draw_right(&mut self, pm: &mut Pixmap, rx: f32, top: f32, rw: f32, hh: f32) {
@@ -1317,7 +1333,22 @@ impl Panel {
         self.settings_rect = (rx, top, rw, hh);
         // the tabs: one for each page
         let labels: Vec<&str> = PAGES.to_vec();
-        let (pos, th) = self.flow(&labels, rw);
+        // (they share one row when they fit: the padding of each grows or shrinks a little to make them)
+        let tw: f32 = labels.iter().map(|l| self.text_w(Weight::Semibold, l, 13.0)).sum();
+        let gaps = 6.0 * (labels.len() as f32 - 1.0);
+        let pad = ((rw - 8.0 - tw - gaps) / (2.0 * labels.len() as f32)).min(15.0);
+        let (pos, th) = if pad >= 8.0 {
+            let mut x = 0.0;
+            let mut out = Vec::new();
+            for l in &labels {
+                let cw = self.text_w(Weight::Semibold, l, 13.0) + 2.0 * pad;
+                out.push((x, 0.0, cw));
+                x += cw + 6.0;
+            }
+            (out, 32.0)
+        } else {
+            self.flow(&labels, rw)
+        };
         for (i, (cx, cy, cw)) in pos.into_iter().enumerate() {
             let on = self.page as usize == i;
             self.button(pm, Some(Id::Nav(i as u8)), PAGES[i], rx + cx, top + cy, cw, 32.0, if on { 4 } else { 3 }, (0.0, 0.0), (0.0, self.h), 1.0);
@@ -1382,11 +1413,11 @@ impl Panel {
     fn draw_row(&mut self, vp: &mut Pixmap, row: &Row, x: f32, y: f32, w: f32, h: f32, a: f32, off: (f32, f32), clip: (f32, f32), sep: bool) {
         let s = self.scale;
         let id = row_id(row);
-        let hov = self.hover == Some(id) || (matches!(row, Row::Radio(..)) && matches!(self.hover, Some(Id::MaxOpt(_)))) || (matches!(row, Row::LyrAnims(_)) && matches!(self.hover, Some(Id::LyrAnim(_))));
+        let hov = self.hover == Some(id) || (matches!(row, Row::Radio(..)) && matches!(self.hover, Some(Id::MaxOpt(_)))) || (matches!(row, Row::LyrAnims(_)) && matches!(self.hover, Some(Id::LyrAnim(_)))) || (matches!(row, Row::Themes(_)) && matches!(self.hover, Some(Id::Theme(_))));
         if sep {
             rr(vp, s, x + 18.0, y, w - 36.0, 1.0, 0.0, LINE, a);
         }
-        if hov && !matches!(row, Row::Radio(..) | Row::LyrAnims(_) | Row::Slider(..) | Row::Button(..)) {
+        if hov && !matches!(row, Row::Radio(..) | Row::LyrAnims(_) | Row::Themes(_) | Row::Slider(..) | Row::Button(..)) {
             rr(vp, s, x + 6.0, y + 2.0, w - 12.0, h - 4.0, 12.0, CARD_HOVER, a);
         }
         match row {
@@ -1453,9 +1484,9 @@ impl Panel {
             Row::LyrAnims(chosen) => {
                 self.text_a(vp, Weight::Semibold, "How the lyrics move", x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
                 let sy = y + 14.0 + 18.0 + 12.0;
-                let sw = (w - 36.0) / 2.0;
+                let sw = (w - 36.0) / 3.0;
                 rr(vp, s, x + 18.0, sy, w - 36.0, 36.0, 18.0, CHIP, a);
-                for (i, (n, d)) in [("Smooth", "Lines glide, the lit one grows"), ("Karaoke", "Words light up as they are sung")].iter().enumerate() {
+                for (i, (n, d)) in Self::LYR_STYLES.iter().enumerate() {
                     let on = *chosen as usize == i;
                     let sx = x + 18.0 + sw * i as f32;
                     if on {
@@ -1469,6 +1500,39 @@ impl Panel {
                 let lines = self.wrap_lines(Self::LYR_TIP, w - 36.0, 11.5);
                 for (i, l) in lines.iter().enumerate() {
                     self.text_a(vp, Weight::Regular, l, x + 18.0, sy + 36.0 + 18.0 + i as f32 * 15.0, 11.5, DIM, a);
+                }
+            }
+            Row::Themes(chosen) => {
+                self.text_a(vp, Weight::Semibold, "Island colour", x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
+                let name = ISLAND_THEMES[(*chosen as usize).min(ISLAND_THEMES.len() - 1)].0;
+                let nw = self.text_w(Weight::Semibold, name, 12.5);
+                self.text_a(vp, Weight::Semibold, name, x + w - 18.0 - nw, y + 14.0 + 9.0, 12.5, ACC, a);
+                let lines = self.wrap_lines(Self::THEME_DESC, w - 36.0 - 80.0, 11.5);
+                for (i, l) in lines.iter().enumerate() {
+                    self.text_a(vp, Weight::Regular, l, x + 18.0, y + 14.0 + 18.0 + 8.0 + i as f32 * 15.0, 11.5, DIM, a);
+                }
+                let sy = y + 14.0 + 18.0 + lines.len() as f32 * 15.0 + 12.0;
+                let n = ISLAND_THEMES.len() as f32;
+                let step = ((w - 36.0 - 30.0) / (n - 1.0)).min(48.0);
+                for (i, (tn, c)) in ISLAND_THEMES.iter().enumerate() {
+                    let cx = x + 18.0 + i as f32 * step;
+                    let on = *chosen as usize == i;
+                    let hov = self.hover == Some(Id::Theme(i as u8));
+                    if on {
+                        rr(vp, s, cx - 3.0, sy - 3.0, 36.0, 36.0, 18.0, ACC, a);
+                        rr(vp, s, cx - 1.0, sy - 1.0, 32.0, 32.0, 16.0, CARD, a);
+                    } else if hov {
+                        rr(vp, s, cx - 2.0, sy - 2.0, 34.0, 34.0, 17.0, OFF, a);
+                    }
+                    rr(vp, s, cx + 1.0, sy + 1.0, 28.0, 28.0, 14.0, if i == ISLAND_THEMES.len() - 1 { [22, 22, 26] } else { *c }, a);
+                    if i == ISLAND_THEMES.len() - 1 {
+                        // "Cover": a little cover and an equalizer, like the island itself
+                        rr(vp, s, cx + 6.0, sy + 8.0, 11.0, 11.0, 4.0, [255, 138, 76], a);
+                        rr(vp, s, cx + 9.0, sy + 11.0, 6.0, 6.0, 2.5, [255, 80, 150], 0.9 * a);
+                        rr(vp, s, cx + 20.0, sy + 11.0, 2.2, 8.0, 1.1, [255, 255, 255], a);
+                    }
+                    self.hints.push((Id::Theme(i as u8), format!("{tn}: the island's colour")));
+                    self.add_hot(Id::Theme(i as u8), cx + off.0, sy + off.1, 30.0, 30.0, clip);
                 }
             }
             Row::Button(id, title, desc, label, style) => {
@@ -1713,7 +1777,15 @@ impl Panel {
                 if s.lyrics_anim == n {
                     return None;
                 }
-                s.lyrics_anim = n.min(1);
+                s.lyrics_anim = n.min(2);
+            }
+            Id::Theme(n) => {
+                if s.theme == n {
+                    return None;
+                }
+                s.theme = n.min(ISLAND_THEMES.len() as u8 - 1);
+                let msg = format!("Island colour: {}.", ISLAND_THEMES[s.theme as usize].0);
+                self.set_caption(&msg);
             }
             Id::MaxOpt(n) => {
                 s.maximized = [MaxMode::Notch, MaxMode::Hide, MaxMode::Normal][n as usize % 3];
@@ -1728,37 +1800,37 @@ impl Panel {
             }
             Id::DemoNotif => {
                 self.demo_notification();
-                let msg = if self.s.notifications { "A message arrives. Click the card to unfold it." } else { "Notifications are off: turn on \"Show notifications in the island\" (Notifications page)." };
+                let msg = if self.s.notifications { "A message arrives. Click the card to unfold it." } else { "Notifications are off: turn on \"Show notifications in the island\" (Alerts page)." };
                 self.set_caption(msg);
                 return None;
             }
             Id::DemoStatus => {
                 self.demo_status();
-                let msg = if self.s.status_pills { "A system change (Wi-Fi, Bluetooth, battery ...) gets a slim pill." } else { "Status pills are off: turn them on in the Notifications page." };
+                let msg = if self.s.status_pills { "A system change (Wi-Fi, Bluetooth, battery ...) gets a slim pill." } else { "Status pills are off: turn them on in the Alerts page." };
                 self.set_caption(msg);
                 return None;
             }
             Id::DemoDevice => {
                 self.preview.push_status(crate::ui::StatusData::Device { name: "JBL Flip 6".into(), kind: crate::deviceicons::Kind::Speaker, connected: true });
-                let msg = if self.s.device_pills { "A Bluetooth device connects and brings its own picture." } else { "Device pills are off: turn them on in the Notifications page." };
+                let msg = if self.s.device_pills { "A Bluetooth device connects and brings its own picture." } else { "Device pills are off: turn them on in the Alerts page." };
                 self.set_caption(msg);
                 return None;
             }
             Id::DemoMic => {
                 self.preview.push_status(crate::ui::StatusData::Privacy { kind: "microphone".into(), app: "Chrome".into() });
-                let msg = if self.s.privacy_dots { "A program starts listening: a pill says who, then a small dot stays beside the island." } else { "The microphone dot is off: turn it on in the Notifications page." };
+                let msg = if self.s.privacy_dots { "A program starts listening: a pill says who, then a small dot stays beside the island." } else { "The microphone dot is off: turn it on in the Alerts page." };
                 self.set_caption(msg);
                 return None;
             }
             Id::DemoDownload => {
                 self.preview.push_status(crate::ui::StatusData::Download { name: "Bloop.exe".into(), bytes: 2_400_000, done: false });
-                let msg = if self.s.download_pill { "A download shows its file name and size." } else { "The download pill is off: turn it on in the Notifications page." };
+                let msg = if self.s.download_pill { "A download shows its file name and size." } else { "The download pill is off: turn it on in the Alerts page." };
                 self.set_caption(msg);
                 return None;
             }
             Id::DemoCopied => {
                 self.preview.push_status(crate::ui::StatusData::Copied { kind: "Text".into() });
-                let msg = if self.s.copied_pill { "You copied something. The pill never shows what." } else { "The Copied pill is off: turn it on in the Notifications page." };
+                let msg = if self.s.copied_pill { "You copied something. The pill never shows what." } else { "The Copied pill is off: turn it on in the Alerts page." };
                 self.set_caption(msg);
                 return None;
             }
@@ -1904,7 +1976,7 @@ impl Panel {
             if self.page != p {
                 let keep = self.page;
                 self.page = p;
-                let found = self.rows().iter().any(|r| same_kind(row_id(r), id) && (row_id(r) == id || matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_))));
+                let found = self.rows().iter().any(|r| same_kind(row_id(r), id) && (row_id(r) == id || matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_) | Id::Theme(_))));
                 self.page = keep;
                 if found {
                     self.set_page(p);
@@ -1914,7 +1986,7 @@ impl Panel {
         }
         self.page_anim = 10.0;
         self.render();
-        if let Some(&(_, y, h)) = self.row_pos.iter().find(|r| r.0 == id || (same_kind(r.0, id) && matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_)))) {
+        if let Some(&(_, y, h)) = self.row_pos.iter().find(|r| r.0 == id || (same_kind(r.0, id) && matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_) | Id::Theme(_)))) {
             let vp_h = self.settings_rect.3 - 60.0;
             self.scroll_to = (y + h / 2.0 - vp_h / 2.0).clamp(0.0, self.max_scroll);
             self.scroll = self.scroll_to;

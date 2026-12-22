@@ -339,7 +339,7 @@ footer a { color: var(--dim); }
 .iw { position: absolute; left: 50%; top: 10px; z-index: 4; width: 0; height: 0; transform-origin: 0 0; transform: scale(calc(var(--fit, 1) * var(--size, 1))); transition: top calc(.5s / var(--spd, 1)) cubic-bezier(.34,1.3,.5,1); }
 .iw[data-attached="1"] { top: 0; }
 .iw[data-hidden="1"] { top: -90px; }
-.island { position: absolute; left: 0; top: 0; background: #000; color: #fff; overflow: hidden; cursor: pointer; outline: none;
+.island { position: absolute; left: 0; top: 0; background: var(--isl, #000); color: #fff; overflow: hidden; cursor: pointer; outline: none;
   transform: translateX(-50%);
   width: var(--w); height: var(--h); border-radius: var(--r);
   transition: width calc(.55s / var(--spd, 1)) cubic-bezier(.34,1.35,.5,1), height calc(.55s / var(--spd, 1)) cubic-bezier(.34,1.35,.5,1), border-radius calc(.55s / var(--spd, 1)) ease;
@@ -390,8 +390,8 @@ footer a { color: var(--dim); }
 .ly .tr { position: absolute; left: 0; right: 0; top: 0; padding: 12px 0; transition: transform calc(.6s / var(--spd, 1)) cubic-bezier(.3,.9,.3,1); }
 .ly .l { width: max-content; max-width: 100%; white-space: nowrap; font-size: 19px; line-height: 1.25; font-weight: 800; padding: 6px 0; color: #fff; opacity: .34; transform: scale(.93); transform-origin: left center; transition: opacity calc(.3s / var(--spd, 1)) ease, transform calc(.45s / var(--spd, 1)) cubic-bezier(.3,1.2,.4,1); }
 .ly .l.cur { opacity: 1; transform: scale(1); }
-.kara .ly .l { transform: scale(.86); } .kara .ly .l.cur { transform: scale(1.07); }
-.kara .ly .l.cur { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(90deg, #fff calc(var(--w, 0%) - 4%), rgba(255,255,255,.4) calc(var(--w, 0%) + 4%)); }
+.focus .ly .l { opacity: .22; transform: scale(.84); } .focus .ly .l.cur { opacity: 1; transform: scale(1.06); }
+.tint .ly .l.cur { color: var(--tint, #fff); }
 .ly .l.gap { font-size: 22px; }
 
 .l-card { padding: 0 14px; gap: 12px; }
@@ -410,7 +410,7 @@ footer a { color: var(--dim); }
 .l-status.dev .nm2 { flex: 1; min-width: 0; } .l-status.dev .nm2 b { display: block; font-size: 16px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .l-status.dev .nm2 span { color: #30d158; font-weight: 600; font-size: 14px; }
 .batt { width: 28px; height: 13px; border-radius: 4px; border: 1.5px solid #8a8a92; position: relative; } .batt i { position: absolute; left: 1.5px; top: 1.5px; bottom: 1.5px; width: 64%; border-radius: 2px; background: #30d158; }
 
-.bub { position: absolute; left: 0; top: 0; width: 38px; height: 38px; margin-left: var(--bx, 140px); border-radius: 50%; background: #000; display: grid; place-items: center; border: 0; cursor: pointer; transform: scale(0); opacity: 0; transition: transform calc(.45s / var(--spd, 1)) cubic-bezier(.3,1.7,.5,1), opacity .2s, margin-left calc(.5s / var(--spd, 1)) ease; padding: 0; outline: none; }
+.bub { position: absolute; left: 0; top: 0; width: 38px; height: 38px; margin-left: var(--bx, 140px); border-radius: 50%; background: var(--isl, #000); display: grid; place-items: center; border: 0; cursor: pointer; transform: scale(0); opacity: 0; transition: transform calc(.45s / var(--spd, 1)) cubic-bezier(.3,1.7,.5,1), opacity .2s, margin-left calc(.5s / var(--spd, 1)) ease; padding: 0; outline: none; }
 .bub.on { transform: scale(1); opacity: 1; }
 .bub .ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; }
 
@@ -427,6 +427,7 @@ footer a { color: var(--dim); }
 .chip:hover { transform: translateY(-1px); } .chip:active { transform: scale(.96); }
 .chip[aria-pressed="true"] { background: var(--orange); border-color: var(--orange); color: var(--orange-ink); }
 .chip:focus-visible, .btn:focus-visible, summary:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.sw { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; } .sw button { appearance: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); background: var(--c); cursor: pointer; padding: 0; transition: transform .12s ease; } .sw button:hover { transform: scale(1.1); } .sw button[aria-pressed="true"] { border-color: var(--orange); box-shadow: 0 0 0 2px var(--bg); } .sw button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 .seg { display: inline-flex; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-bottom: 14px; }
 .seg button { appearance: none; border: 0; font: inherit; font-size: 14.5px; font-weight: 600; background: none; color: var(--dim); padding: 7px 16px; border-radius: 999px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -674,11 +675,11 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     <p class="sub">Bloop is written in Rust and draws everything itself, so it starts fast, stays light and does not need a browser engine.</p>
     <div class="grid">
       <div class="feat"><div class="dot"></div><h3>Music, right there</h3><p>A little pill with the cover and an equalizer while a song plays. Hover to open the player with progress, buttons and a volume slider. Works with the apps Windows shows in its media controls.</p></div>
-      <div class="feat"><div class="dot"></div><h3>Synced lyrics</h3><p>Lyrics from LRCLIB scroll with the song. Pick <b>Smooth</b> or <b>Karaoke</b>, where the words light up as they are sung.</p></div>
+      <div class="feat"><div class="dot"></div><h3>Synced lyrics</h3><p>Lyrics from LRCLIB scroll with the song. Pick <b>Smooth</b>, <b>Focus</b> (the sung line grows) or <b>Colour</b> (it takes the colour of the cover), and give the island a colour of its own.</p></div>
       <div class="feat"><div class="dot"></div><h3>Notifications that fit</h3><p>Messages appear as a card, or as a small bubble beside the music pill. Click one to unfold it. Windows' own pop-ups stay hidden while Bloop is running.</p></div>
       <div class="feat"><div class="dot"></div><h3>Status pills</h3><p>Wi-Fi, Bluetooth, airplane mode, hotspot, night light, energy saver, Do Not Disturb and battery each get their own pill and a soft sound. Connect a speaker, headphones or a controller and its picture floats in.</p></div>
       <div class="feat"><div class="dot"></div><h3>Knows what you are doing</h3><p>With a maximized window it shrinks into a slim notch on the top edge. In full screen it tucks away, and peeks out when you move the mouse to the top.</p></div>
-      <div class="feat"><div class="dot"></div><h3>Yours to tweak</h3><p>A settings window built round Bloop himself: pick a page and he pops into a card of round switches and tanks of water you drag for size, speed and volume, while the island shows what each setting does. Soft sound effects you can turn off. Changes wait for Save.</p></div>
+      <div class="feat"><div class="dot"></div><h3>Yours to tweak</h3><p>A settings window with a live island on the left: press a button and watch a message, a Wi-Fi change or a speaker arrive, then change a setting and see the island answer. Eight colours for the island, soft sound effects you can turn off, and a short tour the first time. Changes wait for Save.</p></div>
     </div>
   </div>
 </section>
@@ -794,13 +795,14 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
         </div>
         <div class="box">
           <h3>Make it yours</h3>
-          <div class="seg" role="group" aria-label="Lyrics style" id="styles"><button data-style="smooth" aria-pressed="true">Smooth</button><button data-style="karaoke" aria-pressed="false">Karaoke</button></div>
+          <div class="seg" role="group" aria-label="Lyrics style" id="styles"><button data-style="smooth" aria-pressed="true">Smooth</button><button data-style="focus" aria-pressed="false">Focus</button><button data-style="colour" aria-pressed="false">Colour</button></div>
+          <div class="sw" role="group" aria-label="Island colour" id="themes"><button data-c="#000000" data-name="Black" style="--c:#000000" aria-label="Black" title="Black" aria-pressed="true"></button><button data-c="#303036" data-name="Graphite" style="--c:#303036" aria-label="Graphite" title="Graphite" aria-pressed="false"></button><button data-c="#101c5c" data-name="Midnight" style="--c:#101c5c" aria-label="Midnight" title="Midnight" aria-pressed="false"></button><button data-c="#063e60" data-name="Ocean" style="--c:#063e60" aria-label="Ocean" title="Ocean" aria-pressed="false"></button><button data-c="#0c4a2c" data-name="Forest" style="--c:#0c4a2c" aria-label="Forest" title="Forest" aria-pressed="false"></button><button data-c="#52165c" data-name="Plum" style="--c:#52165c" aria-label="Plum" title="Plum" aria-pressed="false"></button><button data-c="#702208" data-name="Ember" style="--c:#702208" aria-label="Ember" title="Ember" aria-pressed="false"></button></div>
           <label class="rng"><span>Size</span><output id="sizev">100 %</output><input type="range" id="size" min="80" max="140" value="100"></label>
           <label class="rng"><span>Animation speed</span><output id="spdv">100 %</output><input type="range" id="spd" min="50" max="200" value="100"></label>
           <button class="chip" id="snd" aria-pressed="false">Sound effects: off</button>
         </div>
       </div>
-      <p class="hint">Tip: press the lyrics button in the player, then switch between Smooth and Karaoke.</p>
+      <p class="hint">Tip: press the lyrics button in the player, then try Smooth, Focus and Colour, and pick a colour for the island.</p>
       <div class="sr" aria-live="polite" id="live"></div>
     </div>
   </div>
@@ -825,7 +827,7 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
       </li>
       <li>
         <img src="img/tut-4-settings.png" alt="The Settings window, General page, with the Start with Windows switch highlighted" width="1000" height="620" loading="lazy">
-        <div class="tb"><span class="n">4</span><h3>Make it yours</h3><p>Click the tray icon to open <b>Settings</b> and press <b>General</b>: Bloop pops into a card. Turn on <b>Start with Windows</b> if you want it there every day. To remove Bloop: right-click the tray icon and choose <b>Quit Bloop</b>, then delete the file.</p></div>
+        <div class="tb"><span class="n">4</span><h3>Make it yours</h3><p>Click the tray icon to open <b>Settings</b> and press <b>General</b>. Turn on <b>Start with Windows</b> if you want it there every day. To remove Bloop: right-click the tray icon and choose <b>Quit Bloop</b>, then delete the file.</p></div>
       </li>
     </ol>
   </div>
@@ -836,11 +838,11 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     <h2>Questions.</h2>
     <p class="sub" style="margin-bottom:24px">Short answers to the usual ones.</p>
     <details open><summary>Which Windows does it need?</summary><p>Windows 10 or 11, 64-bit. Notifications need Windows' permission to be read: the first time, Windows asks if Bloop may access your notifications. Say yes.</p></details>
-    <details><summary>My notifications do not show while Do Not Disturb is on.</summary><p>Windows itself holds them back, so Bloop never receives them. Add the apps you care about to the priority list in Windows (Settings, System, Notifications, Set priority notifications), or turn Do Not Disturb off. Bloop's own switch <b>Respect Do Not Disturb</b> (Settings, Notifications) decides whether what does arrive is shown or only listed.</p></details>
+    <details><summary>My notifications do not show while Do Not Disturb is on.</summary><p>Windows itself holds them back, so Bloop never receives them. Add the apps you care about to the priority list in Windows (Settings, System, Notifications, Set priority notifications), or turn Do Not Disturb off. Bloop's own switch <b>Respect Do Not Disturb</b> (Settings, Alerts) decides whether what does arrive is shown or only listed.</p></details>
     <details><summary>Are the lyrics always right?</summary><p>They come from the free LRCLIB database, matched by song title, artist and length. Most popular songs are there, some are not. If the words come a little early or late for a particular song, that is how that file was timed.</p></details>
     <details><summary>Does Bloop collect my data?</summary><p>No accounts, no tracking, nothing is sent to a server of mine. Bloop makes two kinds of requests: it asks LRCLIB for the lyrics of the song you are playing (title, artist and length), and it asks GitHub whether a newer version exists. You can switch the update check off in Settings, Updates.</p></details>
     <details><summary>How do updates work?</summary><p>Bloop looks for a newer version a few seconds after start and then every six hours. When a newer version exists it downloads it and shows <b>Restart now</b>. You can also press <b>Check now</b> in Settings, Updates.</p></details>
-    <details><summary>The Windows pop-ups disappeared. Is that a bug?</summary><p>No. While Bloop runs it hides Windows' own notification banners so you do not see every message twice. When you quit Bloop from the tray, they come back. You can turn this off with <b>Only show them in Bloop</b> in Settings, Notifications.</p></details>
+    <details><summary>The Windows pop-ups disappeared. Is that a bug?</summary><p>No. While Bloop runs it hides Windows' own notification banners so you do not see every message twice. When you quit Bloop from the tray, they come back. You can turn this off with <b>Only show them in Bloop</b> in Settings, Alerts.</p></details>
     <details><summary>How do I remove it?</summary><p>Right-click the tray icon, choose <b>Quit Bloop</b> (or press <b>Quit</b> at the top right of Settings), and delete <code>Bloop.exe</code>. If you turned on Start with Windows, switch it off first in Settings, General. Settings live in <code>%APPDATA%\DynamicIsland</code> and can be deleted too.</p></details>
   </div>
 </section>
@@ -971,7 +973,9 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     $$("[data-artist]").forEach(function (e) { e.textContent = tk.artist; });
     $(".ico-pp").innerHTML = S.playing ? ICONS.pause : ICONS.play;
     isl.classList.toggle("playing", S.playing);
-    isl.classList.toggle("kara", S.style === "karaoke");
+    isl.classList.toggle("focus", S.style === "focus");
+    isl.classList.toggle("tint", S.style === "colour");
+    isl.style.setProperty("--tint", tk.eq);
     if (tr && tr.kind === "notif") {
       var n = tr.n;
       $("#card").innerHTML = icon(n.g, n.c) + '<div class="tx"><b>' + n.title + '</b><span>' + n.body + '</span></div><span class="when">now</span>';
@@ -1006,7 +1010,14 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     }
     desk.dataset.env = S.env;
     $$("#envs .chip").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.env === S.env)); });
-    $$("#styles button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.style === S.style)); });
+    $$("#themes button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $("#iw").style.setProperty("--isl", b.dataset.c);
+      $$("#themes button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      say("Island colour: " + b.dataset.name);
+    });
+  });
+  $$("#styles button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.style === S.style)); });
     isl.setAttribute("aria-expanded", String(S.open));
   }
 
@@ -1093,7 +1104,6 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
         lineEls[L.i].classList.add("cur"); curLine = L.i;
         if (m === "lyrics") centerLine(L.i);
       }
-      if (S.style === "karaoke") lineEls[L.i].style.setProperty("--w", (L.w * 100).toFixed(1) + "%");
     }
     if (visible) requestAnimationFrame(frame);
   }
@@ -1199,7 +1209,6 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
   $$("#styles button").forEach(function (b) {
     b.addEventListener("click", function () {
       S.style = b.dataset.style; lastKey = "";
-      lineEls.forEach(function (l) { l.style.removeProperty("--w"); });
       if (!S.open || !S.lyrics) { S.open = true; S.lyrics = true; }
       render(); setTimeout(function () { centerLine(Math.max(0, curLine)); }, 60);
     });
@@ -1230,7 +1239,7 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     function () { press('#envs [data-env=normal]'); S.open = false; render(); return 1400; },
     function () { S.open = true; render(); return 2400; },
     function () { press(".l-open [data-act=lyrics]"); return 3200; },
-    function () { press("#styles [data-style=karaoke]"); return 5600; },
+    function () { press("#styles [data-style=focus]"); return 5600; },
     function () { S.open = false; render(); return 900; },
     function () { press("[data-ev=notif]"); return 2200; },
     function () { expandNotif(); return 3200; },

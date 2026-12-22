@@ -17,7 +17,7 @@ You do not need Windows for most things. The island and the settings window are 
 
 ```
 cargo test --release                       # tests
-cargo run --release --bin panelview        # the settings window as PNG files
+cargo run --release --bin settingsview out   # the settings window as PNG files (a folder named out)
 cargo run --release --bin preview          # the island in many states
 ```
 

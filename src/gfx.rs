@@ -145,12 +145,6 @@ impl Fonts {
         self.draw_inner(pm, w, text, x, baseline, px, rgb, alpha, window, None)
     }
 
-    /// Like `draw_faded`, with a soft vertical edge sweeping across the text (karaoke): left of `edge` the text has the full alpha, right of it
-    /// `rest` times that, with the change spread over `soft` pixels, so the edge glides instead of jumping from letter to letter.
-    pub fn draw_sweep(&mut self, pm: &mut Pixmap, w: Weight, text: &str, x: f32, baseline: f32, px: f32, rgb: [u8; 3], alpha: f32, window: Option<(f32, f32, f32)>, edge: f32, soft: f32, rest: f32) {
-        self.draw_inner(pm, w, text, x, baseline, px, rgb, alpha, window, Some((edge, soft.max(1.0), rest)))
-    }
-
     fn draw_inner(&mut self, pm: &mut Pixmap, w: Weight, text: &str, x: f32, baseline: f32, px: f32, rgb: [u8; 3], alpha: f32, window: Option<(f32, f32, f32)>, sweep: Option<(f32, f32, f32)>) {
         if alpha <= 0.003 {
             return;

@@ -11,8 +11,11 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 
 ### Music and lyrics
 - A small pill with the cover and an equalizer while a song plays; hover it to open the player (progress, buttons, volume).
-- **Synced lyrics** from LRCLIB, in two styles: *Smooth*, and *Karaoke*, where the words light up letter by letter as they are sung (in the small
-  pill too). It follows the time of each word when the lyrics file has them, and otherwise paces the line to the song.
+- **Synced lyrics** from LRCLIB, in three styles: *Smooth*, *Focus* (the sung line grows, the others shrink and fade) and *Colour* (the sung line, in the
+  small pill too, takes the colour of the cover).
+- **More songs get their lyrics.** When LRCLIB does not know the title as the player gives it, Bloop tries it cleaned up ("(Official Video)", "feat. ...",
+  "Lyrics", "- Topic", "VEVO" taken away), as "Artist - Song" read out of a video's title, and by title alone (only answers by the same artist count). A search that
+  fails on the network is tried once more.
 - **A song that does not fit?** Hold **Ctrl** and turn the mouse wheel over the lyrics: that song's words move earlier or later, and Bloop remembers it.
 - Album art that arrives late, or as WebP, GIF or BMP, is found.
 
@@ -26,9 +29,13 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - When nothing plays the pill has a little face: its eyes follow your mouse anywhere on the screen, it blinks, smiles after a notification, falls
   asleep after a while (closed eyes and a *z*) and wakes with a start.
 
-### Settings, made of Bloop himself
-- A settings window with Bloop in the middle and the pages going round him on a slow ring (60 pictures a second); press one and he pops into a card of
-  round switches and **tanks of water** you drag. The live island above shows what each setting does by itself. One look, in the colours of Bloop.
+### Settings you can understand at a glance
+- A settings window with a **live island** on a pretend desktop on the left: press *Notification*, *Status pill*, *Connect a device*, *Microphone*,
+  *Download* or *Copied* to see what happens, or switch the pretend window to *Maximized* or *Full screen*. Change a setting and the island answers at once.
+- The settings are cards on the right, one page for each of *General*, *Music*, *Alerts*, *Screen*, *Look* and *Updates*. A bar at the bottom says what the
+  setting under the mouse does, the top bar says whether there is something unsaved (Save and Discard light up only then), and **How to use** plays a
+  four-step tour (it also opens by itself the first time).
+- **Eight colours for the island:** black (as it always was), graphite, midnight, ocean, forest, plum, ember, and *Cover*, which takes a dark shade of the song's artwork.
 
 ### Out of the way, and light
 - Under a maximized window the island becomes a slim notch; with a full-screen game it is really hidden (not drawn empty), so it cannot slow the game.

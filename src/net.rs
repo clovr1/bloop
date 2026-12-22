@@ -98,9 +98,11 @@ pub fn get_limit(host: &str, path: &str, limit: usize) -> Option<Vec<u8>> {
 pub fn fetch_lyrics(hwnd: isize, shared: Arc<Shared>, key: String, title: String, artist: String, duration: f64) {
     let _ = std::thread::Builder::new().name("lyrics".into()).spawn(move || {
         let mut found = None;
-        for path in lyrics::search_paths(&title, &artist) {
-            let Some(body) = get("lrclib.net", &path) else { continue };
+        for search in lyrics::search_paths(&title, &artist) {
+            // (one more try when the network stumbles: a song without lyrics must not just be a bad moment)
+            let Some(body) = get("lrclib.net", &search.path).or_else(|| get("lrclib.net", &search.path)) else { continue };
             let Ok(json) = serde_json::from_slice::<serde_json::Value>(&body) else { continue };
+            let json = if search.loose { lyrics::plausible(&json, &title, &artist) } else { json };
             if let Some(f) = lyrics::pick_best(&json, duration) {
                 found = Some(f);
                 break;

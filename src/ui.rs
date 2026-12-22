@@ -4,7 +4,7 @@
 use crate::anim::{clamp01, lerp, smooth, Curve, Tween, EASE, H_EXPAND, SPRING, SUCK, W_EXPAND};
 use crate::gfx::{self, Fonts, Weight};
 use crate::lyrics::{self, Found, Line};
-use crate::settings::{MaxMode, Settings};
+use crate::settings::{MaxMode, Settings, ISLAND_THEMES};
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 use tiny_skia::{Color, FillRule, Mask, Pixmap, PixmapPaint, Transform};
@@ -300,6 +300,8 @@ pub struct Ui {
     art: Option<Icon>,
     /// colour of the equalizer, taken from the cover
     accent: [u8; 3],
+    /// the colour of the island's body now (it moves to the theme's colour a little at a time)
+    body_c: [f32; 3],
     media: MediaInfo,
     media_at: Instant,
     w: Tween,
@@ -323,7 +325,6 @@ pub struct Ui {
     lyr_synced: bool,
     lyr_lines: Vec<Line>,
     /// how long a letter takes to sing in this song (seconds), found from its lines
-    lyr_rate: f32,
     lyr_blocks: Vec<LyrBlock>,
     lyr_total: f32,
     lyr_layout_w: f32,
@@ -426,7 +427,6 @@ pub struct Ui {
     t: f32,
 }
 
-const BLACK: [u8; 3] = [0, 0, 0];
 const WHITE: [u8; 3] = [255, 255, 255];
 
 fn premultiplied(a: ArtData) -> Option<Pixmap> {
@@ -545,6 +545,7 @@ impl Ui {
             fonts: Fonts::new(),
             art: None,
             accent: [255, 255, 255],
+            body_c: [0.0; 3],
             media: MediaInfo::default(),
             media_at: Instant::now(),
             w: Tween::new(120.0),
@@ -563,7 +564,6 @@ impl Ui {
             lyr_key: String::new(),
             lyr_synced: false,
             lyr_lines: Vec::new(),
-            lyr_rate: 0.085,
             lyr_blocks: Vec::new(),
             lyr_total: 0.0,
             lyr_layout_w: 0.0,
@@ -777,7 +777,6 @@ impl Ui {
         match found {
             Some(f) if !f.lines.is_empty() => {
                 self.lyr_synced = f.synced;
-                self.lyr_rate = lyrics::sing_rate(&f.lines);
                 self.lyr_lines = f.lines;
                 self.lyr_status = LyrStatus::Ready;
                 self.lyr_layout_w = 0.0; // laid out on the next tick
@@ -810,19 +809,6 @@ impl Ui {
 
     fn lyric_line_active(&self) -> bool {
         self.lyrics_on && self.lyr_status == LyrStatus::Ready && self.lyr_synced
-    }
-
-    /// How much of the lit line has been sung, for the karaoke wipe: (letters sung so far, a part of one when the singer is in the middle of it;
-    /// letters in all). Follows the times of the words when the file has them, else spreads an estimate over the words (see `Line::sung_chars`).
-    fn line_sung(&self) -> (f32, f32) {
-        if !(self.lyr_synced && self.lyr_idx >= 0 && (self.lyr_idx as usize) < self.lyr_lines.len()) {
-            return (1.0, 1.0);
-        }
-        let i = self.lyr_idx as usize;
-        let line = &self.lyr_lines[i];
-        let next_t = self.lyr_lines.get(i + 1).map(|l| l.t).unwrap_or(line.t + 6.0);
-        let pos = self.position() as f32 + 0.15 + self.lyrics_offset();
-        (line.sung_chars(next_t, pos, self.lyr_rate), line.letters().max(1) as f32)
     }
 
     fn lyr_view(&self) -> bool {
@@ -1536,6 +1522,14 @@ impl Ui {
     pub fn tick(&mut self, dt: f32) -> Need {
         self.t += dt * self.speed;
         self.t_real += dt;
+        let target = self.body_target();
+        let k = 1.0 - (-dt * 7.0).exp();
+        for c in 0..3 {
+            self.body_c[c] += (target[c] - self.body_c[c]) * k;
+            if (target[c] - self.body_c[c]).abs() < 0.3 {
+                self.body_c[c] = target[c];
+            }
+        }
         if let Some((start, count)) = self.clear_anim {
             let total = 0.34 + 0.09 * count.min(3).saturating_sub(1) as f32;
             if self.t - start >= total {
@@ -1680,8 +1674,34 @@ impl Ui {
         self.need()
     }
 
+    /// The colour the body of the island is moving to: the theme's, or (theme "Cover") a dark shade of the cover's colour.
+    fn body_target(&self) -> [f32; 3] {
+        let t = self.cfg.theme as usize;
+        if t == ISLAND_THEMES.len() - 1 {
+            let a = self.accent;
+            let mx = a[0].max(a[1]).max(a[2]) as f32;
+            // (white is what "no cover" leaves: the island stays black then)
+            if a == [255, 255, 255] || mx < 1.0 {
+                return [0.0; 3];
+            }
+            let k = 62.0 / mx;
+            return [a[0] as f32 * k, a[1] as f32 * k, a[2] as f32 * k];
+        }
+        let c = ISLAND_THEMES[t.min(ISLAND_THEMES.len() - 1)].1;
+        [c[0] as f32, c[1] as f32, c[2] as f32]
+    }
+
+    /// The colour the island is painted in.
+    fn body(&self) -> [u8; 3] {
+        [self.body_c[0].round() as u8, self.body_c[1].round() as u8, self.body_c[2].round() as u8]
+    }
+
     pub fn need(&self) -> Need {
         let springs = !self.tweens().iter().all(|s| s.settled());
+        let target = self.body_target();
+        if (0..3).any(|c| (target[c] - self.body_c[c]).abs() >= 0.3) {
+            return Need::Fast;
+        }
         let over = self.cursor.is_some();
         let delay = (over && !self.open && !self.open_block) || (!over && self.open);
         if springs || delay {
@@ -1693,10 +1713,6 @@ impl Ui {
         // a game is in front: nothing moves of its own accord (a message still gets its time)
         if self.env.game && self.card.is_none() && self.bubble.is_none() && self.queue.is_empty() {
             return Need::Rest;
-        }
-        // the karaoke wipe moves every frame
-        if (self.lyr_view() || (self.lyric_line_active() && self.mode() == Mode::Play && !self.line_text.is_empty())) && self.cfg.lyrics_anim == 1 && self.media.playing && self.lyr_synced && self.lyr_status == LyrStatus::Ready && self.lyr_idx >= 0 {
-            return Need::Fast;
         }
         if self.card.is_some() || self.bubble.is_some() || !self.queue.is_empty() || self.gap > 0.0 || self.privacy_waiting() {
             return Need::Slow;
@@ -1738,7 +1754,8 @@ impl Ui {
         let (cw, ch) = (full_w * grow, 24.0 * grow);
         let cx = x0 - 8.0 - full_w / 2.0;
         let cy = ytop + h.min(44.0) / 2.0;
-        gfx::fill_rrect(&mut self.pm, (cx - cw / 2.0) * s, (cy - ch / 2.0) * s, cw * s, ch * s, [ch / 2.0 * s; 4], BLACK, a);
+        let body = self.body();
+        gfx::fill_rrect(&mut self.pm, (cx - cw / 2.0) * s, (cy - ch / 2.0) * s, cw * s, ch * s, [ch / 2.0 * s; 4], body, a);
         let mut cols: Vec<[u8; 3]> = Vec::new();
         if mic {
             cols.push([255, 159, 10]);
@@ -2325,7 +2342,8 @@ impl Ui {
         pb.close();
         if let Some(path) = pb.finish() {
             let mut p = tiny_skia::Paint::default();
-            p.set_color_rgba8(0, 0, 0, 255);
+            let b = self.body();
+            p.set_color_rgba8(b[0], b[1], b[2], 255);
             p.anti_alias = true;
             self.pm.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
         }
@@ -2335,7 +2353,8 @@ impl Ui {
         let s = self.scale;
         let (x0, ytop, w, h_full) = self.pill_rect();
         let (rt, rb) = (self.rt.x, self.rb.x);
-        gfx::fill_rrect(&mut self.pm, x0 * s, ytop * s, w * s, h_full * s, [rt * s, rt * s, rb * s, rb * s], BLACK, 1.0);
+        let body = self.body();
+        gfx::fill_rrect(&mut self.pm, x0 * s, ytop * s, w * s, h_full * s, [rt * s, rt * s, rb * s, rb * s], body, 1.0);
         // the content starts below `pad` when the island hangs from the top edge
         let (y0, h) = (ytop + self.pad.x, h_full - self.pad.x);
 
@@ -2419,17 +2438,9 @@ impl Ui {
                 let tw = self.fonts.measure(Weight::Semibold, &text, px * s);
                 let cx = (x0 + l + x0 + w - r) / 2.0 * s;
                 let (tx, ty, ta) = (cx - tw / 2.0, (y0 + h / 2.0 + base + (1.0 - t) * 9.0 * (px / 14.0)) * s, show * t * (1.0 - p_open));
-                if self.cfg.lyrics_anim == 1 && self.lyr_synced && self.lyr_idx >= 0 {
-                    // karaoke: the words of the line turn bright one after the other, left to right
-                    let soft = 12.0 * s;
-                    let (c, n) = self.line_sung();
-                    // (the line may have been cut short with "..." to fit: then the letters no longer match, and the share of the width is used)
-                    let edge = if text == self.line_text { tx + sung_px(&mut self.fonts, Weight::Semibold, &text, c, px * s) } else { tx + tw * (c / n).min(1.0) };
-                    let edge = if c >= n { tx + tw + soft } else { edge };
-                    self.fonts.draw_sweep(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, WHITE, ta, None, edge, soft, 0.42);
-                } else {
-                    self.fonts.draw(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, WHITE, ta);
-                }
+                // (the "Colour" style: the line takes the colour of the cover)
+                let ink = if self.cfg.lyrics_anim == 2 { self.lyric_ink() } else { WHITE };
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &text, tx, ty, px * s, ink, ta);
             }
 
             let a_open = smooth((p_open - 0.5) / 0.5);
@@ -2483,7 +2494,8 @@ impl Ui {
         let r = if notch { [0.0, 0.0, bw / 2.0 * s, bw / 2.0 * s] } else { [bw / 2.0 * s; 4] };
         let scale_k = clamp01(k * 1.4);
         let (cw, ch) = (bw * scale_k, bh * scale_k);
-        gfx::fill_rrect(&mut self.pm, (x + (bw - cw) / 2.0) * s, by * s + (if notch { 0.0 } else { (bh - ch) / 2.0 * s }), cw * s, ch * s, if notch { [0.0, 0.0, cw / 2.0 * s, cw / 2.0 * s] } else { [cw / 2.0 * s; 4] }, BLACK, 1.0);
+        let body = self.body();
+        gfx::fill_rrect(&mut self.pm, (x + (bw - cw) / 2.0) * s, by * s + (if notch { 0.0 } else { (bh - ch) / 2.0 * s }), cw * s, ch * s, if notch { [0.0, 0.0, cw / 2.0 * s, cw / 2.0 * s] } else { [cw / 2.0 * s; 4] }, body, 1.0);
         let _ = r;
         let a = smooth((k - 0.55) / 0.45);
         if a > 0.01 {
@@ -2628,9 +2640,10 @@ impl Ui {
                 // the battery: outline, level, cap
                 let (bw, bh) = (28.0, 14.0);
                 let bx = right - pw / s - 10.0 - bw - 2.5;
+                let body = self.body();
                 let by = cy - bh / 2.0;
                 gfx::fill_rrect(&mut self.pm, bx * s, by * s, bw * s, bh * s, [4.2 * s; 4], [99, 99, 102], a);
-                gfx::fill_rrect(&mut self.pm, (bx + 1.4) * s, (by + 1.4) * s, (bw - 2.8) * s, (bh - 2.8) * s, [3.0 * s; 4], BLACK, a);
+                gfx::fill_rrect(&mut self.pm, (bx + 1.4) * s, (by + 1.4) * s, (bw - 2.8) * s, (bh - 2.8) * s, [3.0 * s; 4], body, a);
                 let fw = ((bw - 4.6) * (*level as f32 / 100.0).clamp(0.0, 1.0)).max(2.0);
                 gfx::fill_rrect(&mut self.pm, (bx + 2.3) * s, (by + 2.3) * s, fw * s, (bh - 4.6) * s, [2.2 * s; 4], fill, a);
                 gfx::fill_rrect(&mut self.pm, (bx + bw + 1.0) * s, (cy - 2.5) * s, 2.2 * s, 5.0 * s, [1.1 * s; 4], [99, 99, 102], a);
@@ -2806,13 +2819,14 @@ impl Ui {
         if k_in > 0.01 {
             // the way back: the filled lyrics bubble (as in the Electron version)
             let (bx, by) = ((x0 + lay.ow - 37.0) * s, (y0 + 39.0) * s);
+            let body = self.body();
             let sc = 1.0 - 0.12 * self.btn_press[4].x;
             let al = self.btn_hover[4].x * a * k_in;
             if al > 0.01 {
                 gfx::fill_rrect(&mut self.pm, bx - 17.0 * sc * s, by - 17.0 * sc * s, 34.0 * sc * s, 34.0 * sc * s, [11.0 * sc * s; 4], [28, 28, 30], al);
             }
             gfx::fill_icon(&mut self.pm, &ic.lyrics_bubble, bx, by, 22.0 * sc * s, false, WHITE, a * k_in);
-            gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, bx, by, 22.0 * sc * s, 1.7, BLACK, a * k_in);
+            gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, bx, by, 22.0 * sc * s, 1.7, body, a * k_in);
             self.draw_lyrics_area(x0, y0, h, a * k_in);
             self.draw_nudge(x0, y0, lay.ow, a * k_in);
         }
@@ -2854,14 +2868,11 @@ impl Ui {
             LyrStatus::Ready => {
                 let (px, lh) = if self.lyr_synced { (19.0, 23.75) } else { (15.0, 18.75) };
                 let scroll = if self.lyr_synced { self.lyr_scroll.x } else { 0.0 };
-                // the animation style the user chose: 0 smooth, 1 instant, 2 focus, 3 karaoke
-                let style = if self.cfg.lyrics_anim == 1 { 3 } else { 0 };
-                let lit_dur = [0.3, 0.1, 0.4, 0.45][style];
-                let (dim_a, dim_s, lit_s) = [(0.34, 0.93, 1.0), (0.42, 1.0, 1.0), (0.22, 0.84, 1.06), (0.34, 0.86, 1.07)][style];
-                // the lit line's progress (for the karaoke wipe). A synced file only gives where a line starts, not where it ends, so the time
-                // it takes to sing is estimated from its length (about 12 letters a second), and never longer than the gap to the next line:
-                // that way the wipe has finished when the singer stops, and waits through a pause before the next line.
-                let sung = if style == 3 && self.lyr_synced && self.lyr_idx >= 0 { Some(self.line_sung()) } else { None };
+                // the style the user chose: 0 smooth, 1 focus (the lit line grows, the others shrink and dim), 2 colour (smooth, the lit line in the cover's colour)
+                let style = self.cfg.lyrics_anim.min(2);
+                let lit_dur = if style == 1 { 0.4 } else { 0.3 };
+                let (dim_a, dim_s, lit_s) = if style == 1 { (0.22, 0.84, 1.06) } else { (0.34, 0.93, 1.0) };
+                let tint = if style == 2 { self.lyric_ink() } else { WHITE };
                 for (i, b) in self.lyr_blocks.iter().enumerate() {
                     let by = top + b.top - scroll;
                     if by + b.h < top - 4.0 || by > bottom + 4.0 {
@@ -2869,41 +2880,35 @@ impl Ui {
                     }
                     // the lit line fades in, the one before it fades out
                     let lit = smooth((self.t - self.lyr_since) / lit_dur);
-                    let la = if !self.lyr_synced {
-                        0.85
+                    let (la, glow) = if !self.lyr_synced {
+                        (0.85, 0.0)
                     } else if i as i32 == self.lyr_idx {
-                        lerp(dim_a, 1.0, lit)
+                        (lerp(dim_a, 1.0, lit), lit)
                     } else if i as i32 == self.lyr_prev {
-                        lerp(1.0, dim_a, lit)
+                        (lerp(1.0, dim_a, lit), 1.0 - lit)
                     } else {
-                        dim_a
+                        (dim_a, 0.0)
                     };
                     // the other lines are smaller (scaled about their left-centre) and dimmer
                     let sk = if !self.lyr_synced { 1.0 } else if i as i32 == self.lyr_idx { lerp(dim_s, lit_s, lit) } else if i as i32 == self.lyr_prev { lerp(lit_s, dim_s, lit) } else { dim_s };
-                    // karaoke: the words of the lit line turn bright one after the other
-                    let wipe_here = if style == 3 && i as i32 == self.lyr_idx { sung } else { None };
-                    // (the letters sung so far, handed from row to row)
-                    let mut left = wipe_here.map(|(c, _)| c).unwrap_or(0.0);
+                    let ink = [0, 1, 2].map(|c| (WHITE[c] as f32 + (tint[c] as f32 - WHITE[c] as f32) * glow) as u8);
                     for (ri, row) in b.rows.iter().enumerate() {
                         let center = by + 5.0 + ri as f32 * lh + lh / 2.0;
                         let (rx, ry, rpx) = ((x0 + 26.0) * s, (center + 0.31 * px * sk) * s, px * sk * s);
-                        if wipe_here.is_some() {
-                            // the part of this row already "sung" is bright, the rest dimmer, with a soft edge that moves a pixel at a time
-                            let rw = self.fonts.measure(Weight::Bold, row, rpx);
-                            let soft = 16.0 * s;
-                            let letters = row.chars().filter(|c| !c.is_whitespace()).count() as f32;
-                            // (a row already sung is all bright, one not yet reached all dim, the one being sung is lit up to the letter)
-                            let consumed = if left >= letters { rw } else if left > 0.0 { sung_px(&mut self.fonts, Weight::Bold, row, left, rpx) } else { 0.0 };
-                            let edge = rx + consumed.min(rw) + if left >= letters { soft } else if left > 0.0 { 0.0 } else { -soft };
-                            self.fonts.draw_sweep(&mut self.pm, Weight::Bold, row, rx, ry, rpx, WHITE, a, win, edge, soft, 0.42);
-                            left = (left - letters).max(0.0);
-                        } else {
-                            self.fonts.draw_faded(&mut self.pm, Weight::Bold, row, rx, ry, rpx, WHITE, a * la, win);
-                        }
+                        self.fonts.draw_faded(&mut self.pm, Weight::Bold, row, rx, ry, rpx, ink, a * la, win);
                     }
                 }
             }
         }
+    }
+
+    /// The colour of the lit lyric line in the "Colour" style: the cover's colour, made light enough to read on the island.
+    fn lyric_ink(&self) -> [u8; 3] {
+        let a = self.accent;
+        let mx = a[0].max(a[1]).max(a[2]) as f32;
+        // (a grey cover has no colour to take: white stays white)
+        let k = if mx < 1.0 { 1.0 } else { (235.0 / mx).min(1.6) };
+        [a[0], a[1], a[2]].map(|c| ((c as f32 * k).min(255.0) * 0.8 + 255.0 * 0.2) as u8)
     }
 }
 
@@ -2942,35 +2947,6 @@ struct OpenLayout {
     vol: Option<(f32, f32, f32)>,
 }
 
-/// How wide (in pixels) the first `c` letters of `row` are, spaces not counted; a part of a letter when `c` is not whole (the next letter is
-/// lit up a bit at a time). The part before the sung letters keeps its spaces.
-fn sung_px(fonts: &mut Fonts, w: Weight, row: &str, c: f32, px: f32) -> f32 {
-    let whole = c.floor() as usize;
-    let frac = c - c.floor();
-    let mut seen = 0;
-    let mut cut = 0; // byte index after the last sung letter
-    let mut next_end = None; // byte index after the next letter
-    for (i, ch) in row.char_indices() {
-        if ch.is_whitespace() {
-            continue;
-        }
-        if seen < whole {
-            seen += 1;
-            cut = i + ch.len_utf8();
-        } else {
-            next_end = Some(i + ch.len_utf8());
-            break;
-        }
-    }
-    let w0 = if cut == 0 { 0.0 } else { fonts.measure(w, &row[..cut], px) };
-    match next_end {
-        Some(e) if frac > 0.0 => {
-            let w1 = fonts.measure(w, &row[..e], px);
-            w0 + (w1 - w0) * frac
-        }
-        _ => w0,
-    }
-}
 
 
 /// The words come this many seconds later than the time stamps of the lyrics file (found by trying on a real computer; a song that does not

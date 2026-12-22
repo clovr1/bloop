@@ -53,16 +53,16 @@ flowchart LR
 * `win.rs` owns one layered, topmost, no-activate window with per-pixel alpha. Fully transparent pixels let the mouse through, so
   only the island itself catches the mouse.
 * Frame pacing: `Ui::need()` says how often the next frame is wanted: `Rest` (nothing moves, no timer), `Slow` (about 30 fps, for
-  an equalizer or a progress bar) or `Fast` (every display refresh, while a spring is moving or karaoke lyrics run). When nothing
+  an equalizer or a progress bar) or `Fast` (every display refresh, while a spring is moving). When nothing
   moves, Bloop uses no CPU.
 * What is shown is a *mode*: idle, music pill, open player, lyrics, notification card, status pill, or the notch under a maximized
   window. Notifications, status changes and Bluetooth devices queue up and take turns.
 
 ## The settings window (`panel.rs`, `settings_win.rs`)
 
-* `Panel` draws the whole window itself (pages, cards, switches, sliders, themes) into a DIB and only returns the rectangles that
+* `Panel` draws the whole window itself (the top bar, the stage, the page tabs and the cards with their switches, sliders and colour swatches, the hint bar, the tour) into a DIB and only returns the rectangles that
   changed. `settings_win.rs` is the Win32 shell around it.
-* The top of the window is a **real `Ui`** drawn with the draft settings, which is why the preview always matches what you get.
+* The left side is a **real `Ui`** drawn with the draft settings on a pretend desktop, which is why the preview always matches what you get. Its buttons ("Make something happen", "Your windows") push the same events the Windows code would.
 * Settings are a *draft*: `Panel.s` is edited freely; Save writes `%APPDATA%\DynamicIsland\settings.ini` and tells the running island.
 
 ## Where the data comes from
@@ -87,9 +87,9 @@ without a Windows machine:
 |---|---|
 | `preview`, `notchview`, `statusview`, `deviceview`, `cardtext`, `cardexit` | the island in its states |
 | `lyricstart`, `lyricstyles`, `crossfade`, `preview_lyrics` | the lyrics view |
-| `panelview`, `animview` | the settings window and its animations |
+| `settingsview` | the settings window: every page, an unsaved change, the island colours, the tour |
 | `motion`, `fuzz` | stray-pixel and random-input checks |
-| `uibench`, `panelbench` | how long a frame takes |
+| `uibench` | how long a frame takes |
 | `makeicon`, `makesounds`, `sitepics` | build the app icon, the sound files and the website's pictures |
 
 Run one with `cargo run --release --bin <name>`; most write PNGs to the current folder.

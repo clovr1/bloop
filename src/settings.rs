@@ -10,6 +10,19 @@ pub enum MaxMode {
     Normal,
 }
 
+/// The colours the island can have: name and body colour. The last one takes its colour from the cover of the song that plays
+/// (black while nothing plays). The first one is the island as it always was.
+pub const ISLAND_THEMES: [(&str, [u8; 3]); 8] = [
+    ("Black", [0, 0, 0]),
+    ("Graphite", [48, 48, 54]),
+    ("Midnight", [16, 28, 92]),
+    ("Ocean", [6, 62, 96]),
+    ("Forest", [12, 74, 44]),
+    ("Plum", [82, 22, 92]),
+    ("Ember", [112, 34, 8]),
+    ("Cover", [0, 0, 0]),
+];
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
     pub show_music_pill: bool,
@@ -20,7 +33,7 @@ pub struct Settings {
     pub card_secs: u32,
     pub lyrics_button: bool,
     /// lyrics timing: 0..=60, 30 = on time; each step is a tenth of a second (+ = the lines come later)
-    /// how the lyrics move: 0 smooth, 1 instant, 2 focus, 3 karaoke
+    /// how the lyrics move: 0 smooth, 1 focus, 2 colour (the lit line takes the colour of the cover)
     pub lyrics_anim: u8,
     pub maximized: MaxMode,
     pub fullscreen_hide: bool,
@@ -33,7 +46,7 @@ pub struct Settings {
     pub check_updates: bool,
     /// "owner/repo" on GitHub that new versions are published to
     pub update_repo: String,
-    /// colour theme of the settings window (index into panel::THEMES)
+    /// colour of the island (index into `ISLAND_THEMES`)
     pub theme: u8,
     /// quick-setting and battery pills (Wi-Fi, Bluetooth, charging ...)
     pub status_pills: bool,
@@ -142,7 +155,7 @@ impl Settings {
                 "player_volume" => s.player_volume = parse_bool(v).unwrap_or(s.player_volume),
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
                 "hide_windows_popups" => s.hide_windows_popups = parse_bool(v).unwrap_or(s.hide_windows_popups),
-                "lyrics_anim" => s.lyrics_anim = v.trim().parse().unwrap_or(0),
+                "lyrics_style" => s.lyrics_anim = v.trim().parse().unwrap_or(0),
                 "device_pills" => s.device_pills = parse_bool(v).unwrap_or(s.device_pills),
                 "copied_pill" => s.copied_pill = parse_bool(v).unwrap_or(s.copied_pill),
                 "mascot" => s.mascot = parse_bool(v).unwrap_or(s.mascot),
@@ -162,10 +175,10 @@ impl Settings {
         self.card_secs = self.card_secs.clamp(2, 20);
         self.scale_pct = self.scale_pct.clamp(80, 140);
         self.speed_pct = self.speed_pct.clamp(50, 200);
-        self.theme = 0; // (there is only one look now)
+        self.theme = self.theme.min(ISLAND_THEMES.len() as u8 - 1);
         self.volume = self.volume.min(100);
-        // 0 smooth, 1 karaoke (older files had four styles: karaoke was 3, the others become smooth)
-        self.lyrics_anim = if self.lyrics_anim >= 3 { 1 } else if self.lyrics_anim == 1 { 1 } else { 0 };
+        // (older files had a `lyrics_anim` key with karaoke among its styles: it is not read any more)
+        self.lyrics_anim = self.lyrics_anim.min(2);
         // an "owner/repo" is letters, digits, - _ . and one slash; anything else is dropped
         let ok = self.update_repo.split('/').count() == 2 && self.update_repo.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
         // the project's old name (a settings file made by an early version has it): updates come from where the releases are now
@@ -180,7 +193,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_anim = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),

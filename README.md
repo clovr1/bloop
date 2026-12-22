@@ -34,16 +34,15 @@ window at the top edge of the screen and everything inside it by itself.
 | | |
 |---|---|
 | <img src="docs/img/player.png" alt="The open player" width="420"> | **Music.** A small pill with the cover and an equalizer while a song plays. Hover to open the player: progress, buttons, volume. It follows whatever Windows shows in its media controls (Spotify, a browser tab, Apple Music ...). |
-| <img src="docs/img/lyrics.png" alt="Karaoke lyrics" width="420"> | **Synced lyrics** from [LRCLIB](https://lrclib.net). Two styles: *Smooth*, and *Karaoke* where the words light up as they are sung. |
+| <img src="docs/img/lyrics.png" alt="Synced lyrics" width="420"> | **Synced lyrics** from [LRCLIB](https://lrclib.net). Three styles: *Smooth*, *Focus* (the sung line grows, the others shrink) and *Colour* (the sung line takes the colour of the cover). If the first search finds nothing, Bloop also tries the title without "(Official Video)", "feat. ..." and "- Topic", and a title that reads "Artist - Song". |
 | <img src="docs/img/card.png" alt="A notification card" width="420"> | **Notifications** as a card, or as a small bubble beside the music pill. Click to unfold. Each app keeps its own logo. While Bloop runs, Windows' own pop-ups are hidden so you do not see everything twice. |
 | <img src="docs/img/status.png" alt="Status pills" width="420"> | **Status pills** for Wi-Fi, Bluetooth, airplane mode, hotspot, night light, energy saver, Do Not Disturb and battery, each with its own soft sound. A Bluetooth speaker, headphones or controller floats in with its own picture. |
 
 More: a **Copied** pill when you copy text, a picture or files (it never shows what was copied), a **dot** beside the island while a program uses the microphone or camera, a **download** pill with the file's name and size, a little **face** in the resting pill whose eyes follow your mouse, and that blinks and smiles, a slim **notch** under maximized windows, the island **tucks away** in full screen (and peeks out when you move the mouse to the
-top edge), adjustable size and animation speed, and a settings window built round **Bloop himself** (pick a page and he pops into a card of round switches and tanks of water to drag) with a **live island** that shows what each setting does, where nothing
-changes until you press Save.
+top edge), adjustable size and animation speed, and **eight colours** for the island (black, graphite, midnight, ocean, forest, plum, ember, or one taken from the cover). The settings window has a **live island** on a pretend desktop with buttons that make things happen (a message, a Wi-Fi change, a speaker, a full-screen window ...), the settings as cards on the right, and a short tour the first time you open it. Nothing changes for real until you press Save.
 
 <p align="center">
-  <img src="docs/img/settings-home.png" alt="The settings window: Bloop in the middle, the pages going round him" width="620">
+  <img src="docs/img/settings-home.png" alt="The settings window: the live island on the left, the cards of a page on the right" width="620">
 </p>
 
 ## Install
@@ -52,7 +51,7 @@ changes until you press Save.
    There is no installer. If Windows SmartScreen warns you ("Windows protected your PC"), click **More info → Run anyway**:
    the program is new and not code-signed.
 2. Windows asks once whether Bloop may read your notifications. Allow it, or notifications will not show.
-3. Click the tray icon (next to the clock) to open **Settings**. Turn on **Start with Windows** if you like.
+3. Click the tray icon (next to the clock) to open **Settings**. A short tour shows you around the first time; press **How to use** at the bottom right to see it again. Turn on **Start with Windows** if you like.
 
 To remove it: right-click the tray icon → **Quit Bloop** (or the **Quit** button at the top right of Settings), then delete the file. Settings live in `%APPDATA%\DynamicIsland`.
 
@@ -87,7 +86,7 @@ How the code is organised: [ARCHITECTURE.md](ARCHITECTURE.md). How to contribute
 
 ### Releases
 
-Whether and when to release is decided by hand: push a tag such as `v0.24.0` when you want one. The workflow in
+Whether and when to release is decided by hand: push a tag such as `v1.1.0` when you want one. The workflow in
 [`.github/workflows/release.yml`](.github/workflows/release.yml) builds `Bloop.exe` on Windows, puts the tag's version into it, and attaches it
 to the release. The notes of the release are the *Unreleased* section of [CHANGELOG.md](CHANGELOG.md), which is also what the website's
 "What's new" shows. Installed copies pick the release up from there. (The version in `Cargo.toml` is only that of the last release; the tag

@@ -190,3 +190,26 @@ fn nothing_moves_when_nothing_happens() {
     let (_, rects) = p.frame();
     assert!(rects.is_empty() || p.frame_ms().is_some());
 }
+
+#[test]
+fn the_colour_of_the_island_and_the_style_of_the_lyrics_are_chosen_and_saved() {
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    p.set_page(4);
+    let _ = p.press(Id::Theme(2));
+    assert!(p.dirty(), "a colour is a change that waits for Save");
+    assert_eq!(p.s.theme, 2);
+    assert!(p.press(Id::Theme(2)).is_none(), "the same colour again changes nothing");
+    p.set_page(1);
+    let _ = p.press(Id::LyrAnim(1));
+    assert_eq!(p.s.lyrics_anim, 1);
+    let _ = p.press(Id::LyrAnim(2));
+    assert_eq!(p.s.lyrics_anim, 2);
+    // a style that does not exist is not stored
+    let text = p.s.to_text();
+    assert!(text.contains("lyrics_style = 2") && text.contains("theme = 2"), "{text}");
+    let back = Settings::parse(&text);
+    assert_eq!((back.theme, back.lyrics_anim), (2, 2));
+    // a settings file of an older version (it had karaoke as lyrics_anim = 1 or 3) is read as the smooth style
+    assert_eq!(Settings::parse("lyrics_anim = 3\ntheme = 0").lyrics_anim, 0);
+    assert_eq!(Settings::parse("theme = 99").theme, 7, "a colour that does not exist falls back to the last one");
+}

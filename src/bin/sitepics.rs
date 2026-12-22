@@ -1,5 +1,5 @@
 //! The pictures for the website (site/img/*.png), drawn by the real island and settings window. Run: cargo run --release --bin sitepics
-use island::panel_ring::Panel;
+use island::panel::Panel;
 use island::settings::Settings;
 use island::ui::{ArtData, MediaInfo, NotifData, StatusData, Ui, TOP, W};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
@@ -85,10 +85,10 @@ fn main() {
     run(&mut ui, 2.0);
     shot(&mut ui, 0, 230.0).save_png(format!("{out}/player.png")).unwrap();
 
-    // lyrics (karaoke)
+    // lyrics (the lit line in the colour of the cover)
     let mut ui = new_ui();
     let mut s = Settings::default();
-    s.lyrics_anim = 1;
+    s.lyrics_anim = 2;
     ui.set_settings(&s);
     ui.set_art(Some(cover()));
     ui.set_media(MediaInfo { pos: 23.0, ..music(true) });
@@ -128,32 +128,35 @@ fn main() {
     }
     sheet.save_png(format!("{out}/status.png")).unwrap();
 
-    // the settings window
-    for (page, name) in [(0u8, "settings-general"), (1, "settings-music")] {
+    // the settings window: one picture per page (the island on its pretend desktop on the left, the cards on the right)
+    for (page, name) in island::panel::PAGES.iter().enumerate() {
         let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
-        p.set_page(page);
+        p.set_page(page as u8);
         for _ in 0..180 {
             p.tick(1.0 / 60.0);
         }
         p.render();
+        if page == 0 {
+            if let Some((x, y)) = p.center_of(island::panel::Id::Autostart) {
+                println!("settings-general: Start with Windows is at {x:.0},{y:.0}");
+            }
+            for _ in 0..60 {
+                p.tick(1.0 / 60.0);
+            }
+        }
+        p.render().save_png(format!("{out}/settings-{}.png", name.to_lowercase())).unwrap();
+    }
+    // the picture of the README and the website: the Music page with a notification asked for on the stage
+    {
+        let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+        p.set_page(1);
         for _ in 0..60 {
             p.tick(1.0 / 60.0);
         }
-        p.render();
-        if page == 0 {
-            if let Some((x, y)) = p.center_of(island::panel_ring::Id::Autostart) {
-                println!("{name}: Start with Windows is at {x:.0},{y:.0}");
-            }
-        }
-        p.render().save_png(format!("{out}/{name}.png")).unwrap();
-    }
-    // the home of the settings window: Bloop in the middle, the pages going round him
-    {
-        let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
-        for _ in 0..420 {
+        let _ = p.press(island::panel::Id::DemoNotif);
+        for _ in 0..90 {
             p.tick(1.0 / 60.0);
         }
-        p.render();
         p.render().save_png(format!("{out}/settings-home.png")).unwrap();
     }
     println!("pictures written to {out}");

@@ -27,6 +27,15 @@ fn main() {
     let _ = p.press(Id::DemoNotif);
     run(&mut p, 1.2);
     p.render().save_png(format!("{out}/unsaved.png")).unwrap();
+    // the island in a colour of its own
+    for (n, name) in [(2u8, "midnight"), (6, "ember"), (7, "cover")] {
+        let mut p = Panel::new(1.0, Settings::default(), true, size);
+        p.set_page(4);
+        run(&mut p, 1.0);
+        let _ = p.press(Id::Theme(n));
+        run(&mut p, 1.5);
+        p.render().save_png(format!("{out}/theme_{name}.png")).unwrap();
+    }
     // the tour
     let mut p = Panel::new(1.0, Settings::default(), true, size);
     p.start_tour();

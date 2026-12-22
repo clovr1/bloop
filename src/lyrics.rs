@@ -2,168 +2,17 @@
 
 use serde_json::Value;
 
-/// A piece of a line that has its own start time (a word, or a syllable), from "enhanced" LRC: `[00:12.00] <00:12.00>Hel<00:12.30>lo <00:12.80>world`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Seg {
-    /// seconds from the start of the song
-    pub t: f32,
-    /// how many letters (not counting spaces) it holds
-    pub n: u32,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     /// seconds from the start of the song (0 for plain, unsynced lyrics)
     pub t: f32,
     pub text: String,
-    /// the times of the line's own pieces, when the file has them (else empty: the singing is estimated, see `sung_chars`)
-    pub segs: Vec<Seg>,
-    /// when the line's last piece ends, when the file says so
-    pub end: Option<f32>,
 }
 
 impl Line {
     pub fn plain(t: f32, text: String) -> Line {
-        Line { t, text, segs: Vec::new(), end: None }
+        Line { t, text }
     }
-
-    /// How many letters the line has, not counting spaces.
-    pub fn letters(&self) -> usize {
-        self.text.chars().filter(|c| !c.is_whitespace()).count()
-    }
-
-    /// How many of the line's letters (spaces not counted; a part of a letter when the singer is in the middle of it) have been sung at `pos`
-    /// seconds. `next_t` is when the next line starts.
-    ///
-    /// With times for the pieces of the line (enhanced LRC) the singing follows them. Without, a plain synced file only says where a line
-    /// starts, so how long it takes to sing is estimated from its length and never more than the gap to the next line, and it is spread over
-    /// the words by their syllables (a long word takes longer than a short one, a comma leaves a breath, the last word is often held).
-    pub fn sung_chars(&self, next_t: f32, pos: f32, rate: f32) -> f32 {
-        if self.segs.len() >= 2 {
-            return self.sung_timed(next_t, pos);
-        }
-        let words: Vec<&str> = self.text.split_whitespace().collect();
-        if words.is_empty() {
-            return 0.0;
-        }
-        let letters = self.letters() as f32;
-        let gap = (next_t - self.t).max(0.3);
-        let est = (letters * rate + 0.25).max(0.8);
-        // (a line followed soon by the next is sung over the whole gap, so when the singer slows down the wipe slows with them; after a longer
-        // pause the estimate is used, and the wipe waits for the next line)
-        let sung = if gap <= est * 2.0 { gap * 0.93 } else { est.min(gap * 0.93) };
-        // (a little ahead of the clock: a wipe that is behind the voice looks late, one a little ahead looks right)
-        let pos = pos + 0.1;
-        let at = |p: f32| -> f32 { self.spread(&words, letters, ((p - self.t) / sung).clamp(0.0, 1.0)) };
-        // the speed changes from word to word, and a wipe that jerks on every word looks stuck: it is smoothed over a short stretch of time on
-        // both sides of now (the stretch shrinks towards the two ends of the line, so that it starts at nothing and ends with all of it)
-        let u = ((pos - self.t) / sung).clamp(0.0, 1.0);
-        let h = (0.09f32).min(u).min(1.0 - u);
-        if h <= 0.0005 {
-            return at(pos).min(letters);
-        }
-        let mut acc = 0.0;
-        for k in -4..=4 {
-            acc += self.spread(&words, letters, (u + h * k as f32 / 4.0).clamp(0.0, 1.0));
-        }
-        let _ = at;
-        (acc / 9.0).min(letters)
-    }
-
-    /// How many letters of the line are sung when `u` (0..1) of its singing time has gone: each word takes a share of the time that is partly
-    /// its share of the letters and partly its share of the syllables (so a long word takes longer than a short one, but not so much that
-    /// the wipe crawls over "I" and races over "tumbling").
-    fn spread(&self, words: &[&str], letters: f32, u: f32) -> f32 {
-        let syl_total: f32 = words.iter().map(|w| syllables(w)).sum();
-        let n_total: f32 = words.iter().map(|w| w.chars().count() as f32).sum::<f32>().max(1.0);
-        let _ = letters;
-        // (the last word of a line is often held: it gets a bit more of the time, so the wipe does not rush to the end)
-        let last = words.len() - 1;
-        let raw = |i: usize, w: &&str| -> f32 {
-            let n = w.chars().count() as f32;
-            (0.65 * n / n_total + 0.35 * syllables(w) / syl_total.max(1.0)) * if i == last { 1.3 } else { 1.0 }
-        };
-        let share_total: f32 = words.iter().enumerate().map(|(i, w)| raw(i, w)).sum::<f32>().max(0.0001);
-        let mut cum = 0.0f32;
-        let mut chars = 0.0f32;
-        for (i, w) in words.iter().enumerate() {
-            let n = w.chars().count() as f32;
-            let share = raw(i, w) / share_total;
-            if u >= cum + share {
-                chars += n;
-                cum += share;
-            } else {
-                chars += n * ((u - cum) / share).clamp(0.0, 1.0);
-                break;
-            }
-        }
-        chars
-    }
-
-    fn sung_timed(&self, next_t: f32, pos: f32) -> f32 {
-        let last = self.segs.len() - 1;
-        let end = self.end.unwrap_or_else(|| {
-            let n = self.segs[last].n as f32;
-            (self.segs[last].t + 0.35 + n * 0.12).min((next_t - 0.05).max(self.segs[last].t + 0.2))
-        });
-        let mut done = 0.0;
-        for (i, seg) in self.segs.iter().enumerate() {
-            let e = if i < last { self.segs[i + 1].t } else { end };
-            if pos >= e {
-                done += seg.n as f32;
-            } else {
-                if pos > seg.t && e > seg.t {
-                    done += seg.n as f32 * (pos - seg.t) / (e - seg.t);
-                }
-                break;
-            }
-        }
-        done.min(self.letters() as f32)
-    }
-}
-
-/// How long a letter takes to sing in this song (seconds): lines are mostly sung one after the other, so the time from the start of a line to the
-/// start of the next, spread over its letters, says how fast this song goes. The middle value of all the lines is taken (a line before a long
-/// instrumental break would give a far too slow rate, a very short one a wrong one). Few lines to go by: an ordinary pace.
-pub fn sing_rate(lines: &[Line]) -> f32 {
-    let mut rates: Vec<f32> = Vec::new();
-    for w in lines.windows(2) {
-        let gap = w[1].t - w[0].t;
-        let letters = w[0].letters() as f32;
-        if letters >= 6.0 && (1.0..9.0).contains(&gap) {
-            rates.push(((gap * 0.93 - 0.25) / letters).max(0.0));
-        }
-    }
-    if rates.len() < 4 {
-        return 0.085;
-    }
-    rates.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    rates[rates.len() / 2].clamp(0.05, 0.14)
-}
-
-/// About how many syllables a word has (for spreading the singing of a line over its words): groups of vowels, a silent final e does not count,
-/// and every letter of Chinese, Japanese or Korean text is one.
-pub fn syllables(word: &str) -> f32 {
-    let mut groups = 0u32;
-    let mut in_vowel = false;
-    let mut wide = 0u32;
-    for c in word.chars() {
-        if (c as u32) >= 0x2E80 {
-            wide += 1;
-            in_vowel = false;
-            continue;
-        }
-        let v = matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y') || "áàâäãåéèêëíìîïóòôöõúùûüæœ".contains(c.to_lowercase().next().unwrap_or(' '));
-        if v && !in_vowel {
-            groups += 1;
-        }
-        in_vowel = v;
-    }
-    let lower = word.trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
-    if groups > 1 && lower.ends_with('e') && !lower.ends_with("le") && !lower.ends_with("ee") {
-        groups -= 1;
-    }
-    ((groups + wide).max(1)) as f32
 }
 
 #[derive(Clone, Debug)]
@@ -190,10 +39,9 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
         if stamps.is_empty() {
             continue;
         }
-        let (txt, segs, end) = split_pieces(rest, stamps.first().copied().unwrap_or(0.0));
+        let txt = strip_word_times(rest);
         for t in stamps {
-            // (a line with several time stamps is sung again later: its pieces only fit the first one)
-            out.push(Line { t, text: txt.clone(), segs: segs.clone(), end });
+            out.push(Line { t, text: txt.clone() });
         }
     }
     out.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
@@ -201,56 +49,23 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
     out
 }
 
-/// The text of a line with the times of its pieces taken out: "<00:12.00>Hel<00:12.30>lo <00:12.80>world<00:13.40>" -> ("Hello world",
-/// the pieces, and the end time). Without `<..>` times the pieces are empty.
-fn split_pieces(rest: &str, line_t: f32) -> (String, Vec<Seg>, Option<f32>) {
-    if !rest.contains('<') {
-        return (rest.trim().to_string(), Vec::new(), None);
-    }
+/// The text of a line without the times of its words ("enhanced" LRC): "<00:12.00>Hel<00:12.30>lo <00:12.80>world<00:13.40>" -> "Hello world".
+fn strip_word_times(rest: &str) -> String {
     let mut text = String::new();
-    let mut segs: Vec<Seg> = Vec::new();
-    let mut end = None;
-    let mut start = line_t;
-    let mut cur = String::new();
-    let flush = |cur: &mut String, start: f32, segs: &mut Vec<Seg>, text: &mut String| {
-        let n = cur.chars().filter(|c| !c.is_whitespace()).count() as u32;
-        text.push_str(cur);
-        if n > 0 {
-            let t = segs.last().map(|s| s.t.max(start)).unwrap_or(start);
-            segs.push(Seg { t, n });
-        }
-        cur.clear();
-    };
     let mut r = rest;
     while let Some(i) = r.find('<') {
         let Some(j) = r[i..].find('>') else { break };
-        let Some(t) = parse_stamp(&r[i + 1..i + j]) else {
+        if parse_stamp(&r[i + 1..i + j]).is_none() {
             // not a time: part of the words
-            cur.push_str(&r[..i + 1]);
+            text.push_str(&r[..i + 1]);
             r = &r[i + 1..];
             continue;
-        };
-        cur.push_str(&r[..i]);
-        flush(&mut cur, start, &mut segs, &mut text);
-        start = t;
+        }
+        text.push_str(&r[..i]);
         r = &r[i + j + 1..];
     }
-    cur.push_str(r);
-    let tail_empty = cur.trim().is_empty();
-    if tail_empty {
-        // a time after the last words is when they end
-        if !segs.is_empty() {
-            end = Some(start);
-        }
-        text.push_str(&cur);
-    } else {
-        flush(&mut cur, start, &mut segs, &mut text);
-    }
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if segs.len() < 2 {
-        return (text, Vec::new(), None);
-    }
-    (text, segs, end)
+    text.push_str(r);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn parse_stamp(tag: &str) -> Option<f32> {
@@ -374,16 +189,112 @@ pub fn url_encode(s: &str) -> String {
     o
 }
 
-/// The searches to try, in order (same as the Electron version).
-pub fn search_paths(title: &str, artist: &str) -> Vec<String> {
+/// One search at LRCLIB. A `loose` one (by title alone) can return other people's songs of the same name: its answer is checked with `plausible`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Search {
+    pub path: String,
+    pub loose: bool,
+}
+
+/// Words that videos and stores add to a title and that no lyrics site has.
+const NOISE: [&str; 12] = ["official", "video", "music video", "lyrics", "lyric video", "audio", "hd", "4k", "visualizer", "remastered", "remaster", "mv"];
+
+/// "Song feat. X", "Song ft. X" -> "Song"; "Song | Official Video" -> "Song"; trailing noise words are dropped.
+fn strip_extras(title: &str) -> String {
+    let mut t = title.to_string();
+    let lower = t.to_lowercase();
+    for sep in [" feat. ", " feat ", " ft. ", " ft ", " featuring ", " | ", " // ", " · "] {
+        if let Some(i) = lower.find(sep) {
+            t.truncate(i);
+            break;
+        }
+    }
+    loop {
+        let lower = t.to_lowercase();
+        let Some(w) = NOISE.iter().find(|w| lower.trim_end().ends_with(*w) && lower.trim_end().len() > w.len() && lower.trim_end()[..lower.trim_end().len() - w.len()].ends_with(' ')) else { break };
+        let keep = lower.trim_end().len() - w.len();
+        t.truncate(keep);
+        t = t.trim_end().to_string();
+    }
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// "Artist - Topic", "ArtistVEVO", "Artist Official" -> "Artist" (what YouTube-like players call the channel).
+fn clean_artist(a: &str) -> String {
+    let mut t = a.trim().to_string();
+    for suf in [" - Topic", " – Topic", " - topic", "VEVO", "Vevo", " Official", " official", " Music", " Records"] {
+        if let Some(x) = t.strip_suffix(suf) {
+            if !x.trim().is_empty() {
+                t = x.trim().to_string();
+            }
+        }
+    }
+    t
+}
+
+/// The (title, artist) pairs worth searching for, best first: what the player says; the same cleaned up; and, when the title is "Artist - Song"
+/// (a video's title, the player's artist being the channel), the pair read out of the title.
+pub fn variants(title: &str, artist: &str) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = Vec::new();
+    let mut add = |t: String, a: String| {
+        let t = t.trim().to_string();
+        if !t.is_empty() && !v.iter().any(|(x, y)| x.eq_ignore_ascii_case(&t) && y.eq_ignore_ascii_case(&a)) {
+            v.push((t, a.trim().to_string()));
+        }
+    };
+    let art = clean_artist(&first_artist(artist));
+    add(title.to_string(), artist.to_string());
     let ct = clean_title(title);
-    let ct = if ct.is_empty() { title.to_string() } else { ct };
-    let fa = first_artist(artist);
-    vec![
-        format!("/api/search?track_name={}&artist_name={}", url_encode(title), url_encode(artist)),
-        format!("/api/search?track_name={}&artist_name={}", url_encode(&ct), url_encode(&fa)),
-        format!("/api/search?q={}", url_encode(format!("{} {}", ct, fa).trim())),
-    ]
+    add(if ct.is_empty() { title.to_string() } else { ct.clone() }, art.clone());
+    add(strip_extras(&clean_title(title)), art.clone());
+    add(strip_extras(title), art.clone());
+    // "Artist - Song (Official Video)" in the title
+    if let Some((l, r)) = title.split_once(" - ") {
+        let (l, r) = (clean_title(l), strip_extras(&clean_title(r)));
+        if !l.is_empty() && !r.is_empty() {
+            add(r.clone(), first_artist(&l));
+            add(r, art.clone());
+        }
+    }
+    v
+}
+
+/// The searches to try, in order: every variant of the title and artist by name, then the same as free text, then the title alone (loose).
+pub fn search_paths(title: &str, artist: &str) -> Vec<Search> {
+    let vs = variants(title, artist);
+    let mut out: Vec<Search> = Vec::new();
+    for (t, a) in &vs {
+        out.push(Search { path: format!("/api/search?track_name={}&artist_name={}", url_encode(t), url_encode(a)), loose: false });
+    }
+    for (t, a) in vs.iter().take(3) {
+        out.push(Search { path: format!("/api/search?q={}", url_encode(format!("{t} {a}").trim())), loose: false });
+    }
+    if let Some((t, _)) = vs.get(1).or(vs.first()) {
+        out.push(Search { path: format!("/api/search?track_name={}", url_encode(t)), loose: true });
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|s| seen.insert(s.path.clone()));
+    out
+}
+
+fn fold(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+/// Keep only the answers that can be this song: the artist (or the title) of the answer shares something with what the player says.
+pub fn plausible(list: &Value, title: &str, artist: &str) -> Value {
+    let Some(arr) = list.as_array() else { return Value::Array(Vec::new()) };
+    let words: Vec<String> = std::iter::once(first_artist(artist)).chain(artist.split(|c: char| !c.is_alphanumeric()).map(str::to_string)).map(|w| fold(&w)).filter(|w| w.len() >= 3 && !["the", "and", "feat", "with", "official", "music", "records", "topic"].contains(&w.as_str())).collect();
+    let ft = fold(&clean_title(title));
+    let keep = |x: &Value| {
+        let a = fold(x.get("artistName").and_then(|v| v.as_str()).unwrap_or(""));
+        let t = fold(x.get("trackName").and_then(|v| v.as_str()).unwrap_or(""));
+        let same_artist = !a.is_empty() && words.iter().any(|w| a.contains(w.as_str()) || w.contains(a.as_str()));
+        // the player's title may hold the artist too ("Artist - Song")
+        let in_title = !a.is_empty() && a.len() >= 3 && fold(title).contains(&a);
+        same_artist || (in_title && !ft.is_empty() && (t.is_empty() || fold(title).contains(&t) || t.contains(&ft)))
+    };
+    Value::Array(arr.iter().filter(|x| keep(x)).cloned().collect())
 }
 
 /// Index of the line being sung at `pos` seconds (-1 before the first line).
@@ -409,68 +320,10 @@ mod tests {
         assert!((l[2].t - 130.25).abs() < 1e-3);
     }
     #[test]
-    fn enhanced_lrc_gives_the_times_of_the_words() {
-        let l = parse_lrc("[00:10.00] <00:10.00>Hel<00:10.50>lo <00:11.00>world<00:12.00>\n[00:12.00] plain line");
+    fn enhanced_lrc_loses_the_times_of_its_words() {
+        let l = parse_lrc("[00:10.00] <00:10.00>Hel<00:10.50>lo <00:11.00>world<00:12.00>\n[00:12.00] plain <3 line");
         assert_eq!(l[0].text, "Hello world");
-        assert_eq!(l[0].segs.len(), 3);
-        assert_eq!(l[0].segs.iter().map(|s| s.n).collect::<Vec<_>>(), vec![3, 2, 5]);
-        assert_eq!(l[0].end, Some(12.0));
-        assert!(l[1].segs.is_empty());
-        // before the line nothing is sung, in the middle of "Hel" a part of it, at the end all ten letters
-        assert_eq!(l[0].sung_chars(12.0, 9.0, 0.085), 0.0);
-        assert!((l[0].sung_chars(12.0, 10.25, 0.085) - 1.5).abs() < 1e-3);
-        assert!((l[0].sung_chars(12.0, 10.5, 0.085) - 3.0).abs() < 1e-3);
-        assert!((l[0].sung_chars(12.0, 11.0, 0.085) - 5.0).abs() < 1e-3, "\"Hello\" is sung");
-        assert!((l[0].sung_chars(12.0, 11.5, 0.085) - 7.5).abs() < 1e-3, "half way through the last word");
-        assert!((l[0].sung_chars(12.0, 12.5, 0.085) - 10.0).abs() < 1e-3);
-    }
-
-    #[test]
-    fn without_word_times_the_line_is_spread_over_its_words_evenly_enough() {
-        let l = parse_lrc("[00:10.00] I am wandering, wandering\n[00:20.00] next");
-        let n = l[0].letters() as f32;
-        let sung = n * 0.105 + 0.25;
-        // starts empty, ends full, never goes back
-        assert_eq!(l[0].sung_chars(20.0, 9.0, 0.085), 0.0);
-        let mut prev = 0.0;
-        let mut speeds = Vec::new();
-        for k in 1..=60 {
-            let c = l[0].sung_chars(20.0, 10.0 + sung * k as f32 / 60.0 - 0.1, 0.105);
-            assert!(c >= prev - 1e-4 && c <= n + 1e-4);
-            speeds.push(c - prev);
-            prev = c;
-        }
-        assert!((prev - n).abs() < 0.05, "all of it is sung when the time is up ({prev} of {n})");
-        // it never stands still and never races: between the first and the last tenth, the speed stays within a factor of two of the middle's
-        let mean = n / 60.0;
-        for (i, sp) in speeds.iter().enumerate().skip(6).take(48) {
-            assert!(*sp > mean * 0.45 && *sp < mean * 2.0, "step {i}: {sp} against {mean}");
-        }
-    }
-
-    #[test]
-    fn the_pace_of_a_song_is_found_from_its_lines() {
-        // a fast song: 4 s lines of 48 letters, one after the other; a slow one: 4 s lines of 20 letters; and an instrumental break in the middle
-        let fast: Vec<Line> = (0..10).map(|i| Line::plain(10.0 + i as f32 * 4.0, "x".repeat(48))).collect();
-        let slow: Vec<Line> = (0..10).map(|i| Line::plain(10.0 + i as f32 * 4.0, "x".repeat(20))).collect();
-        let (rf, rs) = (sing_rate(&fast), sing_rate(&slow));
-        assert!(rf < 0.08 && rs > 0.15f32.min(0.14) - 0.02 && rf < rs, "fast {rf}, slow {rs}");
-        let mut with_break = fast.clone();
-        with_break[5].t += 30.0;
-        for l in with_break.iter_mut().skip(6) {
-            l.t += 30.0;
-        }
-        assert!((sing_rate(&with_break) - rf).abs() < 0.01, "a break does not change the pace");
-        assert_eq!(sing_rate(&fast[..3]), 0.085, "too few lines: an ordinary pace");
-    }
-
-    #[test]
-    fn syllables_of_words() {
-        assert_eq!(syllables("love"), 1.0);
-        assert_eq!(syllables("wandering,"), 3.0);
-        assert_eq!(syllables("a"), 1.0);
-        assert_eq!(syllables("beautiful"), 3.0);
-        assert_eq!(syllables("\u{4f60}\u{597d}"), 2.0);
+        assert_eq!(l[1].text, "plain <3 line");
     }
 
     #[test]
@@ -482,6 +335,44 @@ mod tests {
         assert_eq!(first_artist("Solo Artist"), "Solo Artist");
         assert_eq!(first_artist("Drake feat. Rihanna"), "Drake");
     }
+    #[test]
+    fn the_variants_cover_what_players_make_of_a_title() {
+        let v = variants("Blinding Lights (Official Video)", "The Weeknd - Topic");
+        assert!(v.contains(&("Blinding Lights".to_string(), "The Weeknd".to_string())), "{v:?}");
+        let v = variants("Drake - Hotline Bling (Official Music Video)", "DrakeVEVO");
+        assert!(v.contains(&("Hotline Bling".to_string(), "Drake".to_string())), "{v:?}");
+        let v = variants("Levitating feat. DaBaby", "Dua Lipa");
+        assert!(v.contains(&("Levitating".to_string(), "Dua Lipa".to_string())), "{v:?}");
+        let v = variants("Song Title Lyrics", "Someone");
+        assert!(v.contains(&("Song Title".to_string(), "Someone".to_string())), "{v:?}");
+        assert_eq!(strip_extras("Hello World"), "Hello World");
+        assert_eq!(strip_extras("Lyrics"), "Lyrics", "a title that is only a noise word stays");
+        // no duplicates, and the first one is exactly what the player said
+        let s = search_paths("Plain", "Artist");
+        assert!(s[0].path.contains("track_name=Plain&artist_name=Artist") && !s[0].loose);
+        let mut paths: Vec<_> = s.iter().map(|x| x.path.clone()).collect();
+        paths.sort();
+        paths.dedup();
+        assert_eq!(paths.len(), s.len());
+        assert!(s.last().unwrap().loose, "the title-only search comes last");
+    }
+
+    #[test]
+    fn a_title_only_search_keeps_only_the_songs_that_can_be_this_one() {
+        let list = json!([
+            {"trackName": "Hello", "artistName": "Adele", "duration": 295.0},
+            {"trackName": "Hello", "artistName": "Lionel Richie", "duration": 250.0},
+            {"trackName": "Hello", "artistName": "Some Cover Band", "duration": 280.0},
+        ]);
+        let k = plausible(&list, "Hello", "Adele");
+        assert_eq!(k.as_array().unwrap().len(), 1);
+        // an artist written another way still matches
+        assert_eq!(plausible(&list, "Hello", "Lionel Richie & Friends").as_array().unwrap().len(), 1);
+        // the artist is in the title (a video)
+        assert_eq!(plausible(&list, "Adele - Hello", "Xyz Channel").as_array().unwrap().len(), 1);
+        assert!(plausible(&list, "Hello", "Nobody").as_array().unwrap().is_empty());
+    }
+
     #[test]
     fn picks_synced_closest_duration() {
         let v = json!([
