@@ -35,6 +35,8 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - The settings are cards on the right, one page for each of *General*, *Music*, *Alerts*, *Screen*, *Look* and *Updates*. A bar at the bottom says what the
   setting under the mouse does, the top bar says whether there is something unsaved (Save and Discard light up only then), and **How to use** plays a
   four-step tour (it also opens by itself the first time).
+- **A light settings window:** white cards on a soft grey window, dark tabs and one orange accent (it was black with cream cards). The title bar is light too, and the window
+  now opens with a short grow-and-fade instead of appearing at once.
 - **Looks for the island:** black as it always was, or a gradient that drifts slowly like a live wallpaper (*Aurora*, *Sunset*, *Ocean*, *Berry*), or *Cover*, which drifts
   between dark shades of the song's artwork (Settings, Look). The buttons, tracks and hover patches inside the island follow the look.
 

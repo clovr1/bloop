@@ -8,26 +8,27 @@ use crate::gfx::{fill_rrect, Fonts, Weight};
 use crate::lyrics::{parse_lrc, Found};
 use crate::settings::{MaxMode, Settings};
 use crate::ui::{ArtData, Env, Hit, MediaInfo, Need, NotifData, Ui};
-use tiny_skia::{Color, GradientStop, Mask, Paint, PathBuilder, Pixmap, Point, RadialGradient, Rect, SpreadMode, Stroke, Transform};
+use tiny_skia::{Color, FilterQuality, GradientStop, Mask, Paint, PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Stroke, Transform};
 
 pub const PAGES: [&str; 6] = ["General", "Music", "Alerts", "Screen", "Look", "Updates"];
 
 // ---- the look: black window, cream cards, orange (the colours of Bloop) ----
-const WIN: [u8; 3] = [15, 15, 14];
-const CARD: [u8; 3] = [251, 247, 237];
-const CARD_HOVER: [u8; 3] = [245, 238, 222];
-const LINE: [u8; 3] = [236, 227, 207];
-const CHIP: [u8; 3] = [236, 227, 207];
-const CHIP_HOVER: [u8; 3] = [226, 215, 190];
-const INK: [u8; 3] = [27, 26, 23];
-const DIM: [u8; 3] = [122, 114, 96];
-const OFF: [u8; 3] = [216, 205, 180];
+const WIN: [u8; 3] = [243, 243, 247];
+const CARD: [u8; 3] = [255, 255, 255];
+const CARD_HOVER: [u8; 3] = [246, 246, 250];
+const LINE: [u8; 3] = [232, 232, 239];
+const CHIP: [u8; 3] = [238, 238, 244];
+const CHIP_HOVER: [u8; 3] = [226, 226, 235];
+const INK: [u8; 3] = [26, 26, 33];
+const DIM: [u8; 3] = [112, 112, 126];
+const OFF: [u8; 3] = [212, 212, 224];
 const ACC: [u8; 3] = [255, 106, 26];
 const ACC_HOVER: [u8; 3] = [255, 130, 62];
-const TXT: [u8; 3] = [246, 240, 226];
-const TXT_DIM: [u8; 3] = [170, 163, 146];
-const DARK: [u8; 3] = [34, 33, 30];
-const DARK_EDGE: [u8; 3] = [64, 61, 55];
+/// text on the window itself (the top bar, the hint bar) and the buttons that sit on it
+const TXT: [u8; 3] = [26, 26, 33];
+const TXT_DIM: [u8; 3] = [118, 118, 132];
+const DARK: [u8; 3] = [255, 255, 255];
+const DARK_EDGE: [u8; 3] = [221, 221, 232];
 
 const BAR: f32 = 56.0;
 const M: f32 = 24.0;
@@ -756,7 +757,7 @@ impl Panel {
 
     /// For the window's title bar: (dark?, colour as a Windows COLORREF 0x00BBGGRR).
     pub fn title_colors(&self) -> (bool, u32) {
-        (true, (WIN[2] as u32) << 16 | (WIN[1] as u32) << 8 | WIN[0] as u32)
+        (false, (WIN[2] as u32) << 16 | (WIN[1] as u32) << 8 | WIN[0] as u32)
     }
 
     /// The window came to the front or went to the background.
@@ -862,6 +863,14 @@ impl Panel {
                 self.sync_preview();
             }
         }
+        // the opening: the window grows into place
+        if self.t_anim < 0.75 {
+            moving = true;
+        }
+        // the looks on the Look page drift
+        if self.page == 4 && self.visible {
+            moving = true;
+        }
         if moving {
             self.needs_full = true;
         }
@@ -893,6 +902,9 @@ impl Panel {
             || (self.max_anim > 0.0005 && self.max_anim < 0.9995);
         if busy {
             return Some(16);
+        }
+        if self.page == 4 {
+            return Some(33);
         }
         match self.preview.need() {
             Need::Fast => Some(16),
@@ -965,10 +977,10 @@ impl Panel {
         let (bg, edge, fg): ([u8; 3], Option<[u8; 3]>, [u8; 3]) = match style {
             0 => (if hov { CHIP_HOVER } else { CHIP }, None, INK),
             1 => (if hov { ACC_HOVER } else { ACC }, None, [255, 255, 255]),
-            2 => ([42, 27, 25], Some([106, 47, 40]), [240, 138, 124]),
-            3 => (if hov { [44, 43, 39] } else { DARK }, Some(DARK_EDGE), if hov { TXT } else { TXT_DIM }),
-            4 => ([246, 240, 226], None, INK),
-            5 => ([26, 25, 23], Some([44, 42, 38]), [100, 96, 88]),
+            2 => ([254, 238, 235], Some([244, 192, 184]), [196, 52, 40]),
+            3 => (if hov { [244, 244, 250] } else { DARK }, Some(DARK_EDGE), if hov { TXT } else { [84, 84, 100] }),
+            4 => (INK, None, [255, 255, 255]),
+            5 => ([238, 238, 244], Some([228, 228, 236]), [170, 170, 184]),
             6 => (if hov { ACC_HOVER } else { ACC }, None, [255, 255, 255]),
             _ => (if hov { [250, 224, 218] } else { [252, 236, 232] }, None, [196, 52, 40]),
         };
@@ -1052,6 +1064,18 @@ impl Panel {
         self.draw_foot(&mut pm);
         if self.tour.is_some() {
             self.draw_tour(&mut pm);
+        }
+        // the opening: the whole window grows out of its middle a little and fades in, fast at first and settling softly
+        let u = (self.t_anim / 0.6).clamp(0.0, 1.0);
+        if u < 1.0 {
+            let e = 1.0 - (1.0 - u).powi(4);
+            let tmp = pm.clone();
+            pm.fill(Color::from_rgba8(WIN[0], WIN[1], WIN[2], 255));
+            let sc = 0.94 + 0.06 * e;
+            let (cx, cy) = (w * self.scale / 2.0, h * self.scale * 0.42);
+            let t = Transform::from_row(sc, 0.0, 0.0, sc, cx - cx * sc, cy - cy * sc + (1.0 - e) * 10.0 * self.scale);
+            let pp = PixmapPaint { opacity: e, quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
+            pm.draw_pixmap(0, 0, tmp.as_ref(), &pp, t, None);
         }
         self.pm = pm;
         &self.pm
@@ -1194,7 +1218,13 @@ impl Panel {
             }
         }
         // a taskbar along the bottom
-        rr(&mut st, s, 0.0, h - 34.0, w, 34.0, 0.0, [0, 0, 0], 0.38);
+        // (cut by the rounded shape of the stage, so its square corners do not poke out)
+        if let (Some(bd), Some(r)) = (self.backdrop.as_ref(), Rect::from_xywh(0.0, (h - 34.0) * s, w * s, 34.0 * s)) {
+            let mask = Mask::from_pixmap(bd.as_ref(), tiny_skia::MaskType::Alpha);
+            let mut paint = Paint::default();
+            paint.set_color_rgba8(0, 0, 0, 97);
+            st.fill_rect(r, &paint, Transform::identity(), Some(&mask));
+        }
         for (i, c) in [[90u8, 170, 255], [64, 64, 70], [255, 184, 64], [64, 64, 70], [255, 112, 170]].iter().enumerate() {
             rr(&mut st, s, w / 2.0 - 56.0 + i as f32 * 26.0, h - 25.0, 16.0, 16.0, 5.0, *c, 0.95);
         }
@@ -1265,7 +1295,7 @@ impl Panel {
     fn draw_foot(&mut self, pm: &mut Pixmap) {
         let s = self.scale;
         let y = self.h - FOOT;
-        rr(pm, s, M, y, self.w - 2.0 * M, 1.0, 0.0, [38, 37, 34], 1.0);
+        rr(pm, s, M, y, self.w - 2.0 * M, 1.0, 0.0, [226, 226, 235], 1.0);
         let bw = self.text_w(Weight::Semibold, "How to use", 13.0) + 32.0;
         let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_) | Id::Look(_)))).map(|x| x.1.clone()));
         let text = hint.unwrap_or_else(|| "Hover a setting to see what it does. Nothing changes for real until you press Save.".to_string());

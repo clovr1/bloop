@@ -38,6 +38,16 @@ fn main() {
         run(&mut p, 3.0);
         p.render().save_png(format!("{out}/look_{name}_b.png")).unwrap();
     }
+    // the window opening: a few moments of it
+    let mut p = Panel::new(1.0, Settings::default(), true, size);
+    let mut t = 0.0;
+    for (i, at) in [0.05f32, 0.15, 0.3, 0.6].iter().enumerate() {
+        while t < *at {
+            p.tick(1.0 / 60.0);
+            t += 1.0 / 60.0;
+        }
+        p.render().save_png(format!("{out}/open_{i}.png")).unwrap();
+    }
     // the tour
     let mut p = Panel::new(1.0, Settings::default(), true, size);
     p.start_tour();

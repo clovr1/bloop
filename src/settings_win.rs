@@ -229,10 +229,10 @@ pub fn open(current: &Settings, autostart: bool, icon: Option<HICON>) {
         let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Bloop - Settings"), style, (sw - ow) / 2, ((sh - oh) / 2).max(0), ow, oh, None, None, inst, None) else {
             return;
         };
-        // dark title bar (and its colour like the window), where Windows supports it
-        let dark = BOOL(1);
+        // light title bar (and its colour like the window), where Windows supports it
+        let dark = BOOL(0);
         let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(20), &dark as *const BOOL as *const c_void, 4);
-        let caption: u32 = 0x0020_2020;
+        let caption: u32 = 0x00F7_F3F3;
         let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(35), &caption as *const u32 as *const c_void, 4);
         if let Some(i) = icon {
             SendMessageW(hwnd, WM_SETICON, WPARAM(0), LPARAM(i.0 as isize));
