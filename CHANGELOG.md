@@ -35,9 +35,6 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - The settings are cards on the right, one page for each of *General*, *Music*, *Alerts*, *Screen*, *Look* and *Updates*. A bar at the bottom says what the
   setting under the mouse does, the top bar says whether there is something unsaved (Save and Discard light up only then), and **How to use** plays a
   four-step tour (it also opens by itself the first time).
-- **Lyrics word by word:** a fourth lyrics style, *Word*: the line that is sung lights up one word at a time (the word being sung rises a little), like in Liner.
-  LRCLIB only says when a line starts, so Bloop spreads the words over the time the line takes to sing (longer words and commas take longer); it is a good guess, not the
-  singer's real timing.
 - **Save and Discard sit at the bottom, next to the work:** they come up (with a soft glow on Save) in the bar at the bottom as soon as something is waiting to be saved,
   and "Saved" gets a green tick. The top bar is just the logo. *Quit Bloop* lives on the General page and asks in the bottom bar before closing.
 - **A livelier player and settings:** when the player opens, the title and artist slide in, the progress and volume bars fill, the play button pops and the
