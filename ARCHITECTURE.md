@@ -87,9 +87,9 @@ without a Windows machine:
 |---|---|
 | `preview`, `notchview`, `statusview`, `deviceview`, `cardtext`, `cardexit` | the island in its states |
 | `lyricstart`, `lyricstyles`, `crossfade`, `preview_lyrics` | the lyrics view |
-| `settingsview` | the settings window: every page, an unsaved change, the colour sliders, the tour |
+| `settingsview` | the settings window: every page, an unsaved change, the looks of the island, the tour |
 | `motion`, `fuzz` | stray-pixel and random-input checks |
-| `islandcolours` | the open player in a few colours of the island |
+| `islandcolours` | the open player in a few looks of the island |
 | `uibench` | how long a frame takes |
 | `makeicon`, `makesounds`, `sitepics` | build the app icon, the sound files and the website's pictures |
 

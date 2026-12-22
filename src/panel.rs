@@ -82,12 +82,8 @@ pub enum Id {
     Volume,
     PlayerVolume,
     LyrAnim(u8),
-    /// the island's colour: take it from the cover, the three sliders, and back to black
-    CoverColour,
-    IslandHue,
-    IslandSat,
-    IslandLum,
-    IslandBlack,
+    /// one of the island's looks (an index into `LOOKS`)
+    Look(u8),
     /// the logo in the top bar
     Logo,
     /// the small Quit button in the top bar, and the two answers of its question
@@ -119,7 +115,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
-        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island colour", &[Id::CoverColour, Id::IslandHue, Id::IslandSat, Id::IslandLum, Id::IslandBlack]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
+        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0)]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
 }
@@ -137,6 +133,8 @@ enum Row {
     Radio(&'static str, &'static str, usize, [&'static str; 3]),
     /// how the lyrics move: chosen
     LyrAnims(u8),
+    /// the island's looks (moving gradients): chosen
+    Looks(u8),
     /// id, title, description, button text, style (0 normal / 1 primary / 2 danger)
     Button(Id, &'static str, String, String, u8),
 }
@@ -146,6 +144,7 @@ fn row_id(r: &Row) -> Id {
         Row::Toggle(id, ..) | Row::Slider(id, ..) | Row::Button(id, ..) => *id,
         Row::Radio(..) => Id::MaxOpt(0),
         Row::LyrAnims(_) => Id::LyrAnim(0),
+        Row::Looks(_) => Id::Look(0),
     }
 }
 
@@ -275,6 +274,8 @@ pub struct Panel {
     caption_t: f32,
     /// seconds since the window opened
     t_anim: f32,
+    /// scratch picture for the looks on the Look page
+    look_tex: Pixmap,
     last_input: f32,
     /// is the top bar asking "Quit Bloop?"
     quit_ask: bool,
@@ -354,6 +355,7 @@ impl Panel {
             caption: String::new(),
             caption_t: -10.0,
             t_anim: 0.0,
+            look_tex: Pixmap::new(crate::wallpaper::TEX_W, crate::wallpaper::TEX_H).unwrap(),
             last_input: -10.0,
             quit_ask: false,
             saved_t: -1.0,
@@ -602,11 +604,7 @@ impl Panel {
             ],
             4 => vec![
                 Row::Toggle(Id::Sounds, "Sound effects", "Soft sounds for notifications, status pills and the play, pause and skip buttons (hovering is silent)", s.sounds),
-                Row::Toggle(Id::CoverColour, "Colour from the cover", "While a song plays the island takes a dark shade of its cover (otherwise your colour below)", s.theme == 1),
-                Row::Slider(Id::IslandHue, "Colour", "Slide to pick the colour of the island", s.island_hue as f32, 0.0, 359.0, format!("{}\u{b0}", s.island_hue)),
-                Row::Slider(Id::IslandSat, "Strength", "From grey to full colour", s.island_sat as f32, 0.0, 100.0, format!("{} %", s.island_sat)),
-                Row::Slider(Id::IslandLum, "Lightness", "Black on the left; the island stays dark so its text can be read", s.island_lum as f32, 0.0, 40.0, if s.island_lum == 0 { "Black".to_string() } else { format!("{} %", s.island_lum * 100 / 40) }),
-                Row::Button(Id::IslandBlack, "Back to black", "The island as it always was".into(), "Black".into(), 0),
+                Row::Looks(s.theme),
                 Row::Toggle(Id::Mascot, "Pill face", "A little face in the pill while nothing is playing: it blinks, looks around, and falls asleep when it is quiet", s.mascot),
                 Row::Slider(Id::Volume, "Volume", "How loud the sound effects are", s.volume as f32, 0.0, 100.0, format!("{} %", s.volume)),
                 Row::Slider(Id::Scale, "Size", "Makes the whole island bigger or smaller", s.scale_pct as f32, 80.0, 140.0, format!("{} %", s.scale_pct)),
@@ -1020,8 +1018,8 @@ impl Panel {
         (Id::DemoMax, "Maximized", "A maximized window covers the top: the island follows \"Under a maximized window\" (Screen page)."),
         (Id::DemoFs, "Full screen", "Full screen: the island tucks away. Move the mouse to the top edge to peek."),
     ];
-    /// Height of the two rows of buttons under the stage: a small title and three buttons wide, two rows of them; then a title and one row
-    const DEMO_H: f32 = 18.0 + 72.0 + 14.0 + 18.0 + 32.0;
+    /// Height of the card under the stage: title, two rows of three buttons, a line, the pill with the pretend windows
+    const DEMO_H: f32 = 38.0 + 72.0 + 14.0 + 4.0 + 34.0 + 16.0;
 
     fn card(&mut self, pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, title: &str, a: f32) {
         let s = self.scale;
@@ -1228,18 +1226,23 @@ impl Panel {
         blit_over(pm, &st, (x * s).round() as i32, (y * s).round() as i32);
     }
 
-    /// Under the stage: buttons that make the island do something, and a pretend window to put on the stage.
+    /// Under the stage: one card with buttons that make the island do something, and a switch for the pretend window on the stage.
     fn draw_demo_buttons(&mut self, pm: &mut Pixmap, x: f32, y: f32, w: f32) {
-        self.text_a(pm, Weight::Bold, "SEE IT ON THE ISLAND", x + 2.0, y + 11.0, 11.0, TXT_DIM, 1.0);
-        let bw = (w - 16.0) / 3.0;
+        let s = self.scale;
+        self.card(pm, x, y, w, Self::DEMO_H, "Try it on the island", 1.0);
+        let bw = (w - 32.0 - 16.0) / 3.0;
         for i in 0..Self::CHIPS.len() {
             let (id, label, hint) = Self::CHIPS[i];
-            let (cx, cy) = (x + (i % 3) as f32 * (bw + 8.0), y + 18.0 + (i / 3) as f32 * 40.0);
-            self.button(pm, Some(id), label, cx, cy, bw, 32.0, 3, (0.0, 0.0), (0.0, self.h), 1.0);
+            let (cx, cy) = (x + 16.0 + (i % 3) as f32 * (bw + 8.0), y + 38.0 + (i / 3) as f32 * 40.0);
+            self.button(pm, Some(id), label, cx, cy, bw, 32.0, 0, (0.0, 0.0), (0.0, self.h), 1.0);
             self.hints.push((id, hint.to_string()));
         }
-        let wy = y + 18.0 + 72.0 + 14.0;
-        self.text_a(pm, Weight::Bold, "PRETEND WINDOW ON THE STAGE", x + 2.0, wy + 11.0, 11.0, TXT_DIM, 1.0);
+        // the pretend window: three choices in one pill, like the lyrics styles
+        let sy = y + 38.0 + 72.0 + 14.0;
+        rr(pm, s, x + 16.0, sy - 7.0, w - 32.0, 1.0, 0.0, LINE, 1.0);
+        let sy = sy + 4.0;
+        rr(pm, s, x + 16.0, sy, w - 32.0, 34.0, 17.0, CHIP, 1.0);
+        let sw = (w - 32.0) / 3.0;
         for i in 0..Self::WINS.len() {
             let (id, label, hint) = Self::WINS[i];
             let on = match id {
@@ -1247,8 +1250,15 @@ impl Panel {
                 Id::DemoFs => self.demo_fs,
                 _ => !self.demo_max && !self.demo_fs,
             };
-            self.button(pm, Some(id), label, x + i as f32 * (bw + 8.0), wy + 18.0, bw, 32.0, if on { 6 } else { 3 }, (0.0, 0.0), (0.0, self.h), 1.0);
+            let sx = x + 16.0 + sw * i as f32;
+            if on {
+                rr(pm, s, sx + 3.0, sy + 3.0, sw - 6.0, 28.0, 14.0, INK, 1.0);
+            }
+            let tw = self.text_w(Weight::Semibold, label, 12.5);
+            let col = if on { [255, 255, 255] } else if self.hover == Some(id) { INK } else { DIM };
+            self.text_a(pm, Weight::Semibold, label, sx + (sw - tw) / 2.0, sy + 17.5, 12.5, col, 1.0);
             self.hints.push((id, hint.to_string()));
+            self.add_hot(id, sx, sy, sw, 34.0, (0.0, self.h));
         }
     }
 
@@ -1257,7 +1267,7 @@ impl Panel {
         let y = self.h - FOOT;
         rr(pm, s, M, y, self.w - 2.0 * M, 1.0, 0.0, [38, 37, 34], 1.0);
         let bw = self.text_w(Weight::Semibold, "How to use", 13.0) + 32.0;
-        let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_)))).map(|x| x.1.clone()));
+        let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_) | Id::Look(_)))).map(|x| x.1.clone()));
         let text = hint.unwrap_or_else(|| "Hover a setting to see what it does. Nothing changes for real until you press Save.".to_string());
         let text = self.fonts.fit(Weight::Regular, &text, 12.5 * s, (self.w - 2.0 * M - bw - 24.0) * s);
         self.text_a(pm, Weight::Regular, &text, M, y + FOOT / 2.0 + 1.0, 12.5, TXT_DIM, 1.0);
@@ -1303,6 +1313,10 @@ impl Panel {
                 let n = self.wrap_lines(Self::LYR_TIP, w - 36.0, 11.5).len() as f32;
                 14.0 + 18.0 + 12.0 + 36.0 + 12.0 + n * 15.0 + 14.0
             }
+            Row::Looks(_) => {
+                let n = self.wrap_lines(Self::LOOKS_TIP, w - 36.0, 11.5).len() as f32;
+                14.0 + 18.0 + n * 15.0 + 10.0 + 2.0 * Self::LOOK_H + 8.0 + 16.0
+            }
             Row::Button(_, _, d, label, _) => {
                 let n = self.wrap_lines(d, w - 36.0 - 130.0, 11.5).len() as f32;
                 let _ = label;
@@ -1311,6 +1325,17 @@ impl Panel {
         }
     }
 
+    const LOOKS_TIP: &'static str = "Pick how the island looks. The colours drift slowly, like a live wallpaper.";
+    const LOOK_H: f32 = 62.0;
+    /// What hovering a look says
+    const LOOK_HINTS: [&'static str; 6] = [
+        "The island as it always was: plain black.",
+        "Aurora: teal, violet and green drifting over each other.",
+        "Sunset: red, magenta and amber drifting over each other.",
+        "Ocean: deep blue, teal and indigo drifting over each other.",
+        "Berry: raspberry, purple and rose drifting over each other.",
+        "Cover: while a song plays, the island drifts between dark shades of its cover.",
+    ];
     const LYR_STYLES: [(&'static str, &'static str); 3] = [
         ("Smooth", "Lines glide up, the lit one is bright"),
         ("Focus", "The lit line grows, the others shrink and fade"),
@@ -1403,11 +1428,11 @@ impl Panel {
     fn draw_row(&mut self, vp: &mut Pixmap, row: &Row, x: f32, y: f32, w: f32, h: f32, a: f32, off: (f32, f32), clip: (f32, f32), sep: bool) {
         let s = self.scale;
         let id = row_id(row);
-        let hov = self.hover == Some(id) || (matches!(row, Row::Radio(..)) && matches!(self.hover, Some(Id::MaxOpt(_)))) || (matches!(row, Row::LyrAnims(_)) && matches!(self.hover, Some(Id::LyrAnim(_))));
+        let hov = self.hover == Some(id) || (matches!(row, Row::Radio(..)) && matches!(self.hover, Some(Id::MaxOpt(_)))) || (matches!(row, Row::LyrAnims(_)) && matches!(self.hover, Some(Id::LyrAnim(_)))) || (matches!(row, Row::Looks(_)) && matches!(self.hover, Some(Id::Look(_))));
         if sep {
             rr(vp, s, x + 18.0, y, w - 36.0, 1.0, 0.0, LINE, a);
         }
-        if hov && !matches!(row, Row::Radio(..) | Row::LyrAnims(_) | Row::Slider(..) | Row::Button(..)) {
+        if hov && !matches!(row, Row::Radio(..) | Row::LyrAnims(_) | Row::Looks(_) | Row::Slider(..) | Row::Button(..)) {
             rr(vp, s, x + 6.0, y + 2.0, w - 12.0, h - 4.0, 12.0, CARD_HOVER, a);
         }
         match row {
@@ -1437,28 +1462,11 @@ impl Panel {
                 let ty = y + h - 16.0 - 9.0;
                 let (tx, tw) = (x + 18.0, w - 36.0);
                 let f = ((*v - *lo) / (*hi - *lo)).clamp(0.0, 1.0);
-                let colour_track = matches!(id, Id::IslandHue | Id::IslandSat | Id::IslandLum);
-                let (hue, sat) = (self.s.island_hue as f32, self.s.island_sat as f32);
-                // (the colour of the track at a place: the rainbow, grey to the colour, or black to the colour)
-                let at = |k: f32| match id {
-                    Id::IslandHue => crate::gfx::hsl(k * 359.0, 85.0, 50.0),
-                    Id::IslandSat => crate::gfx::hsl(hue, k * 100.0, 32.0),
-                    _ => crate::gfx::hsl(hue, sat, k * 40.0),
-                };
-                if colour_track {
-                    let n = 64;
-                    for k in 0..n {
-                        let (x0, x1) = (tx + tw * k as f32 / n as f32, tx + tw * (k + 1) as f32 / n as f32);
-                        let r = if k == 0 || k == n - 1 { 3.0 } else { 0.0 };
-                        rr(vp, s, x0, ty - 4.0, x1 - x0 + 0.7, 8.0, r, at((k as f32 + 0.5) / n as f32), a);
-                    }
-                } else {
-                    rr(vp, s, tx, ty - 3.0, tw, 6.0, 3.0, OFF, a);
-                    rr(vp, s, tx, ty - 3.0, (tw * f).max(6.0), 6.0, 3.0, ACC, a);
-                }
+                rr(vp, s, tx, ty - 3.0, tw, 6.0, 3.0, OFF, a);
+                rr(vp, s, tx, ty - 3.0, (tw * f).max(6.0), 6.0, 3.0, ACC, a);
                 let big = if hov || self.drag == Some(*id) { 11.0 } else { 9.0 };
-                rr(vp, s, tx + tw * f - big, ty - big, big * 2.0, big * 2.0, big, if colour_track { INK } else { ACC }, a);
-                rr(vp, s, tx + tw * f - big + 3.5, ty - big + 3.5, (big - 3.5) * 2.0, (big - 3.5) * 2.0, big - 3.5, if colour_track { at(f) } else { [255, 255, 255] }, a);
+                rr(vp, s, tx + tw * f - big, ty - big, big * 2.0, big * 2.0, big, ACC, a);
+                rr(vp, s, tx + tw * f - big + 3.5, ty - big + 3.5, (big - 3.5) * 2.0, (big - 3.5) * 2.0, big - 3.5, [255, 255, 255], a);
                 self.add_hot(*id, tx + off.0, ty - 14.0 + off.1, tw, 28.0, clip);
             }
             Row::Radio(title, desc, chosen, opts) => {
@@ -1507,6 +1515,34 @@ impl Panel {
                 let lines = self.wrap_lines(Self::LYR_TIP, w - 36.0, 11.5);
                 for (i, l) in lines.iter().enumerate() {
                     self.text_a(vp, Weight::Regular, l, x + 18.0, sy + 36.0 + 18.0 + i as f32 * 15.0, 11.5, DIM, a);
+                }
+            }
+            Row::Looks(chosen) => {
+                self.text_a(vp, Weight::Semibold, "Look of the island", x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
+                let lines = self.wrap_lines(Self::LOOKS_TIP, w - 36.0, 11.5);
+                for (i, l) in lines.iter().enumerate() {
+                    self.text_a(vp, Weight::Regular, l, x + 18.0, y + 14.0 + 18.0 + 8.0 + i as f32 * 15.0, 11.5, DIM, a);
+                }
+                let top = y + 14.0 + 18.0 + lines.len() as f32 * 15.0 + 10.0;
+                let gap = 8.0;
+                let tw = (w - 36.0 - 2.0 * gap) / 3.0;
+                for (i, (name, pal)) in crate::settings::LOOKS.iter().enumerate() {
+                    let (tx, ty) = (x + 18.0 + (i % 3) as f32 * (tw + gap), top + (i / 3) as f32 * (Self::LOOK_H + gap));
+                    let on = *chosen as usize == i;
+                    let hovered = self.hover == Some(Id::Look(i as u8));
+                    if on || hovered {
+                        rr(vp, s, tx - 3.0, ty - 3.0, tw + 6.0, Self::LOOK_H + 6.0, 17.0, if on { ACC } else { [214, 204, 184] }, a);
+                        rr(vp, s, tx - 1.5, ty - 1.5, tw + 3.0, Self::LOOK_H + 3.0, 15.5, CARD, a);
+                    }
+                    // the look itself, moving: a small picture of the same gradient the island has
+                    let f = pal.map(|c| c.map(|v| v as f32));
+                    crate::wallpaper::render(&mut self.look_tex, &f, self.t_anim + i as f32 * 1.7);
+                    crate::gfx::fill_rrect_tex(vp, &self.look_tex, tx * s, ty * s, tw * s, Self::LOOK_H * s, [14.0 * s; 4], a);
+                    let label = if i == crate::settings::LOOKS.len() - 1 { "Cover" } else { name };
+                    let lw = self.text_w(Weight::Semibold, label, 12.5);
+                    self.text_a(vp, Weight::Semibold, label, tx + (tw - lw) / 2.0, ty + Self::LOOK_H - 12.0, 12.5, [255, 255, 255], a);
+                    self.hints.push((Id::Look(i as u8), Self::LOOK_HINTS[i].to_string()));
+                    self.add_hot(Id::Look(i as u8), tx + off.0, ty + off.1, tw, Self::LOOK_H, clip);
                 }
             }
             Row::Button(id, title, desc, label, style) => {
@@ -1676,7 +1712,7 @@ impl Panel {
                 self.down = None;
                 None
             }
-            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::IslandHue | Id::IslandSat | Id::IslandLum)) => {
+            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume)) => {
                 // pressing a slider jumps to that place, and the value then follows the mouse
                 self.drag = Some(i);
                 self.drag_v0 = self.slider_value(i);
@@ -1753,14 +1789,11 @@ impl Panel {
                 }
                 s.lyrics_anim = n.min(2);
             }
-            Id::CoverColour => s.theme = if s.theme == 1 { 0 } else { 1 },
-            Id::IslandBlack => {
-                if s.island_lum == 0 && s.theme == 0 {
+            Id::Look(n) => {
+                if s.theme == n {
                     return None;
                 }
-                s.island_lum = 0;
-                s.theme = 0;
-                self.set_caption("The island is black again.");
+                s.theme = n.min(crate::settings::LOOKS.len() as u8 - 1);
             }
             Id::MaxOpt(n) => {
                 s.maximized = [MaxMode::Notch, MaxMode::Hide, MaxMode::Normal][n as usize % 3];
@@ -1897,9 +1930,7 @@ impl Panel {
         match id {
             Id::CardSecs => (2.0, 20.0),
             Id::Scale => (80.0, 140.0),
-            Id::Volume | Id::IslandSat => (0.0, 100.0),
-            Id::IslandHue => (0.0, 359.0),
-            Id::IslandLum => (0.0, 40.0),
+            Id::Volume => (0.0, 100.0),
             _ => (50.0, 200.0),
         }
     }
@@ -1909,9 +1940,6 @@ impl Panel {
             Id::CardSecs => self.s.card_secs,
             Id::Scale => self.s.scale_pct,
             Id::Volume => self.s.volume,
-            Id::IslandHue => self.s.island_hue,
-            Id::IslandSat => self.s.island_sat,
-            Id::IslandLum => self.s.island_lum,
             _ => self.s.speed_pct,
         }) as f32
     }
@@ -1926,19 +1954,12 @@ impl Panel {
             Id::CardSecs => &mut self.s.card_secs,
             Id::Scale => &mut self.s.scale_pct,
             Id::Volume => &mut self.s.volume,
-            Id::IslandHue => &mut self.s.island_hue,
-            Id::IslandSat => &mut self.s.island_sat,
-            Id::IslandLum => &mut self.s.island_lum,
             _ => &mut self.s.speed_pct,
         };
         if *slot == v {
             return None;
         }
         *slot = v;
-        // (the colour and its strength show nothing on a black island: the first touch makes it dark enough to see)
-        if matches!(id, Id::IslandHue | Id::IslandSat) && self.s.island_lum == 0 {
-            self.s.island_lum = 14;
-        }
         self.sync_preview();
         Some(Act::Changed(self.s.clone()))
     }
@@ -1963,7 +1984,7 @@ impl Panel {
             if self.page != p {
                 let keep = self.page;
                 self.page = p;
-                let found = self.rows().iter().any(|r| same_kind(row_id(r), id) && (row_id(r) == id || matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_))));
+                let found = self.rows().iter().any(|r| same_kind(row_id(r), id) && (row_id(r) == id || matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_) | Id::Look(_))));
                 self.page = keep;
                 if found {
                     self.set_page(p);
@@ -1973,7 +1994,7 @@ impl Panel {
         }
         self.page_anim = 10.0;
         self.render();
-        if let Some(&(_, y, h)) = self.row_pos.iter().find(|r| r.0 == id || (same_kind(r.0, id) && matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_)))) {
+        if let Some(&(_, y, h)) = self.row_pos.iter().find(|r| r.0 == id || (same_kind(r.0, id) && matches!(id, Id::MaxOpt(_) | Id::LyrAnim(_) | Id::Look(_)))) {
             let vp_h = self.settings_rect.3 - 60.0;
             self.scroll_to = (y + h / 2.0 - vp_h / 2.0).clamp(0.0, self.max_scroll);
             self.scroll = self.scroll_to;

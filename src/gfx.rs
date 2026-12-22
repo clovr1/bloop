@@ -271,6 +271,26 @@ pub fn fill_rrect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], 
     }
 }
 
+/// A rounded rectangle filled with a picture stretched over the rectangle (the island's moving gradient).
+#[allow(clippy::too_many_arguments)]
+pub fn fill_rrect_tex(pm: &mut Pixmap, tex: &Pixmap, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], alpha: f32) {
+    if alpha <= 0.003 || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    if let Some(path) = rrect(x, y, w, h, r) {
+        pm.fill_path(&path, &tex_paint(tex, x, y, w, h, alpha), FillRule::Winding, Transform::identity(), None);
+    }
+}
+
+/// A paint that shows `tex` stretched over the rectangle x, y, w, h.
+pub fn tex_paint<'a>(tex: &'a Pixmap, x: f32, y: f32, w: f32, h: f32, alpha: f32) -> Paint<'a> {
+    let mut p = Paint::default();
+    let t = Transform::from_row(w / tex.width() as f32, 0.0, 0.0, h / tex.height() as f32, x, y);
+    p.shader = tiny_skia::Pattern::new(tex.as_ref(), tiny_skia::SpreadMode::Pad, FilterQuality::Bilinear, alpha.clamp(0.0, 1.0), t);
+    p.anti_alias = true;
+    p
+}
+
 /// Album art clipped to a rounded square. `art` is square; it is scaled to `size`.
 pub fn draw_art(pm: &mut Pixmap, art: &Pixmap, x: f32, y: f32, size: f32, radius: f32, alpha: f32) {
     if alpha <= 0.003 || size <= 1.0 {

@@ -4,7 +4,7 @@
 use crate::anim::{clamp01, lerp, smooth, Curve, Tween, EASE, H_EXPAND, SPRING, SUCK, W_EXPAND};
 use crate::gfx::{self, Fonts, Weight};
 use crate::lyrics::{self, Found, Line};
-use crate::settings::{MaxMode, Settings};
+use crate::settings::{MaxMode, Settings, LOOKS};
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 use tiny_skia::{Color, FillRule, Mask, Pixmap, PixmapPaint, Transform};
@@ -300,8 +300,10 @@ pub struct Ui {
     art: Option<Icon>,
     /// colour of the equalizer, taken from the cover
     accent: [u8; 3],
-    /// the colour of the island's body now (it moves to the theme's colour a little at a time)
-    body_c: [f32; 3],
+    /// the three colours of the island's body now (they move to the look's colours a little at a time)
+    pal_c: [[f32; 3]; 3],
+    /// the moving gradient of the body, a small picture stretched over the island
+    wall: Pixmap,
     /// the lighter shades drawn on the body (the hover patch of a button, the track of a slider ...): the body made lighter by 11, 17, 15 and 23 %,
     /// which on a black island are the greys they always were
     surf: [[u8; 3]; 4],
@@ -548,7 +550,8 @@ impl Ui {
             fonts: Fonts::new(),
             art: None,
             accent: [255, 255, 255],
-            body_c: [0.0; 3],
+            pal_c: [[0.0; 3]; 3],
+            wall: Pixmap::new(crate::wallpaper::TEX_W, crate::wallpaper::TEX_H).expect("pixmap"),
             surf: [[28, 28, 28], [44, 44, 44], [38, 38, 38], [58, 58, 58]],
             media: MediaInfo::default(),
             media_at: Instant::now(),
@@ -1526,12 +1529,14 @@ impl Ui {
     pub fn tick(&mut self, dt: f32) -> Need {
         self.t += dt * self.speed;
         self.t_real += dt;
-        let target = self.body_target();
+        let target = self.pal_target();
         let k = 1.0 - (-dt * 7.0).exp();
-        for c in 0..3 {
-            self.body_c[c] += (target[c] - self.body_c[c]) * k;
-            if (target[c] - self.body_c[c]).abs() < 0.3 {
-                self.body_c[c] = target[c];
+        for i in 0..3 {
+            for c in 0..3 {
+                self.pal_c[i][c] += (target[i][c] - self.pal_c[i][c]) * k;
+                if (target[i][c] - self.pal_c[i][c]).abs() < 0.3 {
+                    self.pal_c[i][c] = target[i][c];
+                }
             }
         }
         let b = self.body();
@@ -1682,28 +1687,44 @@ impl Ui {
         self.need()
     }
 
-    /// The colour the body of the island is moving to: the colour chosen in Settings, or (with "colour from the cover") a dark shade of the cover.
-    fn body_target(&self) -> [f32; 3] {
-        let a = self.accent;
-        let mx = a[0].max(a[1]).max(a[2]) as f32;
-        // (white is what "no cover" leaves: then the colour chosen in Settings stays)
-        if self.cfg.theme == 1 && a != [255, 255, 255] && mx >= 1.0 {
-            let k = 62.0 / mx;
-            return [a[0] as f32 * k, a[1] as f32 * k, a[2] as f32 * k];
+    /// The three colours the body of the island is moving to: the look's, or (the look "Cover") shades of the cover of the song that plays.
+    fn pal_target(&self) -> [[f32; 3]; 3] {
+        let t = (self.cfg.theme as usize).min(LOOKS.len() - 1);
+        if t == LOOKS.len() - 1 {
+            let a = self.accent;
+            let mx = a[0].max(a[1]).max(a[2]) as f32;
+            // (white is what "no cover" leaves: the island stays black then)
+            if a == [255, 255, 255] || mx < 1.0 {
+                return [[0.0; 3]; 3];
+            }
+            let k = 66.0 / mx;
+            let c1 = [a[0] as f32 * k, a[1] as f32 * k, a[2] as f32 * k];
+            // the same colour turned towards its two neighbours on the colour wheel (the channels rotated), so the gradient has something to drift between
+            let mix = |r: [f32; 3]| [0, 1, 2].map(|c| c1[c] * 0.45 + r[c] * 0.55);
+            return [c1, mix([c1[1], c1[2], c1[0]]), mix([c1[2], c1[0], c1[1]])];
         }
-        let c = self.cfg.island_rgb();
-        [c[0] as f32, c[1] as f32, c[2] as f32]
+        LOOKS[t].1.map(|c| c.map(|v| v as f32))
     }
 
-    /// The colour the island is painted in.
+    /// The colour of flat things on the island (the lighter shades are made from it): the mean of the body's three colours.
     fn body(&self) -> [u8; 3] {
-        [self.body_c[0].round() as u8, self.body_c[1].round() as u8, self.body_c[2].round() as u8]
+        crate::wallpaper::mean(&self.pal_c).map(|v| v.round() as u8)
+    }
+
+    /// Paint a rounded rectangle in the body of the island: its moving gradient, or black (the first look) as it always was. In pixels.
+    fn paint_body(&mut self, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], a: f32) {
+        if self.cfg.theme == 0 {
+            let b = self.body();
+            gfx::fill_rrect(&mut self.pm, x, y, w, h, r, b, a);
+        } else {
+            gfx::fill_rrect_tex(&mut self.pm, &self.wall, x, y, w, h, r, a);
+        }
     }
 
     pub fn need(&self) -> Need {
         let springs = !self.tweens().iter().all(|s| s.settled());
-        let target = self.body_target();
-        if (0..3).any(|c| (target[c] - self.body_c[c]).abs() >= 0.3) {
+        let target = self.pal_target();
+        if (0..3).any(|i| (0..3).any(|c| (target[i][c] - self.pal_c[i][c]).abs() >= 0.3)) {
             return Need::Fast;
         }
         let over = self.cursor.is_some();
@@ -1717,6 +1738,10 @@ impl Ui {
         // a game is in front: nothing moves of its own accord (a message still gets its time)
         if self.env.game && self.card.is_none() && self.bubble.is_none() && self.queue.is_empty() {
             return Need::Rest;
+        }
+        // a moving gradient needs a picture about 30 times a second while the island shows
+        if self.cfg.theme != 0 && !self.is_hidden() && crate::wallpaper::spread(&self.pal_c) > 2.0 {
+            return Need::Slow;
         }
         if self.card.is_some() || self.bubble.is_some() || !self.queue.is_empty() || self.gap > 0.0 || self.privacy_waiting() {
             return Need::Slow;
@@ -1758,8 +1783,7 @@ impl Ui {
         let (cw, ch) = (full_w * grow, 24.0 * grow);
         let cx = x0 - 8.0 - full_w / 2.0;
         let cy = ytop + h.min(44.0) / 2.0;
-        let body = self.body();
-        gfx::fill_rrect(&mut self.pm, (cx - cw / 2.0) * s, (cy - ch / 2.0) * s, cw * s, ch * s, [ch / 2.0 * s; 4], body, a);
+        self.paint_body((cx - cw / 2.0) * s, (cy - ch / 2.0) * s, cw * s, ch * s, [ch / 2.0 * s; 4], a);
         let mut cols: Vec<[u8; 3]> = Vec::new();
         if mic {
             cols.push([255, 159, 10]);
@@ -2261,6 +2285,9 @@ impl Ui {
             return &self.out;
         }
         self.pm.fill(Color::TRANSPARENT);
+        if self.cfg.theme != 0 {
+            crate::wallpaper::render(&mut self.wall, &self.pal_c, self.t);
+        }
         self.draw_island();
         // like `overflow: hidden` on the island: nothing may show outside its (moving) shape
         if let Some((mask, bbox)) = self.island_mask() {
@@ -2326,7 +2353,7 @@ impl Ui {
         if hang <= 0.02 || self.tuck_a.x > 0.5 {
             return;
         }
-        let (x0, _, w, h) = self.pill_rect();
+        let (x0, ytop, w, h) = self.pill_rect();
         let r = (if h > 40.0 { 13.0 } else { 8.0 }) * hang;
         let s = self.scale;
         const K: f32 = 0.552_284_75;
@@ -2345,11 +2372,16 @@ impl Ui {
         pb.cubic_to(x1 * s, (r - K * r) * s, (x1 + r - K * r) * s, 0.0, (x1 + r) * s, 0.0);
         pb.close();
         if let Some(path) = pb.finish() {
-            let mut p = tiny_skia::Paint::default();
-            let b = self.body();
-            p.set_color_rgba8(b[0], b[1], b[2], 255);
-            p.anti_alias = true;
-            self.pm.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
+            if self.cfg.theme == 0 {
+                let mut p = tiny_skia::Paint::default();
+                p.set_color_rgba8(0, 0, 0, 255);
+                p.anti_alias = true;
+                self.pm.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
+            } else {
+                // (the same picture as the island's, so the ears are the same colour as the wall they grow from)
+                let p = gfx::tex_paint(&self.wall, x0 * s, ytop * s, w * s, h * s, 1.0);
+                self.pm.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
+            }
         }
     }
 
@@ -2357,8 +2389,7 @@ impl Ui {
         let s = self.scale;
         let (x0, ytop, w, h_full) = self.pill_rect();
         let (rt, rb) = (self.rt.x, self.rb.x);
-        let body = self.body();
-        gfx::fill_rrect(&mut self.pm, x0 * s, ytop * s, w * s, h_full * s, [rt * s, rt * s, rb * s, rb * s], body, 1.0);
+        self.paint_body(x0 * s, ytop * s, w * s, h_full * s, [rt * s, rt * s, rb * s, rb * s], 1.0);
         // the content starts below `pad` when the island hangs from the top edge
         let (y0, h) = (ytop + self.pad.x, h_full - self.pad.x);
 
@@ -2498,8 +2529,7 @@ impl Ui {
         let r = if notch { [0.0, 0.0, bw / 2.0 * s, bw / 2.0 * s] } else { [bw / 2.0 * s; 4] };
         let scale_k = clamp01(k * 1.4);
         let (cw, ch) = (bw * scale_k, bh * scale_k);
-        let body = self.body();
-        gfx::fill_rrect(&mut self.pm, (x + (bw - cw) / 2.0) * s, by * s + (if notch { 0.0 } else { (bh - ch) / 2.0 * s }), cw * s, ch * s, if notch { [0.0, 0.0, cw / 2.0 * s, cw / 2.0 * s] } else { [cw / 2.0 * s; 4] }, body, 1.0);
+        self.paint_body((x + (bw - cw) / 2.0) * s, by * s + (if notch { 0.0 } else { (bh - ch) / 2.0 * s }), cw * s, ch * s, if notch { [0.0, 0.0, cw / 2.0 * s, cw / 2.0 * s] } else { [cw / 2.0 * s; 4] }, 1.0);
         let _ = r;
         let a = smooth((k - 0.55) / 0.45);
         if a > 0.01 {

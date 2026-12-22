@@ -431,6 +431,17 @@ footer a { color: var(--dim); }
 .seg button { appearance: none; border: 0; font: inherit; font-size: 14.5px; font-weight: 600; background: none; color: var(--dim); padding: 7px 16px; border-radius: 999px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .rng { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; font-size: 14.5px; margin-bottom: 10px; } .rng output { color: var(--dim); font-variant-numeric: tabular-nums; }
+.looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 14px; }
+.looks button { height: 44px; border-radius: 12px; border: 2px solid transparent; color: #fff; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 0; background-size: 300% 300%; animation: drift 14s ease-in-out infinite; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.looks button[aria-pressed="true"] { border-color: var(--orange); }
+.looks button[data-look=aurora], #iw[data-look=aurora] { --isl: linear-gradient(115deg, #064e58, #3a1a78, #0e603a, #064e58); }
+.looks button[data-look=sunset], #iw[data-look=sunset] { --isl: linear-gradient(115deg, #862618, #68185e, #8c4e0e, #862618); }
+.looks button[data-look=ocean], #iw[data-look=ocean] { --isl: linear-gradient(115deg, #083078, #066478, #2e1c76, #083078); }
+.looks button[data-look=berry], #iw[data-look=berry] { --isl: linear-gradient(115deg, #781854, #46187f, #84283e, #781854); }
+.looks button[data-look] { background: var(--isl); }
+#iw[data-look] .island, #iw[data-look] .bub { background-size: 300% 300%; animation: drift 14s ease-in-out infinite; }
+@keyframes drift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { .looks button, #iw[data-look] .island, #iw[data-look] .bub { animation: none; } }
 .rng input { grid-column: 1 / -1; width: 100%; accent-color: var(--orange); }
 .hint { margin: 14px 0 0; color: var(--dim); font-size: 14px; text-align: center; }
 /* on a wide screen the demo and its buttons sit side by side, so you can press things and watch the island at the same time */
@@ -674,11 +685,11 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     <p class="sub">Bloop is written in Rust and draws everything itself, so it starts fast, stays light and does not need a browser engine.</p>
     <div class="grid">
       <div class="feat"><div class="dot"></div><h3>Music, right there</h3><p>A little pill with the cover and an equalizer while a song plays. Hover to open the player with progress, buttons and a volume slider. Works with the apps Windows shows in its media controls.</p></div>
-      <div class="feat"><div class="dot"></div><h3>Synced lyrics</h3><p>Lyrics from LRCLIB scroll with the song. Pick <b>Smooth</b>, <b>Focus</b> (the sung line grows) or <b>Colour</b> (it takes the colour of the cover), and pick any colour you like for the island.</p></div>
+      <div class="feat"><div class="dot"></div><h3>Synced lyrics</h3><p>Lyrics from LRCLIB scroll with the song. Pick <b>Smooth</b>, <b>Focus</b> (the sung line grows) or <b>Colour</b> (it takes the colour of the cover), and give the island a look of its own.</p></div>
       <div class="feat"><div class="dot"></div><h3>Notifications that fit</h3><p>Messages appear as a card, or as a small bubble beside the music pill. Click one to unfold it. Windows' own pop-ups stay hidden while Bloop is running.</p></div>
       <div class="feat"><div class="dot"></div><h3>Status pills</h3><p>Wi-Fi, Bluetooth, airplane mode, hotspot, night light, energy saver, Do Not Disturb and battery each get their own pill and a soft sound. Connect a speaker, headphones or a controller and its picture floats in.</p></div>
       <div class="feat"><div class="dot"></div><h3>Knows what you are doing</h3><p>With a maximized window it shrinks into a slim notch on the top edge. In full screen it tucks away, and peeks out when you move the mouse to the top.</p></div>
-      <div class="feat"><div class="dot"></div><h3>Yours to tweak</h3><p>A settings window with a live island on the left: press a button and watch a message, a Wi-Fi change or a speaker arrive, then change a setting and see the island answer. Any colour for the island, soft sound effects you can turn off, and a short tour the first time. Changes wait for Save.</p></div>
+      <div class="feat"><div class="dot"></div><h3>Yours to tweak</h3><p>A settings window with a live island on the left: press a button and watch a message, a Wi-Fi change or a speaker arrive, then change a setting and see the island answer. Moving looks for the island, soft sound effects you can turn off, and a short tour the first time. Changes wait for Save.</p></div>
     </div>
   </div>
 </section>
@@ -795,8 +806,8 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
         <div class="box">
           <h3>Make it yours</h3>
           <div class="seg" role="group" aria-label="Lyrics style" id="styles"><button data-style="smooth" aria-pressed="true">Smooth</button><button data-style="focus" aria-pressed="false">Focus</button><button data-style="colour" aria-pressed="false">Colour</button></div>
-          <label class="rng"><span>Island colour</span><output id="huev">Black</output><input type="range" id="hue" min="0" max="359" value="220" style="background: linear-gradient(90deg, #f33, #fa3, #ee3, #3d3, #3dd, #36f, #a3f, #f3a, #f33)"></label>
-          <label class="rng"><span>Lightness</span><output id="lumv">Black</output><input type="range" id="lum" min="0" max="40" value="0"></label>
+          <div class="rng"><span>Island look</span><output>drifting colours</output></div>
+          <div class="looks" role="group" aria-label="Island look" id="looks"><button data-look="black" aria-pressed="true" style="background:#000">Black</button><button data-look="aurora" aria-pressed="false">Aurora</button><button data-look="sunset" aria-pressed="false">Sunset</button><button data-look="ocean" aria-pressed="false">Ocean</button><button data-look="berry" aria-pressed="false">Berry</button></div>
           <label class="rng"><span>Size</span><output id="sizev">100 %</output><input type="range" id="size" min="80" max="140" value="100"></label>
           <label class="rng"><span>Animation speed</span><output id="spdv">100 %</output><input type="range" id="spd" min="50" max="200" value="100"></label>
           <button class="chip" id="snd" aria-pressed="false">Sound effects: off</button>
@@ -1010,16 +1021,6 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     }
     desk.dataset.env = S.env;
     $$("#envs .chip").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.env === S.env)); });
-    var hueEl = $("#hue"), lumEl = $("#lum");
-  function paintIsland(touchedHue) {
-    if (touchedHue && +lumEl.value === 0) lumEl.value = 14;
-    var h = +hueEl.value, l = +lumEl.value;
-    $("#iw").style.setProperty("--isl", l === 0 ? "#000" : "hsl(" + h + " 70% " + l + "%)");
-    $("#huev").textContent = l === 0 ? "Black" : h + "\u00b0";
-    $("#lumv").textContent = l === 0 ? "Black" : Math.round(l * 100 / 40) + " %";
-  }
-  hueEl.addEventListener("input", function () { paintIsland(true); });
-  lumEl.addEventListener("input", function () { paintIsland(false); });
   $$("#styles button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.style === S.style)); });
     isl.setAttribute("aria-expanded", String(S.open));
   }
@@ -1207,6 +1208,13 @@ ol.news p { margin: 0; color: var(--dim); font-size: 15.5px; }
     b.addEventListener("click", function () {
       S.env = b.dataset.env; S.peek = false; S.open = false; S.tr = null; clearTimeout(trTimer); lastKey = ""; render();
       say(S.env === "max" ? "Maximized window: the island is a notch" : S.env === "fs" ? "Full screen: the island tucks away" : "Normal windows");
+    });
+  });
+  $$("#looks button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var l = b.dataset.look;
+      if (l === "black") { iw.removeAttribute("data-look"); } else { iw.setAttribute("data-look", l); }
+      $$("#looks button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
     });
   });
   $$("#styles button").forEach(function (b) {
