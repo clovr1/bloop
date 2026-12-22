@@ -316,7 +316,7 @@ impl App {
     /// Start the lyrics lookup the UI asked for (only when lyrics are switched on, once per song).
     fn start_lyrics_lookup(&mut self) {
         if let Some(r) = self.ui.take_lyrics_request() {
-            net::fetch_lyrics(self.hwnd.0 as isize, self.shared.clone(), r.key, r.title, r.artist, r.dur, r.words);
+            net::fetch_lyrics(self.hwnd.0 as isize, self.shared.clone(), r.key, r.title, r.artist, r.dur);
         }
     }
 

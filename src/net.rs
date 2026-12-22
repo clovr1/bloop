@@ -1,5 +1,5 @@
 //! A tiny HTTPS GET through Windows' own WinHTTP (no extra libraries), and the lyrics lookup built on it.
-//! Only the song title, artist and length are sent to lrclib.net, and only when you switch lyrics on (and, for the style Word with its switch on, to clashgram.org).
+//! Only the song title, artist and length are sent to lrclib.net, and only when you switch lyrics on.
 
 use crate::lyrics::{self, Found};
 use crate::media::Shared;
@@ -42,8 +42,7 @@ pub fn split_url(url: &str) -> Option<(String, String)> {
 /// Like `get`, with a larger body limit (a download). Only an HTTP 200 counts as an answer.
 pub fn get_limit(host: &str, path: &str, limit: usize) -> Option<Vec<u8>> {
     unsafe {
-        let ua = wide(&format!("Bloop/{} (+https://github.com/clovr1/bloop)", crate::version::VERSION));
-        let session = WinHttpOpen(PCWSTR(ua.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
+        let session = WinHttpOpen(w!("DynamicIslandNative/1.0"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
         if session.is_null() {
             return None;
         }
@@ -96,27 +95,9 @@ pub fn get_limit(host: &str, path: &str, limit: usize) -> Option<Vec<u8>> {
 }
 
 /// Look the lyrics up in the background and tell the window when done.
-pub fn fetch_lyrics(hwnd: isize, shared: Arc<Shared>, key: String, title: String, artist: String, duration: f64, words: bool) {
+pub fn fetch_lyrics(hwnd: isize, shared: Arc<Shared>, key: String, title: String, artist: String, duration: f64) {
     let _ = std::thread::Builder::new().name("lyrics".into()).spawn(move || {
         let mut found = None;
-        // the time of every word, where a service has it (for the style "Word"); when it does not, lrclib.net below gives the lines
-        if words {
-            let path = format!("/v1/lyrics?title={}&artist={}", lyrics::url_encode(&title), lyrics::url_encode(&artist));
-            if let Some(body) = get("clashgram.org", &path).or_else(|| get("clashgram.org", &path)) {
-                if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&body) {
-                    found = lyrics::parse_wordsync(&json, &title, &artist, duration);
-                }
-            }
-        }
-        if found.is_some() {
-            if let Ok(mut g) = shared.lyrics.lock() {
-                g.push(LyricsMsg { key, found });
-            }
-            unsafe {
-                let _ = PostMessageW(HWND(hwnd as *mut _), WM_LYRICS, WPARAM(0), LPARAM(0));
-            }
-            return;
-        }
         for search in lyrics::search_paths(&title, &artist) {
             // (one more try when the network stumbles: a song without lyrics must not just be a bad moment)
             let Some(body) = get("lrclib.net", &search.path).or_else(|| get("lrclib.net", &search.path)) else { continue };

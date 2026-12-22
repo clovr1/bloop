@@ -31,8 +31,6 @@ pub struct Settings {
     /// seconds a notification card stays (2..=20)
     pub card_secs: u32,
     pub lyrics_button: bool,
-    /// look the time of every word up at clashgram.org (LastWave) for the style "Word" (it is sent the title and artist)
-    pub word_lyrics: bool,
     /// lyrics timing: 0..=60, 30 = on time; each step is a tenth of a second (+ = the lines come later)
     /// how the lyrics move: 0 smooth, 1 focus, 2 colour (the lit line takes the colour of the cover)
     pub lyrics_anim: u8,
@@ -84,7 +82,6 @@ impl Default for Settings {
             use_bubble: true,
             card_secs: 5,
             lyrics_button: true,
-            word_lyrics: true,
             lyrics_anim: 0,
             maximized: MaxMode::Notch,
             fullscreen_hide: true,
@@ -138,7 +135,6 @@ impl Settings {
                 "use_bubble" => s.use_bubble = b.unwrap_or(s.use_bubble),
                 "card_secs" => s.card_secs = n.unwrap_or(s.card_secs),
                 "lyrics_button" => s.lyrics_button = b.unwrap_or(s.lyrics_button),
-                "word_lyrics" => s.word_lyrics = b.unwrap_or(s.word_lyrics),
                 "maximized" => {
                     s.maximized = match v.to_lowercase().as_str() {
                         "notch" => MaxMode::Notch,
@@ -198,7 +194,7 @@ impl Settings {
         let b = |v: bool| if v { "yes" } else { "no" };
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
-             show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\nword_lyrics = {}\n\
+             show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
              maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
@@ -206,7 +202,6 @@ impl Settings {
             b(self.use_bubble),
             self.card_secs,
             b(self.lyrics_button),
-            b(self.word_lyrics),
             match self.maximized {
                 MaxMode::Notch => "notch",
                 MaxMode::Hide => "hide",

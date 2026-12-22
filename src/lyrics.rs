@@ -2,25 +2,16 @@
 
 use serde_json::Value;
 
-/// One word of a line with the time it is sung, when the source knows it (seconds from the start of the song).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Word {
-    pub t0: f32,
-    pub t1: f32,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     /// seconds from the start of the song (0 for plain, unsynced lyrics)
     pub t: f32,
     pub text: String,
-    /// when each word of `text` (as split at spaces) is sung; empty when the source only has the line
-    pub words: Vec<Word>,
 }
 
 impl Line {
     pub fn plain(t: f32, text: String) -> Line {
-        Line { t, text, words: Vec::new() }
+        Line { t, text }
     }
 }
 
@@ -50,7 +41,7 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
         }
         let txt = strip_word_times(rest);
         for t in stamps {
-            out.push(Line { t, text: txt.clone(), words: Vec::new() });
+            out.push(Line { t, text: txt.clone() });
         }
     }
     out.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
@@ -307,73 +298,6 @@ pub fn plausible(list: &Value, title: &str, artist: &str) -> Value {
 }
 
 /// Index of the line being sung at `pos` seconds (-1 before the first line).
-/// Lyrics with the time of every word, in the form the LastWave service answers
-/// (`{"durationMs":..,"syncType":"word","lines":[{"start":ms,"end":ms,"text":..,"isBg":false,"words":[{"text":..,"start":ms,"end":ms}]}]}`).
-/// None when it is not word-synced, or is for a recording of another length than the one that plays (`duration`, seconds; 0 = unknown).
-pub fn parse_wordsync(json: &Value, title: &str, artist: &str, duration: f64) -> Option<Found> {
-    if json.get("syncType").and_then(|v| v.as_str()) != Some("word") {
-        return None;
-    }
-    if duration > 0.0 {
-        let ms = json.get("durationMs").and_then(|v| v.as_f64())?;
-        if (ms / 1000.0 - duration).abs() > 4.0 {
-            return None;
-        }
-    }
-    let mut lines: Vec<Line> = Vec::new();
-    for l in json.get("lines")?.as_array()? {
-        // (the backing vocals are sung at the same time as the lead: they would only get in the way)
-        if l.get("isBg").and_then(|v| v.as_bool()).unwrap_or(false) {
-            continue;
-        }
-        let text = l.get("text").and_then(|v| v.as_str()).unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
-        if text.is_empty() {
-            continue;
-        }
-        let start = l.get("start").and_then(|v| v.as_f64())? as f32 / 1000.0;
-        let mut words = Vec::new();
-        for w in l.get("words").and_then(|v| v.as_array()).map(|a| a.as_slice()).unwrap_or(&[]) {
-            let (Some(a), Some(b)) = (w.get("start").and_then(|v| v.as_f64()), w.get("end").and_then(|v| v.as_f64())) else { continue };
-            if w.get("text").and_then(|v| v.as_str()).map(|t| t.trim().is_empty()).unwrap_or(true) {
-                continue;
-            }
-            words.push(Word { t0: a as f32 / 1000.0, t1: b as f32 / 1000.0 });
-        }
-        // (the words only count when there is one for each word of the text)
-        if words.len() != text.split_whitespace().count() {
-            words.clear();
-        }
-        lines.push(Line { t: start, text, words });
-    }
-    // the first lines of such lyrics are often the title and the credits ("Halo - Beyonce", "A/B/C"): not sung
-    let mut k = 0;
-    while k < lines.len().min(4) {
-        if is_credit(&lines[k].text, title, artist) {
-            lines.remove(k);
-        } else {
-            k += 1;
-        }
-    }
-    if lines.len() < 4 || lines.iter().filter(|l| !l.words.is_empty()).count() * 2 < lines.len() {
-        return None;
-    }
-    lines.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
-    lines.truncate(600);
-    Some(Found { synced: true, lines })
-}
-
-/// A line that names the song or the people who made it, not a line that is sung.
-fn is_credit(text: &str, title: &str, artist: &str) -> bool {
-    let lower = text.to_lowercase();
-    const MARKS: [&str; 14] = ["作词", "作曲", "编曲", "制作", "written by", "composed by", "produced by", "lyrics by", "music by", "arranged by", "songwriters", "℗", "©", "lyricist"];
-    if MARKS.iter().any(|m| lower.contains(m)) || text.matches('/').count() >= 2 {
-        return true;
-    }
-    let first = |s: &str| s.split_whitespace().next().unwrap_or("").trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
-    let (t, a) = (title.trim().to_lowercase(), first(artist));
-    !t.is_empty() && !a.is_empty() && lower.contains(" - ") && lower.contains(&t) && lower.contains(&a)
-}
-
 /// When each word of a line is sung, as (start, end) seconds from the start of the song. The lyrics from LRCLIB only say when a line starts, so
 /// the words are spread over the time the line is sung: longer words take longer, a comma or a full stop leaves a small pause. A line is not
 /// sung through the whole gap to the next one (there may be an instrumental), but for about as long as its letters need.
@@ -417,28 +341,6 @@ pub fn index_at(lines: &[Line], pos: f32) -> i32 {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn word_synced_lyrics_are_read_and_the_credits_dropped() {
-        let j = json!({"id":1,"title":"Halo","artist":"Beyonc\u{e9}","durationMs":224000,"syncType":"word","source":"lastwave","lines":[
-            {"start":0,"end":6530,"text":"Halo ( \u{5149} \u{73af} ) - Beyonc\u{e9} ( \u{78a7} )","isBg":false,"words":[{"text":"Halo","start":0,"end":408}]},
-            {"start":8066,"end":13058,"text":"Beyonc\u{e9} Knowles/Ryan Tedder/Evan Kidd Bogart","isBg":false,"words":[]},
-            {"start":26125,"end":28481,"text":"Remember those walls I built","isBg":false,"words":[{"text":"Remember","start":26125,"end":26497},{"text":"those","start":26497,"end":26920},{"text":"walls","start":26920,"end":27241},{"text":"I","start":27241,"end":27507},{"text":"built","start":27507,"end":28481}]},
-            {"start":29158,"end":31444,"text":"Well baby they're tumbling down","isBg":false,"words":[{"text":"Well","start":29158,"end":29351},{"text":"baby","start":29351,"end":29615},{"text":"they're","start":29615,"end":30000},{"text":"tumbling","start":30000,"end":30500},{"text":"down","start":30500,"end":31444}]},
-            {"start":29500,"end":31000,"text":"(down)","isBg":true,"words":[{"text":"(down)","start":29500,"end":31000}]},
-            {"start":32000,"end":34000,"text":"And they didn't even put up a fight","isBg":false,"words":[]},
-            {"start":35000,"end":37000,"text":"They didn't even make a sound","isBg":false,"words":[{"text":"They","start":35000,"end":35300},{"text":"didn't","start":35300,"end":35700},{"text":"even","start":35700,"end":36000},{"text":"make","start":36000,"end":36300},{"text":"a","start":36300,"end":36400},{"text":"sound","start":36400,"end":37000}]}
-        ]});
-        let f = parse_wordsync(&j, "Halo", "Beyonc\u{e9}", 225.0).expect("read");
-        assert_eq!(f.lines.len(), 4, "two credit lines and the backing line are gone: {:?}", f.lines.iter().map(|l| &l.text).collect::<Vec<_>>());
-        assert_eq!(f.lines[0].text, "Remember those walls I built");
-        assert_eq!(f.lines[0].words.len(), 5);
-        assert!((f.lines[0].words[2].t0 - 26.920).abs() < 1e-3);
-        assert!(f.lines[2].words.is_empty(), "a line without word times stays a line");
-        // another recording (a live version, a remix) has other timing
-        assert!(parse_wordsync(&j, "Halo", "Beyonc\u{e9}", 300.0).is_none());
-        assert!(parse_wordsync(&json!({"syncType":"line","lines":[]}), "x", "y", 0.0).is_none());
-    }
 
     #[test]
     fn the_words_of_a_line_are_spread_over_the_time_it_is_sung() {
