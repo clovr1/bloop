@@ -271,6 +271,21 @@ pub fn fill_rrect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], 
     }
 }
 
+/// A soft round glow: `rgb` at the centre fading to nothing at radius `r`.
+pub fn glow(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, rgb: [u8; 3], alpha: f32) {
+    if alpha <= 0.01 || r <= 1.0 {
+        return;
+    }
+    let c = |a: f32| tiny_skia::Color::from_rgba8(rgb[0], rgb[1], rgb[2], (a.clamp(0.0, 1.0) * 255.0) as u8);
+    let stops = vec![tiny_skia::GradientStop::new(0.0, c(alpha)), tiny_skia::GradientStop::new(1.0, c(0.0))];
+    let Some(sh) = tiny_skia::RadialGradient::new(tiny_skia::Point::from_xy(cx, cy), tiny_skia::Point::from_xy(cx, cy), r, stops, tiny_skia::SpreadMode::Pad, Transform::identity()) else { return };
+    let mut p = Paint::default();
+    p.shader = sh;
+    if let Some(rect) = Rect::from_xywh(cx - r, cy - r, r * 2.0, r * 2.0) {
+        pm.fill_rect(rect, &p, Transform::identity(), None);
+    }
+}
+
 /// A rounded rectangle filled with a picture stretched over the rectangle (the island's moving gradient).
 #[allow(clippy::too_many_arguments)]
 pub fn fill_rrect_tex(pm: &mut Pixmap, tex: &Pixmap, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], alpha: f32) {

@@ -358,6 +358,10 @@ pub struct Ui {
     t_real: f32,
     /// seconds since the player opened (the things in it come in one after the other); large while it is closed or long open
     open_clock: f32,
+    /// when the song changed, the old title and artist, and when play / pause last flipped (for the little moves that show it)
+    song_t: f32,
+    prev_text: (String, String),
+    play_t: f32,
     was_open: bool,
     /// the lyrics are being scrolled by hand (mouse wheel) until this time
     lyr_manual_until: f32,
@@ -594,6 +598,9 @@ impl Ui {
             speed: 1.0,
             t_real: 0.0,
             open_clock: 99.0,
+            song_t: -99.0,
+            prev_text: (String::new(), String::new()),
+            play_t: -99.0,
             was_open: false,
             lyr_manual_until: 0.0,
             lyr_song_off: HashMap::new(),
@@ -732,6 +739,15 @@ impl Ui {
             let delta = m.pos - expect;
             if delta.abs() < 1.5 {
                 m.pos = expect + delta * 0.3;
+            }
+        }
+        if self.media.active && m.active {
+            if self.media.title != m.title || self.media.artist != m.artist {
+                self.prev_text = (self.media.title.clone(), self.media.artist.clone());
+                self.song_t = self.t;
+            }
+            if self.media.playing != m.playing {
+                self.play_t = self.t;
             }
         }
         self.media = m;
@@ -927,6 +943,7 @@ impl Ui {
         self.media.pos = now;
         self.media_at = Instant::now();
         self.media.playing = !self.media.playing;
+        self.play_t = self.t;
     }
 
     /// A test notification (the "Show a test notification" button): it is shown even while Do Not Disturb is on, since it only tests the look.
@@ -1748,7 +1765,7 @@ impl Ui {
         if self.clear_anim.is_some() {
             return Need::Fast;
         }
-        if self.was_open && self.open_clock < 1.0 {
+        if (self.was_open && self.open_clock < 1.0) || self.t - self.song_t < 0.9 || self.t - self.play_t < 0.5 {
             return Need::Fast;
         }
         // a game is in front: nothing moves of its own accord (a message still gets its time)
@@ -2480,6 +2497,12 @@ impl Ui {
                     }
                 }
             }
+            // a new song: the cover pops in, from a little smaller with a bounce
+            let (ax, ay, asz) = {
+                let u = clamp01((self.t - self.song_t) / 0.5);
+                let f = if u >= 1.0 { 1.0 } else { 0.78 + 0.22 * (1.0 + 2.9 * (u - 1.0).powi(3) + 1.9 * (u - 1.0).powi(2)) };
+                (ax + asz * (1.0 - f) / 2.0, ay + asz * (1.0 - f) / 2.0, asz * f)
+            };
             match &self.art {
                 Some(art) => gfx::draw_art(&mut self.pm, &art.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, ar * s, show),
                 None => gfx::fill_rrect(&mut self.pm, (x0 + ax) * s, (y0 + ay) * s, asz * s, asz * s, [ar * s; 4], self.surf[1], show),
@@ -2826,8 +2849,19 @@ impl Ui {
         let title = self.fonts.fit(Weight::Semibold, &self.media.title, tpx * s, max_w * s);
         let artist = self.fonts.fit(Weight::Regular, &self.media.artist, apx * s, max_w * s);
         let (t_in, a_in) = (ease(0.10, 0.45), ease(0.16, 0.45));
-        self.fonts.draw(&mut self.pm, Weight::Semibold, &title, (left - 18.0 * (1.0 - t_in)) * s, (y0 + lerp(47.0, 38.0, k) + dy) * s, tpx * s, WHITE, a * t_in.max(0.001));
-        self.fonts.draw(&mut self.pm, Weight::Regular, &artist, (left - 18.0 * (1.0 - a_in)) * s, (y0 + lerp(69.0, 55.0, k) + dy) * s, apx * s, GRAY, a * a_in.max(0.001));
+        // a new song: the old words slide out to the left, the new ones come in from the right
+        let sg = clamp01((self.t - self.song_t) / 0.5);
+        let sge = 1.0 - (1.0 - sg).powi(3);
+        if sg < 1.0 && !self.prev_text.0.is_empty() {
+            let (pt, pa) = (self.fonts.fit(Weight::Semibold, &self.prev_text.0, tpx * s, max_w * s), self.fonts.fit(Weight::Regular, &self.prev_text.1, apx * s, max_w * s));
+            let fo = a * clamp01(1.0 - sg * 3.2);
+            self.fonts.draw(&mut self.pm, Weight::Semibold, &pt, (left - 16.0 * sge) * s, (y0 + lerp(47.0, 38.0, k) + dy) * s, tpx * s, WHITE, fo);
+            self.fonts.draw(&mut self.pm, Weight::Regular, &pa, (left - 16.0 * sge) * s, (y0 + lerp(69.0, 55.0, k) + dy) * s, apx * s, GRAY, fo);
+        }
+        let (t_in, a_in) = (t_in * clamp01(sg * 2.0 - 0.4).max(if sg >= 1.0 { 1.0 } else { 0.0 }), a_in * clamp01(sg * 2.0 - 0.5).max(if sg >= 1.0 { 1.0 } else { 0.0 }));
+        let slide = 30.0 * (1.0 - sge);
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &title, (left - 18.0 * (1.0 - t_in) + slide) * s, (y0 + lerp(47.0, 38.0, k) + dy) * s, tpx * s, WHITE, a * t_in.max(0.001));
+        self.fonts.draw(&mut self.pm, Weight::Regular, &artist, (left - 18.0 * (1.0 - a_in) + slide) * s, (y0 + lerp(69.0, 55.0, k) + dy) * s, apx * s, GRAY, a * a_in.max(0.001));
 
         // lyrics and controls never show at the same time: one is gone before the other appears (like the Electron version)
         let a_player = a * clamp01((0.5 - k) / 0.5);
@@ -2839,6 +2873,13 @@ impl Ui {
             let th = lerp(6.0, 10.0, self.track_k.x); // thick while hovered or dragged
             gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, tw * s, th * s, [th / 2.0 * s; 4], self.surf[1], ar);
             gfx::fill_rrect(&mut self.pm, bx * s, (by - th / 2.0) * s, ((tw * frac).max(th) * ease(0.18, 0.6)).max(th * 0.5) * s, th * s, [th / 2.0 * s; 4], WHITE, ar);
+            // the playhead: a bright dot with a soft glow in the colour of the cover where the bar is filled up to
+            let fw = ((tw * frac).max(th) * ease(0.18, 0.6)).max(th * 0.5);
+            let kn = lerp(th + 2.0, th + 6.0, self.track_k.x);
+            if self.accent != [255, 255, 255] {
+                gfx::glow(&mut self.pm, (bx + fw - th / 2.0) * s, by * s, 22.0 * s, self.accent, 0.45 * ar);
+            }
+            gfx::fill_rrect(&mut self.pm, (bx + fw - th / 2.0 - kn / 2.0) * s, (by - kn / 2.0) * s, kn * s, kn * s, [kn / 2.0 * s; 4], WHITE, ar);
             let cur = fmt_time(self.position());
             let rem = format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0)));
             let rw = self.fonts.measure(Weight::Regular, &rem, 12.0 * s);
@@ -2868,7 +2909,11 @@ impl Ui {
         gfx::fill_icon(&mut self.pm, &ic.fwd, xn * s, cy * s, 32.0 * sc * pl.max(0.01) * s, false, WHITE, ac * clamp01(pl * 1.5));
         let sc = btn_bg(self, 1, x0 + lay.play.0, 56.0);
         let main = if self.media.playing { &ic.pause } else { &ic.play };
-        gfx::fill_icon(&mut self.pm, main, (x0 + lay.play.0) * s, cy * s, 38.0 * sc * pp.max(0.01) * s, false, WHITE, ac * clamp01(pp * 1.5));
+        let flip = {
+            let u = clamp01((self.t - self.play_t) / 0.4);
+            if u >= 1.0 { 1.0 } else { 0.68 + 0.32 * (1.0 + 2.9 * (u - 1.0).powi(3) + 1.9 * (u - 1.0).powi(2)) }
+        };
+        gfx::fill_icon(&mut self.pm, main, (x0 + lay.play.0) * s, cy * s, 38.0 * sc * pp.max(0.01) * flip * s, false, WHITE, ac * clamp01(pp * 1.5));
         let _ = (el, pv);
         // the lyrics button, at the right end of the controls (22px icon)
         if self.cfg.lyrics_button {

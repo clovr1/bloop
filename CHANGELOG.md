@@ -36,7 +36,8 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
   setting under the mouse does, the top bar says whether there is something unsaved (Save and Discard light up only then), and **How to use** plays a
   four-step tour (it also opens by itself the first time).
 - **A livelier player and settings:** when the player opens, the title and artist slide in, the progress and volume bars fill, the play button pops and the
-  other buttons fan out from it; the open player also glows softly in the colour of the cover. In Settings the dark pill behind the chosen tab glides to the next
+  other buttons fan out from it; the open player also glows softly in the colour of the cover. The progress bar has a bright playhead with a glow, a new song pops the cover and slides its words in,
+  and the play / pause icon bounces when it flips. In Settings the dark pill behind the chosen tab glides to the next
   tab, and the cards slide in from the side the page came from, one after the other, their rows following. (The island's own growing and shrinking is unchanged.)
 - **A light settings window:** white cards on a soft grey window, dark tabs and one orange accent (it was black with cream cards). The title bar is light too, and the window
   now opens with a short grow-and-fade instead of appearing at once.

@@ -41,4 +41,21 @@ fn main() {
         sheet.draw_pixmap((i as i32 % 3) * 430, (i as i32 / 3) * 250, img.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     }
     sheet.save_png(format!("{out}/openframes.png")).unwrap();
+    // a new song while it is open, then pause
+    for _ in 0..60 {
+        ui.tick(1.0 / 60.0);
+    }
+    ui.set_media(MediaInfo { active: true, title: "Ho Hey".into(), artist: "The Lumineers".into(), playing: true, pos: 2.0, dur: 160.0 });
+    let mut sheet = Pixmap::new(430 * 3, 250 * 2).unwrap();
+    sheet.fill(Color::from_rgba8(60, 70, 90, 255));
+    let mut t = 0.0;
+    for (i, m) in [0.05f32, 0.12, 0.2, 0.3, 0.45, 0.7].iter().enumerate() {
+        while t < *m {
+            ui.tick(1.0 / 60.0);
+            t += 1.0 / 60.0;
+        }
+        let img = ui.render().clone();
+        sheet.draw_pixmap((i as i32 % 3) * 430, (i as i32 / 3) * 250, img.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    sheet.save_png(format!("{out}/songchange.png")).unwrap();
 }
