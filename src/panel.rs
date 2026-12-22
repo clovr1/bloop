@@ -43,6 +43,7 @@ pub enum Id {
     Pill,
     PlayerFront,
     Lyrics,
+    WordLyrics,
     Eq,
     Notif,
     Bubble,
@@ -112,7 +113,7 @@ pub enum Act {
 /// The groups of a page: a heading and what is under it. (A page without groups is one card.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
-        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
+        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0), Id::WordLyrics]), ("Player", &[Id::PlayerVolume, Id::Eq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0)]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
@@ -591,6 +592,7 @@ impl Panel {
                 Row::Toggle(Id::PlayerFront, "Hide it while the music app is in front", "No need for the pill when the player's own window is open", s.hide_when_player_front),
                 Row::Toggle(Id::Lyrics, "Lyrics button", "Show a lyrics button in the player (lyrics come from lrclib.net)", s.lyrics_button),
                 Row::LyrAnims(s.lyrics_anim),
+                Row::Toggle(Id::WordLyrics, "Real word times from the internet", "For the style Word: asks clashgram.org (LastWave) when each word is sung, and sends it the title and artist. Without it, or when it has none, Bloop estimates", s.word_lyrics),
                 Row::Toggle(Id::PlayerVolume, "Volume slider in the player", "Change the volume of the music right from the open player", s.player_volume),
                 Row::Toggle(Id::Eq, "Equalizer in the cover's colour", "Otherwise the equalizer is white", s.accent_eq),
             ],
@@ -1871,6 +1873,7 @@ impl Panel {
             Id::Pill => s.show_music_pill = !s.show_music_pill,
             Id::PlayerFront => s.hide_when_player_front = !s.hide_when_player_front,
             Id::Lyrics => s.lyrics_button = !s.lyrics_button,
+            Id::WordLyrics => s.word_lyrics = !s.word_lyrics,
             Id::Eq => s.accent_eq = !s.accent_eq,
             Id::Notif => s.notifications = !s.notifications,
             Id::Bubble => s.use_bubble = !s.use_bubble,

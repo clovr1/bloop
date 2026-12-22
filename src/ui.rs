@@ -189,6 +189,8 @@ pub struct LyricRequest {
     pub title: String,
     pub artist: String,
     pub dur: f64,
+    /// also ask for the time of every word
+    pub words: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -781,7 +783,7 @@ impl Ui {
     fn request_lyrics(&mut self) {
         if self.media.active && self.lyr_status == LyrStatus::None && !self.media.title.is_empty() {
             self.lyr_status = LyrStatus::Loading;
-            self.lyr_req = Some(LyricRequest { key: self.lyr_key.clone(), title: self.media.title.clone(), artist: self.media.artist.clone(), dur: self.media.dur });
+            self.lyr_req = Some(LyricRequest { key: self.lyr_key.clone(), title: self.media.title.clone(), artist: self.media.artist.clone(), dur: self.media.dur, words: self.cfg.word_lyrics && self.cfg.lyrics_anim == 3 });
         }
     }
 
@@ -3022,7 +3024,11 @@ impl Ui {
                     // the style "Word": the lit line lights up one word at a time, as each is sung
                     let spans = if style == 3 && self.lyr_synced && i as i32 == self.lyr_idx {
                         let l = &self.lyr_lines[i];
-                        lyrics::word_spans(&l.text, l.t, self.lyr_lines.get(i + 1).map(|n| n.t))
+                        if l.words.is_empty() {
+                            lyrics::word_spans(&l.text, l.t, self.lyr_lines.get(i + 1).map(|n| n.t))
+                        } else {
+                            l.words.iter().map(|w| (w.t0, w.t1)).collect()
+                        }
                     } else {
                         Vec::new()
                     };
@@ -3038,7 +3044,7 @@ impl Ui {
                         let mut prefix = String::new();
                         for word in row.split_whitespace() {
                             let xw = rx + self.fonts.measure(Weight::Bold, &prefix, rpx);
-                            let u = spans.get(wi).map(|sp| clamp01((now - sp.0) / 0.28)).unwrap_or(1.0);
+                            let u = spans.get(wi).map(|sp| clamp01((now - sp.0) / (sp.1 - sp.0).clamp(0.18, 0.4))).unwrap_or(1.0);
                             let ue = smooth(u);
                             // a word that is being sung rises a little and glows brighter; the ones before it stay lit, the ones after are dim
                             let lift = 2.2 * s * (u * std::f32::consts::PI).sin() * if u < 1.0 { 1.0 } else { 0.0 };

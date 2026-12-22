@@ -74,7 +74,7 @@ flowchart LR
 | Wi-Fi, Bluetooth, airplane, hotspot, night light, energy saver, battery, Do Not Disturb | Radios API, registry, power status | `sys.rs` |
 | Bluetooth device connected | `DeviceWatcher` | `sys.rs`, `deviceicons.rs` |
 | Volume of the music app | Core Audio session of that app (or the master volume) | `volume.rs` |
-| Lyrics | lrclib.net, only when you switch lyrics on | `net.rs`, `lyrics.rs` |
+| Lyrics | lrclib.net, only when you switch lyrics on; clashgram.org for word times, only for the style Word and with its switch on | `net.rs`, `lyrics.rs` |
 | Updates | GitHub Releases API, then the release's `.exe` (checked against its SHA-256 when GitHub gives one) | `update.rs`, `version.rs` |
 
 ## Tests and tools
