@@ -224,3 +224,24 @@ fn the_look_of_the_island_is_chosen_and_the_lyrics_style_too() {
     // a look this build does not know is black
     assert_eq!(Settings::parse("theme = 77").theme, 0);
 }
+
+/// While only the island on the stage moves, only the stage is redrawn: the picture must be the very one a full redraw gives.
+#[test]
+fn redrawing_only_the_stage_gives_the_same_picture_as_redrawing_everything() {
+    let mut p = Panel::new(1.0, Settings::default(), true, (980, 810));
+    p.set_page(1);
+    for _ in 0..240 {
+        p.tick(1.0 / 60.0);
+        let _ = p.frame();
+    }
+    for _ in 0..30 {
+        p.tick(1.0 / 60.0);
+        let quick = p.frame().0.data().to_vec();
+        let full = p.render().data().to_vec();
+        if quick != full {
+            let w = 980usize * 4;
+            let rows: Vec<usize> = (0..quick.len() / w).filter(|r| quick[r * w..(r + 1) * w] != full[r * w..(r + 1) * w]).collect();
+            panic!("the stage-only picture differs from a full redraw in rows {:?}..{:?}", rows.first(), rows.last());
+        }
+    }
+}

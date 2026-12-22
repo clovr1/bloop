@@ -3,8 +3,8 @@
 
 use tiny_skia::{Color, GradientStop, Paint, Pixmap, Point, RadialGradient, Rect, SpreadMode, Transform};
 
-pub const TEX_W: u32 = 96;
-pub const TEX_H: u32 = 48;
+pub const TEX_W: u32 = 64;
+pub const TEX_H: u32 = 32;
 
 /// The mean of the three colours: what flat things drawn on the island (its hover patches ...) are made from.
 pub fn mean(pal: &[[f32; 3]; 3]) -> [f32; 3] {
@@ -49,7 +49,7 @@ mod tests {
         let mut pm = Pixmap::new(TEX_W, TEX_H).unwrap();
         render(&mut pm, &flat, 3.0);
         let p0 = pm.pixel(5, 5).unwrap();
-        let p1 = pm.pixel(90, 40).unwrap();
+        let p1 = pm.pixel(TEX_W - 6, TEX_H - 8).unwrap();
         // (the same colour everywhere, give or take a level of rounding)
         assert!((p0.red() as i32 - p1.red() as i32).abs() <= 1 && (p0.blue() as i32 - p1.blue() as i32).abs() <= 1);
         let pal = [[110.0, 30.0, 20.0], [20.0, 30.0, 110.0], [20.0, 100.0, 40.0]];
@@ -59,7 +59,7 @@ mod tests {
         render(&mut b, &pal, 6.0);
         assert_ne!(a.data(), b.data(), "the picture moves with time");
         // the picture is not the same everywhere
-        let (x, y) = (a.pixel(2, 2).unwrap(), a.pixel(93, 45).unwrap());
+        let (x, y) = (a.pixel(2, 2).unwrap(), a.pixel(TEX_W - 3, TEX_H - 3).unwrap());
         assert_ne!((x.red(), x.green(), x.blue()), (y.red(), y.green(), y.blue()));
     }
 }

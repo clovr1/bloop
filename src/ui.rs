@@ -436,6 +436,8 @@ pub struct Ui {
     card_lines: Vec<String>,
     gap: f32,
     bubble: Option<Bubble>,
+    /// a bubble whose time is up: it keeps showing while it slides back into the pill
+    bubble_exit: Option<Bubble>,
     t: f32,
 }
 
@@ -656,6 +658,7 @@ impl Ui {
             card_lines: Vec::new(),
             gap: 0.0,
             bubble: None,
+            bubble_exit: None,
             t: 0.0,
         };
         ui.retarget();
@@ -1270,7 +1273,11 @@ impl Ui {
                     b.n = n;
                     b.left = BUBBLE_SECS;
                 }
-                _ => self.bubble = Some(Bubble { n, left: BUBBLE_SECS, hover: 0.0 }),
+                _ => {
+                    self.bubble_exit = None;
+                    self.bubble = Some(Bubble { n, left: BUBBLE_SECS, hover: 0.0 })
+                }
+
             }
         } else if let Some(c) = &mut self.card {
             self.bubble = None;
@@ -1536,7 +1543,7 @@ impl Ui {
     pub fn rect_px(&self) -> (f32, f32, f32, f32) {
         let p = self.pill_rect();
         let (mut x1, mut y1, mut x2, mut y2) = (p.0, p.1, p.0 + p.2, p.1 + p.3);
-        if self.bubble.is_some() {
+        if self.bubble.is_some() || (self.bubble_exit.is_some() && self.bubble_k.x > 0.02) {
             let b = self.bubble_rect();
             x2 = x2.max(b.0 + b.2);
             y2 = y2.max(b.1 + b.3);
@@ -1559,6 +1566,9 @@ impl Ui {
             self.open_clock += dt * self.speed;
         }
         self.was_open = open_now;
+        if self.bubble_exit.is_some() && self.bubble_k.x <= 0.02 {
+            self.bubble_exit = None;
+        }
         let target = self.pal_target();
         let k = 1.0 - (-dt * 7.0).exp();
         for i in 0..3 {
@@ -1663,7 +1673,7 @@ impl Ui {
             b.left -= dt;
             b.hover = if over_bubble { b.hover + dt } else { 0.0 };
             if b.left <= 0.0 {
-                self.bubble = None;
+                self.bubble_exit = self.bubble.take();
             } else if b.hover > 0.15 {
                 // hover the small bubble: it grows into the card
                 let b = self.bubble.take().unwrap();
@@ -2365,7 +2375,7 @@ impl Ui {
                 bb = bb.max(((y0 - 4.0).max(0.0) + 56.0) * s);
             }
         }
-        if self.bubble.is_some() && self.bubble_k.x > 0.02 {
+        if (self.bubble.is_some() || self.bubble_exit.is_some()) && self.bubble_k.x > 0.02 {
             let (bx, by, bw, bh) = self.bubble_rect();
             let m = 10.0;
             if let Some(b) = gfx::rrect((bx - m) * s, (by - m).max(0.0) * s, (bw + 2.0 * m) * s, (bh + 2.0 * m) * s, [0.0; 4]) {
@@ -2427,7 +2437,7 @@ impl Ui {
         let (y0, h) = (ytop + self.pad.x, h_full - self.pad.x);
 
         // the small notification bubble
-        if self.bubble.is_some() && self.bubble_k.x > 0.02 {
+        if (self.bubble.is_some() || self.bubble_exit.is_some()) && self.bubble_k.x > 0.02 {
             self.draw_bubble();
         }
         self.draw_privacy(x0, ytop, h_full);
@@ -2587,13 +2597,13 @@ impl Ui {
         let _ = r;
         let a = smooth((k - 0.55) / 0.45);
         if a > 0.01 {
-            let (icon, count) = match &self.bubble {
+            let (icon, count) = match self.bubble.as_ref().or(self.bubble_exit.as_ref()) {
                 Some(b) => (b.n.icon.clone(), b.n.count),
                 None => (None, 0),
             };
             let isz = if notch { 18.0 } else { 30.0 };
             let (ix, iy) = (x + (bw - isz) / 2.0, by + (bh - isz) / 2.0 - if notch { 1.0 } else { 0.0 });
-            let nm = self.bubble.as_ref().map(|b| b.n.app.clone()).unwrap_or_default();
+            let nm = self.bubble.as_ref().or(self.bubble_exit.as_ref()).map(|b| b.n.app.clone()).unwrap_or_default();
             let sq = if notch { 5.0 } else { 9.0 };
             self.draw_icon(icon.as_deref(), &nm, ix, iy, isz, sq, a);
             if count > 1 {

@@ -91,6 +91,8 @@ without a Windows machine:
 | `motion`, `fuzz` | stray-pixel and random-input checks |
 | `openframes` | the player opening, six moments side by side |
 | `islandcolours` | the open player in a few looks of the island |
+| `pillframes` | the notification bubble beside the pill, in and out |
+| `framecost`, `panelcost` | milliseconds a picture of the island / of the settings window takes (to see that a change did not make it heavier) |
 | `uibench` | how long a frame takes |
 | `makeicon`, `makesounds`, `sitepics` | build the app icon, the sound files and the website's pictures |
 

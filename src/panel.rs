@@ -952,7 +952,13 @@ impl Panel {
         if !(self.needs_full || self.stage_force || self.shown.len() != self.pm.data().len()) {
             return (&self.pm, Vec::new());
         }
-        self.render();
+        // only the island on the stage moved (its equalizer, a cover's glow ...): redraw the stage, not the whole window, which costs
+        // several times as much and is what a window left open on a playing song would otherwise pay 30 times a second
+        if !self.needs_full && self.stage_force && self.shown.len() == self.pm.data().len() && self.tour.is_none() && self.t_anim >= 0.75 {
+            self.render_stage_only();
+        } else {
+            self.render();
+        }
         // find the rows that really changed since the last picture, and give only those
         let stride = (w * 4) as usize;
         let data = self.pm.data();
@@ -1072,6 +1078,30 @@ impl Panel {
 
     // ---------- drawing ----------
 
+    fn render_stage_only(&mut self) {
+        let mut pm = std::mem::replace(&mut self.pm, Pixmap::new(1, 1).unwrap());
+        let lw = self.left_w();
+        let top = BAR + 8.0;
+        let bottom = self.h - FOOT - 8.0;
+        let stage_h = (bottom - top - GAP - Self::DEMO_H).clamp(230.0, 480.0);
+        let sc = self.scale;
+        // (the stage's rounded corners are see-through: they lay over the window's own colour again, not over their last picture)
+        if let Some(r) = Rect::from_xywh((M * sc).floor(), (top * sc).floor(), (lw * sc).ceil() + 2.0, (stage_h * sc).ceil() + 2.0) {
+            let mut paint = Paint::default();
+            paint.set_color_rgba8(WIN[0], WIN[1], WIN[2], 255);
+            pm.fill_rect(r, &paint, Transform::identity(), None);
+        }
+        self.draw_stage(&mut pm, M, top, lw, stage_h);
+        // (the logo in the top bar has an equalizer that moves with the same clock)
+        if let Some(r) = Rect::from_xywh(0.0, 0.0, self.w * sc, BAR * sc) {
+            let mut paint = Paint::default();
+            paint.set_color_rgba8(WIN[0], WIN[1], WIN[2], 255);
+            pm.fill_rect(r, &paint, Transform::identity(), None);
+        }
+        self.draw_bar(&mut pm);
+        self.pm = pm;
+    }
+
     pub fn render(&mut self) -> &Pixmap {
         self.needs_full = false;
         let mut pm = std::mem::replace(&mut self.pm, Pixmap::new(1, 1).unwrap());
@@ -1095,17 +1125,17 @@ impl Panel {
         if self.tour.is_some() {
             self.draw_tour(&mut pm);
         }
-        // the opening: the whole window grows out of its middle a little and fades in, fast at first and settling softly
+        // the opening: the window fades in from its own background colour (the cards slide in one after the other on top of that). A
+        // scaling of the whole picture looked livelier but cost ~60 ms a frame; this is a plain blend
         let u = (self.t_anim / 0.6).clamp(0.0, 1.0);
         if u < 1.0 {
-            let e = 1.0 - (1.0 - u).powi(4);
-            let tmp = pm.clone();
-            pm.fill(Color::from_rgba8(WIN[0], WIN[1], WIN[2], 255));
-            let sc = 0.94 + 0.06 * e;
-            let (cx, cy) = (w * self.scale / 2.0, h * self.scale * 0.42);
-            let t = Transform::from_row(sc, 0.0, 0.0, sc, cx - cx * sc, cy - cy * sc + (1.0 - e) * 10.0 * self.scale);
-            let pp = PixmapPaint { opacity: e, quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
-            pm.draw_pixmap(0, 0, tmp.as_ref(), &pp, t, None);
+            let e = (256.0 * (1.0 - (1.0 - u).powi(3))) as i32;
+            for px in pm.data_mut().chunks_exact_mut(4) {
+                for c in 0..3 {
+                    let win = WIN[c] as i32;
+                    px[c] = (win + (((px[c] as i32 - win) * e) >> 8)) as u8;
+                }
+            }
         }
         self.pm = pm;
         &self.pm

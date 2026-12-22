@@ -287,13 +287,57 @@ pub fn glow(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, rgb: [u8; 3], alpha: f32)
 }
 
 /// A rounded rectangle filled with a picture stretched over the rectangle (the island's moving gradient).
+///
+/// Done by hand: the smooth, opaque picture is stretched bilinearly and laid over the canvas through the shape's coverage. tiny-skia's own
+/// bilinear pattern runs its slow float pipeline on every pixel, which was most of the cost of a frame.
 #[allow(clippy::too_many_arguments)]
 pub fn fill_rrect_tex(pm: &mut Pixmap, tex: &Pixmap, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], alpha: f32) {
     if alpha <= 0.003 || w <= 0.0 || h <= 0.0 {
         return;
     }
-    if let Some(path) = rrect(x, y, w, h, r) {
-        pm.fill_path(&path, &tex_paint(tex, x, y, w, h, alpha), FillRule::Winding, Transform::identity(), None);
+    let Some(path) = rrect(x, y, w, h, r) else { return };
+    let (cw, ch) = (pm.width() as usize, pm.height() as usize);
+    let (x0, y0) = (x.floor().max(0.0) as usize, y.floor().max(0.0) as usize);
+    let (x1, y1) = (((x + w).ceil().max(0.0) as usize).min(cw), ((y + h).ceil().max(0.0) as usize).min(ch));
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let Some(mut mask) = Mask::new(pm.width(), pm.height()) else { return };
+    mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+    let cov = mask.data();
+    let (tw, th) = (tex.width() as usize, tex.height() as usize);
+    let src = tex.data();
+    let alpha = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
+    // the columns are the same on every row: where each one reads from, and how much of the next one
+    let cols: Vec<(usize, usize, u32)> = (x0..x1)
+        .map(|px| {
+            let u = ((px as f32 + 0.5 - x) / w * tw as f32 - 0.5).clamp(0.0, tw as f32 - 1.0);
+            let a = u.floor() as usize;
+            (a * 4, (a + 1).min(tw - 1) * 4, ((u - a as f32) * 256.0) as u32)
+        })
+        .collect();
+    let dst = pm.data_mut();
+    for py in y0..y1 {
+        let v = ((py as f32 + 0.5 - y) / h * th as f32 - 0.5).clamp(0.0, th as f32 - 1.0);
+        let r0 = v.floor() as usize;
+        let r1 = (r0 + 1).min(th - 1);
+        let fy = ((v - r0 as f32) * 256.0) as u32;
+        let (row0, row1) = (&src[r0 * tw * 4..(r0 + 1) * tw * 4], &src[r1 * tw * 4..(r1 + 1) * tw * 4]);
+        for (i, &(a, b, fx)) in cols.iter().enumerate() {
+            let px = x0 + i;
+            let c = (cov[py * cw + px] as u32 * alpha) >> 8; // 0..=255
+            if c == 0 {
+                continue;
+            }
+            let o = (py * cw + px) * 4;
+            for k in 0..3 {
+                let top = row0[a + k] as u32 * (256 - fx) + row0[b + k] as u32 * fx;
+                let bot = row1[a + k] as u32 * (256 - fx) + row1[b + k] as u32 * fx;
+                let s = (top * (256 - fy) + bot * fy) >> 16;
+                dst[o + k] = ((s * c + dst[o + k] as u32 * (255 - c) + 127) / 255) as u8;
+            }
+            dst[o + 3] = (c + (dst[o + 3] as u32 * (255 - c) + 127) / 255).min(255) as u8;
+        }
     }
 }
 
