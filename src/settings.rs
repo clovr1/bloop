@@ -80,7 +80,7 @@ impl Default for Settings {
             hide_when_player_front: true,
             notifications: true,
             use_bubble: true,
-            card_secs: 5,
+            card_secs: 3,
             lyrics_button: true,
             lyrics_anim: 0,
             maximized: MaxMode::Notch,
