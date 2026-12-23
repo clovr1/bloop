@@ -38,11 +38,22 @@ pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
         let pp = PixmapPaint { opacity: (op * a).clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
         pm.draw_pixmap(0, 0, small.as_ref(), &pp, ts, None);
     }
-    // darker, so that the white words and buttons stay easy to read on a bright cover
-    if let Some(full) = Rect::from_xywh(0.0, 0.0, w, h) {
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(0, 0, 0, (100.0 * a) as u8);
-        pm.fill_rect(full, &paint, Transform::identity(), None);
+    // A white cover would make the island a pale grey and a grey one a muddy one: the picture is brought to a depth that white words and
+    // buttons read well on (the brightest it gets is a mid-dark tone), and its colours are made fuller. The picture is tiny, so this is cheap.
+    for px in pm.data_mut().chunks_exact_mut(4) {
+        let (r, g, b) = (px[0] as f32, px[1] as f32, px[2] as f32);
+        let lum = 0.3 * r + 0.59 * g + 0.11 * b;
+        // (grey and white parts go nearly black: a grey island looks like dirty plastic; the coloured parts keep their colour)
+        let mx = r.max(g).max(b).max(1.0);
+        let sat = ((mx - r.min(g).min(b)) / mx).clamp(0.0, 1.0);
+        let cap = 40.0 + 56.0 * (sat * 2.0).min(1.0);
+        let k = if lum > cap { cap / lum } else { 1.0 };
+        let l = lum * k;
+        let full = 1.55; // more colour
+        for (i, c) in [r, g, b].into_iter().enumerate() {
+            let v = l + (c * k - l) * full;
+            px[i] = v.clamp(0.0, 255.0) as u8;
+        }
     }
 }
 

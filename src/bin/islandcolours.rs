@@ -7,6 +7,7 @@ use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 fn main() {
     let out = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     // (the looks of the island, by number)
+    let light = std::env::args().nth(2).as_deref() == Some("light");
     let looks: [u8; 5] = [0, 5, 2, 3, 4];
     let mut sheet = Pixmap::new(470 * 3, 290 * 2).unwrap();
     sheet.fill(Color::from_rgba8(60, 70, 90, 255));
@@ -21,7 +22,7 @@ fn main() {
         for y in 0..ch {
             for x in 0..cw {
                 let i = ((y * cw + x) * 4) as usize;
-                let (mut r, mut g, mut b) = (10.0 + y as f32 * 0.2, 40.0 + y as f32 * 0.3, 90.0 - y as f32 * 0.3);
+                let (mut r, mut g, mut b) = if light { (236.0, 232.0, 228.0) } else { (10.0 + y as f32 * 0.2, 40.0 + y as f32 * 0.3, 90.0 - y as f32 * 0.3) };
                 if (24..72).contains(&x) && (8..30).contains(&y) {
                     (r, g, b) = (190.0, 190.0, 175.0);
                 }

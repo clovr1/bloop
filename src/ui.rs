@@ -300,6 +300,8 @@ pub struct Ui {
     /// the cover shrunk to a few pixels (the look "Cover" blurs it over the island), and when it arrived
     art_small: Option<Pixmap>,
     art_since: f32,
+    /// whether the player hung from the top edge when it was opened (it keeps that while it is open)
+    open_attached: Option<bool>,
     /// colour of the equalizer, taken from the cover
     accent: [u8; 3],
     /// the three colours of the island's body now (they move to the look's colours a little at a time)
@@ -562,6 +564,7 @@ impl Ui {
             art: None,
             art_small: None,
             art_since: 0.0,
+            open_attached: None,
             accent: [255, 255, 255],
             pal_c: [[0.0; 3]; 3],
             wall: Pixmap::new(crate::wallpaper::TEX_W, crate::wallpaper::TEX_H).expect("pixmap"),
@@ -1322,6 +1325,17 @@ impl Ui {
 
     /// The island hangs from the top edge (flat top, no gap) instead of floating: used under a maximized window.
     fn attached(&self) -> bool {
+        // (an open player keeps the shape it was opened in: it must not change under the hands of someone using it when another window is
+        // maximized or restored; it follows the window again when it closes)
+        if self.mode() == Mode::Open {
+            if let Some(v) = self.open_attached {
+                return v;
+            }
+        }
+        self.attached_now()
+    }
+
+    fn attached_now(&self) -> bool {
         self.cfg.maximized == MaxMode::Notch && self.mx() && !self.fs() && !self.env.peek
     }
 
@@ -1578,6 +1592,11 @@ impl Ui {
             self.open_clock = 0.0;
         } else if open_now {
             self.open_clock += dt * self.speed;
+        }
+        if open_now && !self.was_open {
+            self.open_attached = Some(self.attached_now());
+        } else if !open_now {
+            self.open_attached = None;
         }
         self.was_open = open_now;
         if self.bubble_exit.is_some() && self.bubble_k.x <= 0.02 {
