@@ -1323,6 +1323,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                         }
                     } else {
                         a.ui.wheel(notches);
+                        a.apply_volume_request();
                     }
                     a.present();
                     a.kick();

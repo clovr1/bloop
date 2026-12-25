@@ -2923,6 +2923,16 @@ impl Ui {
 
     /// Mouse wheel over the lyrics: scroll by hand (the lyrics stop following the song for a few seconds).
     pub fn wheel(&mut self, notches: f32) {
+        // (over the volume slider of the player the wheel is the volume: 5 % a notch)
+        if notches != 0.0 && self.mode() == Mode::Open && self.has_vol() && self.page_k.x < 0.05 && !self.shelf_view {
+            if let Some((cx, cy)) = self.cursor {
+                if matches!(self.hit(cx, cy), Hit::Volume(_)) {
+                    self.vol = (self.vol + notches * 0.05).clamp(0.0, 1.0);
+                    self.vol_req = Some(self.vol);
+                    return;
+                }
+            }
+        }
         // (the open island has two pages: the wheel turns from one to the other; the lyrics keep the wheel for scrolling)
         if self.mode() == Mode::Open && self.page_count() > 1 && !self.lyr_view() && notches != 0.0 {
             self.page_step(if notches < 0.0 { 1 } else { -1 });
