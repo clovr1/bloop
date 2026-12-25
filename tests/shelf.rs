@@ -1,0 +1,175 @@
+//! The file shelf: files dragged onto the island stay there; the island opens into the shelf, files can be opened, removed and taken out.
+use island::settings::Settings;
+use island::ui::{Hit, MediaInfo, Mode, Ui, TOP, W};
+
+fn calm(s: &Settings) -> Ui {
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(s);
+    for _ in 0..60 {
+        ui.tick(1.0 / 60.0);
+    }
+    ui
+}
+
+fn secs(ui: &mut Ui, s: f32) {
+    for _ in 0..(s * 60.0) as i32 {
+        ui.tick(1.0 / 60.0);
+    }
+}
+
+fn shot(ui: &mut Ui, name: &str) {
+    if let Ok(dir) = std::env::var("VOLPNG") {
+        let _ = ui.render().save_png(format!("{dir}/{name}.png"));
+    }
+}
+
+fn files() -> Vec<String> {
+    ["C:\\Users\\me\\Documents\\Report 2026.pdf", "C:\\Users\\me\\Pictures\\holiday.jpg", "D:\\work\\build.zip", "C:\\a very long name for a file that goes on and on.docx", "notes.txt"].iter().map(|s| s.to_string()).collect()
+}
+
+fn playing(ui: &mut Ui) {
+    ui.set_media(MediaInfo { active: true, title: "Song".into(), artist: "Artist".into(), playing: true, pos: 5.0, dur: 200.0 });
+    secs(ui, 1.5);
+}
+
+#[test]
+fn files_over_the_island_open_the_shelf_and_a_drop_keeps_them() {
+    let mut ui = calm(&Settings::default());
+    assert_eq!(ui.mode(), Mode::Idle);
+    ui.shelf_drag(true);
+    secs(&mut ui, 1.0);
+    assert_eq!(ui.mode(), Mode::Open, "the island opens for the files");
+    assert!(ui.shelf_showing());
+    shot(&mut ui, "shelf_empty_drag");
+    assert_eq!(ui.shelf_add(files()), 5);
+    ui.shelf_drag(false);
+    secs(&mut ui, 1.0);
+    // it stays a moment after the drop, to show what happened, then goes
+    assert_eq!(ui.mode(), Mode::Open);
+    shot(&mut ui, "shelf_five");
+    secs(&mut ui, 3.0);
+    assert_ne!(ui.mode(), Mode::Open);
+    assert_eq!(ui.shelf_items().len(), 5);
+    // the same file twice is one
+    assert_eq!(ui.shelf_add(vec!["notes.txt".into(), "NOTES.TXT".into()]), 0);
+    // only the newest eight stay
+    ui.shelf_add((0..12).map(|i| format!("C:\\x\\f{i}.txt")).collect());
+    assert_eq!(ui.shelf_items().len(), 8);
+    assert_eq!(ui.shelf_items().last().unwrap().name, "f11.txt");
+}
+
+#[test]
+fn what_is_on_the_shelf_can_be_opened_removed_and_cleared() {
+    let mut ui = calm(&Settings::default());
+    ui.shelf_add(files());
+    ui.shelf_open_now();
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.0);
+    assert!(ui.shelf_showing());
+    let r = ui.rect_px();
+    // the first file: its left top is at (18, 54) inside the island
+    let at = |dx: f32, dy: f32| (r.0 + dx, r.1 + dy);
+    let (x, y) = at(18.0 + 40.0, 54.0 + 50.0);
+    assert_eq!(ui.hit(x, y), Hit::ShelfItem(0));
+    let (x, y) = at(18.0 + 88.0 + 40.0, 54.0 + 50.0);
+    assert_eq!(ui.hit(x, y), Hit::ShelfItem(1));
+    let (x, y) = at(18.0 + 3.0 * 88.0 + 40.0, 54.0 + 50.0);
+    assert_eq!(ui.hit(x, y), Hit::ShelfItem(3), "the fourth is the last of the first row");
+    let (x, y) = at(18.0 + 40.0, 54.0 + 84.0 + 50.0);
+    assert_eq!(ui.hit(x, y), Hit::ShelfItem(4), "the fifth starts the second row");
+}
+
+#[test]
+fn clicks_and_presses() {
+    let mut ui = calm(&Settings::default());
+    ui.shelf_add(files());
+    ui.shelf_open_now();
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.0);
+    let r = ui.rect_px();
+    let p = |dx: f32, dy: f32| (r.0 + dx, r.1 + dy);
+    // pressing a file: it is what a drag would take out
+    let (x, y) = p(18.0 + 40.0, 54.0 + 50.0);
+    assert_eq!(ui.mouse_down(x, y), Hit::ShelfItem(0));
+    assert_eq!(ui.pressed_shelf_item(), Some(0));
+    ui.cancel_press();
+    assert_eq!(ui.pressed_shelf_item(), None);
+    // a click on the little x takes it off
+    let (x, y) = p(18.0 + 80.0 - 10.0, 54.0 + 10.0);
+    ui.mouse_down(x, y);
+    assert_eq!(ui.mouse_up(x, y), Hit::ShelfRemove(0));
+    ui.shelf_remove(0);
+    assert_eq!(ui.shelf_items().len(), 4);
+    // Clear and Back are in the header
+    let w = r.2;
+    let (x, y) = p(w - 90.0, 30.0);
+    ui.mouse_down(x, y);
+    assert_eq!(ui.mouse_up(x, y), Hit::ShelfClear);
+    ui.shelf_clear();
+    assert!(ui.shelf_items().is_empty());
+    let (x, y) = p(w - 30.0, 30.0);
+    ui.mouse_down(x, y);
+    assert_eq!(ui.mouse_up(x, y), Hit::ShelfBack);
+    ui.shelf_back();
+    assert!(!ui.shelf_showing());
+}
+
+#[test]
+fn the_player_and_the_home_view_lead_to_the_shelf_and_it_is_kept() {
+    let mut ui = calm(&Settings::default());
+    // nothing on the shelf: no button
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.0);
+    shot(&mut ui, "home_without_shelf");
+    let r = ui.rect_px();
+    assert_ne!(ui.hit(r.0 + r.2 - 100.0, r.1 + 24.0), Hit::ShelfTray);
+    ui.set_cursor(None);
+    secs(&mut ui, 1.0);
+    ui.shelf_add(files());
+    ui.shelf_drag(false);
+    secs(&mut ui, 4.0);
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.0);
+    assert_eq!(ui.mode(), Mode::Open);
+    assert!(!ui.shelf_showing(), "hovering opens the home view, as before");
+    shot(&mut ui, "home_with_shelf");
+    let r = ui.rect_px();
+    let (x, y) = (r.0 + (r.2 - 80.0) / 2.0 + 30.0, r.1 + 95.0); // (no messages: the button is below "All quiet")
+    assert_eq!(ui.hit(x, y), Hit::ShelfTray);
+    // with music playing it is a round button in the corner of the player
+    let mut ui = calm(&Settings::default());
+    playing(&mut ui);
+    ui.shelf_add(files());
+    secs(&mut ui, 4.0);
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.2);
+    assert_eq!(ui.mode(), Mode::Open);
+    assert!(!ui.shelf_showing());
+    shot(&mut ui, "player_with_shelf");
+    let r = ui.rect_px();
+    assert_eq!(ui.hit(r.0 + 38.0, r.1 + 145.0), Hit::ShelfTray);
+    ui.shelf_open_now();
+    secs(&mut ui, 1.0);
+    assert!(ui.shelf_showing());
+    shot(&mut ui, "shelf_over_music");
+    // what is kept comes back
+    let text = ui.take_shelf().expect("it changed");
+    assert_eq!(text.lines().count(), 5);
+    assert!(ui.take_shelf().is_none());
+    let mut other = calm(&Settings::default());
+    other.set_shelf(&text);
+    assert_eq!(other.shelf_items().len(), 5);
+    assert!(other.take_shelf().is_none(), "what is put back is not a change");
+    assert_eq!(other.shelf_items()[0].ext, "pdf");
+}
+
+#[test]
+fn it_can_be_switched_off() {
+    let mut s = Settings::default();
+    s.shelf = false;
+    let mut ui = calm(&s);
+    ui.shelf_drag(true);
+    secs(&mut ui, 1.0);
+    assert_ne!(ui.mode(), Mode::Open);
+    assert_eq!(ui.shelf_add(files()), 0);
+}

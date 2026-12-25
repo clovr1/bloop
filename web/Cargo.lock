@@ -265,6 +265,7 @@ dependencies = [
  "sha2",
  "tiny-skia",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

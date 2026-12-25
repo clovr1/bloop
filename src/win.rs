@@ -209,6 +209,39 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
 }
 
+thread_local! {
+    /// where the mouse went down on a file of the shelf (window pixels): moving away from it starts a drag out
+    static SHELF_DOWN: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Is the file shelf switched on? (asked by the drop target)
+pub fn shelf_enabled() -> bool {
+    with_app(|a| a.settings.shelf).unwrap_or(true)
+}
+
+/// Files are being dragged over the island (or have left it).
+pub fn shelf_drag(over: bool) {
+    with_app(|a| {
+        a.ui.shelf_drag(over);
+        a.present();
+        a.kick();
+    });
+}
+
+/// Files were dropped on the island: keep them.
+pub fn shelf_dropped(paths: Vec<String>) {
+    with_app(|a| {
+        a.ui.shelf_drag(false);
+        if !paths.is_empty() {
+            log(&format!("shelf: {} file(s) dropped", paths.len()));
+            a.ui.shelf_add(paths);
+            a.save_shelf();
+        }
+        a.present();
+        a.kick();
+    });
+}
+
 impl App {
     fn present(&mut self) {
         // sound effects the island wants to make
@@ -525,11 +558,20 @@ impl App {
     }
 
     /// The mouse went down. Buttons press in; a drag on the progress bar starts here.
+    /// Keep the shelf in its file when it changed.
+    fn save_shelf(&mut self) {
+        if let Some(text) = self.ui.take_shelf() {
+            crate::shelf_win::save(&text);
+        }
+    }
+
     fn on_down(&mut self, x: f32, y: f32) {
         unsafe {
             SetCapture(self.hwnd);
         }
         self.ui.mouse_down(x, y);
+        // (a file of the shelf: moving the mouse away from here, button down, takes it out)
+        SHELF_DOWN.with(|d| d.set(if self.ui.pressed_shelf_item().is_some() { Some((x, y)) } else { None }));
         self.apply_volume_request();
         self.present();
         self.kick();
@@ -558,7 +600,29 @@ impl App {
         unsafe {
             let _ = ReleaseCapture();
         }
-        match self.ui.mouse_up(x, y) {
+        SHELF_DOWN.with(|d| d.set(None));
+        let up = self.ui.mouse_up(x, y);
+        match up {
+            Hit::ShelfItem(i) => {
+                if let Some(p) = self.ui.shelf_items().get(i).map(|it| it.path.clone()) {
+                    crate::shelf_win::open_path(&p);
+                }
+            }
+            Hit::ShelfRemove(i) => {
+                self.ui.shelf_remove(i);
+                self.save_shelf();
+            }
+            Hit::ShelfClear => {
+                self.ui.shelf_clear();
+                self.save_shelf();
+            }
+            Hit::ShelfBack => self.ui.shelf_back(),
+            Hit::ShelfTray => {
+                // (a file that is gone is forgotten when the shelf opens)
+                self.ui.shelf_prune();
+                self.save_shelf();
+                self.ui.shelf_open_now();
+            }
             // a long message unfolds on the first click; the next click (or a short message) opens the app
             Hit::Card(_) if self.ui.card_click() => {}
             Hit::Card(aumid) => {
@@ -1165,6 +1229,32 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     a.apply_volume_request();
                     a.kick();
                 });
+                // a file of the shelf was pressed and the mouse has moved away from it: it goes out with the usual Windows drag
+                if wp.0 & 0x0001 != 0 {
+                    if let Some((dx, dy)) = SHELF_DOWN.with(|d| d.get()) {
+                        let (x, y) = xy(lp);
+                        if (x - dx).abs() > 6.0 || (y - dy).abs() > 6.0 {
+                            SHELF_DOWN.with(|d| d.set(None));
+                            let path = with_app(|a| a.ui.pressed_shelf_item().and_then(|i| a.ui.shelf_items().get(i).map(|it| it.path.clone()))).flatten();
+                            if let Some(path) = path {
+                                let _ = ReleaseCapture();
+                                // (the drag runs its own loop until the button goes up: nothing of ours may be borrowed meanwhile)
+                                let dropped = crate::shelf_win::drag_out(&path);
+                                with_app(|a| {
+                                    a.ui.cancel_press();
+                                    if dropped {
+                                        if let Some(i) = a.ui.shelf_items().iter().position(|it| it.path == path) {
+                                            a.ui.shelf_remove(i);
+                                        }
+                                        a.save_shelf();
+                                    }
+                                    a.present();
+                                    a.kick();
+                                });
+                            }
+                        }
+                    }
+                }
                 return LRESULT(0);
             }
             WM_CLIPBOARDUPDATE => {
@@ -1345,6 +1435,8 @@ pub fn run() {
         ui.set_settings(&settings);
         ui.set_lyric_offsets(&load_lyric_offsets());
         ui.set_seen_apps(&load_seen_apps());
+        ui.set_shelf(&crate::shelf_win::load());
+        ui.shelf_prune();
         let (pw, ph) = ui.size_px();
         let (pw, ph) = (pw as i32, ph as i32);
         let sw = GetSystemMetrics(SM_CXSCREEN);
@@ -1400,6 +1492,7 @@ pub fn run() {
         });
         with_app(|a| a.present());
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        crate::shelf_win::register(hwnd);
         media::start(hwnd.0 as isize, shared.clone());
         notify::start(hwnd.0 as isize, shared.clone());
         crate::watch::start(hwnd.0 as isize, shared.clone());

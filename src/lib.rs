@@ -32,6 +32,8 @@ pub mod volume;
 #[cfg(windows)]
 pub mod settings_win;
 #[cfg(windows)]
+pub mod shelf_win;
+#[cfg(windows)]
 pub mod update;
 #[cfg(windows)]
 pub mod notify;

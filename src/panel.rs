@@ -55,6 +55,8 @@ pub enum Id {
     Speed,
     /// how deep or light the Cover look is
     CoverLight,
+    /// the file shelf on or off
+    Shelf,
     CheckUpd,
     CheckNow,
     Reset,
@@ -120,7 +122,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
-        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
+        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
@@ -662,6 +664,7 @@ impl Panel {
                 Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Become a slim notch", "Hide (move the mouse to the top edge to bring it back)", "Do nothing"]),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
                 Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
+                Row::Toggle(Id::Shelf, "File shelf", "Drag files onto the island to keep them there, and drag them out again later into a folder, a mail or a chat. Nothing is copied: the shelf only remembers where they are", s.shelf),
             ],
             4 => vec![
                 Row::Toggle(Id::Sounds, "Sound effects", "Soft sounds for notifications, status pills and the play, pause and skip buttons (hovering is silent)", s.sounds),
@@ -1977,6 +1980,7 @@ impl Panel {
             Id::Sounds => s.sounds = !s.sounds,
             Id::PlayerVolume => s.player_volume = !s.player_volume,
             Id::VolumePill => s.volume_pill = !s.volume_pill,
+            Id::Shelf => s.shelf = !s.shelf,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,
             Id::AppRule(i) => {

@@ -229,6 +229,25 @@ struct Bubble {
     hover: f32,
 }
 
+/// A file or folder on the shelf.
+#[derive(Clone, PartialEq, Debug)]
+pub struct ShelfItem {
+    pub path: String,
+    pub name: String,
+    /// its extension in lower case ("" for none and for folders)
+    pub ext: String,
+    pub dir: bool,
+}
+
+/// How many the shelf holds, and where its places are (from the island's top left).
+const SHELF_MAX: usize = 8;
+const SHELF_X: f32 = 18.0;
+const SHELF_Y: f32 = 54.0;
+const SHELF_DX: f32 = 88.0;
+const SHELF_DY: f32 = 84.0;
+const SHELF_CW: f32 = 80.0;
+const SHELF_CH: f32 = 76.0;
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Hit {
     None,
@@ -253,6 +272,12 @@ pub enum Hit {
     HomeRow(usize),
     /// "Clear" in the home view
     HomeClear,
+    /// the shelf: a file (click to open it, drag to take it out), its small x, "Clear", "Back", and the button that leads to it
+    ShelfItem(usize),
+    ShelfRemove(usize),
+    ShelfClear,
+    ShelfBack,
+    ShelfTray,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -380,6 +405,13 @@ pub struct Ui {
     /// the programs that have sent a notification (for the list of rules in Settings), and whether it changed since it was last kept
     seen_apps: Vec<String>,
     seen_dirty: bool,
+    /// the file shelf: what is on it, whether it changed (to keep it), whether files are being dragged over the island,
+    /// whether the open island shows it, and how long it stays after a drop
+    shelf: Vec<ShelfItem>,
+    shelf_dirty: bool,
+    shelf_dragging: bool,
+    shelf_view: bool,
+    shelf_hold: f32,
     /// the bar heights of the sound that plays (from the sound card), and when they last came
     eq_live: Option<[f32; 7]>,
     eq_live_at: f32,
@@ -627,6 +659,11 @@ impl Ui {
             lyr_song_off: HashMap::new(),
             seen_apps: Vec::new(),
             seen_dirty: false,
+            shelf: Vec::new(),
+            shelf_dirty: false,
+            shelf_dragging: false,
+            shelf_view: false,
+            shelf_hold: 0.0,
             eq_live: None,
             eq_live_at: -100.0,
             lyr_nudge_at: -100.0,
@@ -1042,6 +1079,174 @@ impl Ui {
         self.open_block = true;
         self.retarget();
         aumid
+    }
+
+
+    // ---------- the file shelf ----------
+
+    /// Keep these files (or folders) on the shelf (the newest eight stay). Returns how many were new.
+    pub fn shelf_add(&mut self, paths: Vec<String>) -> usize {
+        if !self.cfg.shelf {
+            return 0;
+        }
+        let mut added = 0;
+        for p in paths {
+            let p = p.trim().to_string();
+            if p.is_empty() || self.shelf.iter().any(|i| i.path.eq_ignore_ascii_case(&p)) {
+                continue;
+            }
+            let name = p.rsplit(['\\', '/']).find(|s| !s.is_empty()).unwrap_or(&p).to_string();
+            let dir = std::path::Path::new(&p).is_dir();
+            let ext = if dir { String::new() } else { name.rsplit_once('.').filter(|(a, _)| !a.is_empty()).map(|(_, e)| e.to_lowercase()).unwrap_or_default() };
+            self.shelf.push(ShelfItem { path: p, name, ext, dir });
+            added += 1;
+        }
+        while self.shelf.len() > SHELF_MAX {
+            self.shelf.remove(0);
+        }
+        if added > 0 {
+            self.shelf_dirty = true;
+            self.shelf_hold = 3.0;
+            self.retarget();
+        }
+        added
+    }
+
+    pub fn shelf_remove(&mut self, i: usize) {
+        if i < self.shelf.len() {
+            self.shelf.remove(i);
+            self.shelf_dirty = true;
+            self.retarget();
+        }
+    }
+
+    pub fn shelf_clear(&mut self) {
+        if !self.shelf.is_empty() {
+            self.shelf.clear();
+            self.shelf_dirty = true;
+            self.retarget();
+        }
+    }
+
+    pub fn shelf_items(&self) -> &[ShelfItem] {
+        &self.shelf
+    }
+
+    /// Forget what is not there any more (a file that was moved or deleted); returns true if something went.
+    pub fn shelf_prune(&mut self) -> bool {
+        let before = self.shelf.len();
+        self.shelf.retain(|i| std::path::Path::new(&i.path).exists());
+        let gone = self.shelf.len() != before;
+        if gone {
+            self.shelf_dirty = true;
+            self.retarget();
+        }
+        gone
+    }
+
+    /// The shelf as the text that is kept in a file (one path a line), when it changed since the last time.
+    pub fn take_shelf(&mut self) -> Option<String> {
+        if !std::mem::take(&mut self.shelf_dirty) {
+            return None;
+        }
+        Some(self.shelf.iter().map(|i| i.path.as_str()).collect::<Vec<_>>().join("\n"))
+    }
+
+    /// Put back what was kept (at start).
+    pub fn set_shelf(&mut self, text: &str) {
+        self.shelf.clear();
+        self.shelf_dirty = false;
+        let keep = self.cfg.shelf;
+        self.cfg.shelf = true;
+        self.shelf_add(text.lines().map(|l| l.to_string()).collect());
+        self.cfg.shelf = keep;
+        self.shelf_dirty = false;
+        self.shelf_hold = 0.0;
+    }
+
+    /// Files are being dragged over the island (or no longer): it opens into the shelf.
+    pub fn shelf_drag(&mut self, over: bool) {
+        if over && !self.cfg.shelf {
+            return;
+        }
+        if over && !self.shelf_dragging {
+            self.shelf_view = true;
+        }
+        self.shelf_dragging = over;
+    }
+
+    /// Is the shelf what the open island shows?
+    pub fn shelf_showing(&self) -> bool {
+        self.shelf_view && self.mode() == Mode::Open
+    }
+
+    pub fn shelf_open_now(&mut self) {
+        self.shelf_view = true;
+        self.retarget();
+    }
+
+    pub fn shelf_back(&mut self) {
+        self.shelf_view = false;
+        self.shelf_hold = 0.0;
+        self.retarget();
+    }
+
+    /// The shelf's file the mouse went down on (to drag it out, or None).
+    pub fn pressed_shelf_item(&self) -> Option<usize> {
+        match self.down {
+            Some(Hit::ShelfItem(i)) if i < self.shelf.len() => Some(i),
+            _ => None,
+        }
+    }
+
+    /// A drag took the mouse away: the press is over (no click follows).
+    pub fn cancel_press(&mut self) {
+        self.down = None;
+        self.press_pill.go(0.0, self.t, 0.2, 0.0, SPRING);
+    }
+
+    fn shelf_visible(&self) -> bool {
+        self.cfg.shelf && !self.shelf.is_empty()
+    }
+
+    fn shelf_h(&self) -> f32 {
+        let n = self.shelf.len();
+        if n == 0 {
+            122.0
+        } else {
+            SHELF_Y + ((n + 3) / 4) as f32 * SHELF_DY + 6.0
+        }
+    }
+
+    /// Where the small "Shelf" button sits in the home view: (x, y, w, h) from the island's top left.
+    fn home_tray_rect(&self, w: f32) -> (f32, f32, f32, f32) {
+        if self.log.is_empty() {
+            ((w - 80.0) / 2.0, 84.0, 80.0, 22.0)
+        } else {
+            (w - 22.0 - 36.0 - 14.0 - 80.0, 13.0, 80.0, 22.0)
+        }
+    }
+
+    fn shelf_hit(&self, rx: f32, ry: f32, w: f32) -> Hit {
+        if ry < 46.0 {
+            if rx > w - 66.0 {
+                return Hit::ShelfBack;
+            }
+            if rx > w - 130.0 && !self.shelf.is_empty() {
+                return Hit::ShelfClear;
+            }
+            return Hit::Pill;
+        }
+        for i in 0..self.shelf.len().min(SHELF_MAX) {
+            let (cx, cy) = (SHELF_X + (i % 4) as f32 * SHELF_DX, SHELF_Y + (i / 4) as f32 * SHELF_DY);
+            if rx >= cx && rx < cx + SHELF_CW && ry >= cy && ry < cy + SHELF_CH {
+                if (rx - (cx + SHELF_CW - 10.0)).abs() <= 11.0 && (ry - (cy + 10.0)).abs() <= 11.0 {
+                    return Hit::ShelfRemove(i);
+                }
+                return Hit::ShelfItem(i);
+            }
+        }
+        Hit::Pill
     }
 
     pub fn clear_log(&mut self) {
@@ -1506,6 +1711,8 @@ impl Ui {
             Mode::Play if notch => (if self.lyric_line_active() && !self.line_text.is_empty() { self.notch_line_w } else { NOTCH_W }, 28.0, 0.0, 0.0, 17.0),
             Mode::Play if self.lyric_line_active() && !self.line_text.is_empty() => (self.line_w, 40.0, TOP, 20.0, 20.0),
             Mode::Play => (240.0, 40.0, TOP, 20.0, 20.0),
+            Mode::Open if self.shelf_view && hang => (380.0, self.shelf_h() + 10.0, 0.0, 0.0, 30.0),
+            Mode::Open if self.shelf_view => (380.0, self.shelf_h(), TOP, 36.0, 36.0),
             // under a maximized window the big island is an enlarged notch: it stays on the top edge
             Mode::Open if home && hang => (380.0, self.home_h() + 10.0, 0.0, 0.0, 30.0),
             Mode::Open if home => (380.0, self.home_h(), TOP, 36.0, 36.0),
@@ -1837,6 +2044,17 @@ impl Ui {
             if self.leave_acc >= 0.30 {
                 self.open = false;
             }
+        }
+        // the file shelf: files over the island, or just dropped, keep it open on the shelf
+        if self.shelf_hold > 0.0 {
+            self.shelf_hold -= dt;
+        }
+        if self.shelf_dragging || self.shelf_hold > 0.0 {
+            self.open = true;
+            self.leave_acc = 0.0;
+            self.shelf_view = true;
+        } else if !self.open && self.open_k.x < 0.02 {
+            self.shelf_view = false;
         }
         // (no sound for hovering: opening and closing the island is silent)
         self.open_prev = self.open;
@@ -2236,9 +2454,21 @@ impl Ui {
         if self.mode() == Mode::Play {
             return Hit::OpenSource;
         }
+        if self.mode() == Mode::Open && self.shelf_view {
+            if self.w.x > 340.0 {
+                return self.shelf_hit(x - r.0, y - r.1 - self.pad.x, r.2);
+            }
+            return Hit::Pill;
+        }
         if self.mode() == Mode::Open && !self.media.active {
             if self.w.x > 340.0 {
                 let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
+                if self.shelf_visible() {
+                    let (tx, ty, tw, th) = self.home_tray_rect(r.2);
+                    if rx >= tx && rx <= tx + tw && ry >= ty && ry <= ty + th {
+                        return Hit::ShelfTray;
+                    }
+                }
                 if self.clear_anim.is_some() {
                     return Hit::Pill;
                 }
@@ -2278,6 +2508,9 @@ impl Ui {
                     }
                 }
                 return Hit::Pill;
+            }
+            if self.shelf_visible() && near((38.0, l.play.1), 20.0) {
+                return Hit::ShelfTray;
             }
             if self.cfg.lyrics_button && near(l.lyr_btn, 24.0) {
                 return Hit::LyricsToggle;
@@ -2404,7 +2637,7 @@ impl Ui {
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear | Hit::ShelfBack | Hit::ShelfTray)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
@@ -2588,6 +2821,11 @@ impl Ui {
             let st = self.card.as_ref().and_then(|c| c.n.status.clone()).unwrap();
             let a = smooth((w - 200.0) / 60.0);
             self.draw_status(x0, y0, w, h, a, &st);
+            return;
+        }
+        if self.shelf_view && self.mode() == Mode::Open {
+            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0);
+            self.draw_shelf(x0, y0, w, h, a);
             return;
         }
         if !self.media.active && self.mode() == Mode::Open {
@@ -2936,6 +3174,136 @@ impl Ui {
     }
 
     /// The home view (nothing is playing): the date and the latest notifications.
+
+    /// The tray: three strokes that make a shallow box.
+    fn draw_tray_icon(&mut self, cx: f32, cy: f32, rgb: [u8; 3], a: f32) {
+        let s = self.scale;
+        gfx::fill_rrect(&mut self.pm, (cx - 7.5) * s, (cy - 4.0) * s, 2.0 * s, 9.0 * s, [1.0 * s; 4], rgb, a);
+        gfx::fill_rrect(&mut self.pm, (cx + 5.5) * s, (cy - 4.0) * s, 2.0 * s, 9.0 * s, [1.0 * s; 4], rgb, a);
+        gfx::fill_rrect(&mut self.pm, (cx - 7.5) * s, (cy + 3.0) * s, 15.0 * s, 2.0 * s, [1.0 * s; 4], rgb, a);
+        // (and a small arrow going in)
+        gfx::fill_rrect(&mut self.pm, (cx - 1.0) * s, (cy - 6.5) * s, 2.0 * s, 7.0 * s, [1.0 * s; 4], rgb, a);
+    }
+
+    /// The round button of the open player that leads to the shelf (with how many files it holds).
+    fn draw_tray_button(&mut self, cx: f32, cy: f32, a: f32, hover: bool) {
+        let s = self.scale;
+        let n = self.shelf.len();
+        gfx::fill_rrect(&mut self.pm, (cx - 17.0) * s, (cy - 17.0) * s, 34.0 * s, 34.0 * s, [17.0 * s; 4], self.surf[1], a * if hover { 1.0 } else { 0.8 });
+        self.draw_tray_icon(cx, cy + 0.5, WHITE, a);
+        let t = n.to_string();
+        let tw = self.fonts.measure(Weight::Semibold, &t, 10.0 * s) / s;
+        let bw = (tw + 8.0).max(14.0);
+        gfx::fill_rrect(&mut self.pm, (cx + 17.0 - bw + 2.0) * s, (cy - 19.0) * s, bw * s, 14.0 * s, [7.0 * s; 4], [255, 149, 0], a);
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (cx + 17.0 - bw + 2.0 + (bw - tw) / 2.0) * s, (cy - 8.6) * s, 10.0 * s, [20, 20, 22], a);
+    }
+
+    /// The small "Shelf 3" button of the home view.
+    fn draw_tray_pill(&mut self, x: f32, y: f32, a: f32, hover: bool) {
+        let s = self.scale;
+        let n = self.shelf.len();
+        gfx::fill_rrect(&mut self.pm, x * s, y * s, 80.0 * s, 22.0 * s, [11.0 * s; 4], self.surf[1], a * if hover { 1.0 } else { 0.8 });
+        self.draw_tray_icon(x + 15.0, y + 11.5, WHITE, a);
+        let t = format!("{n}");
+        self.fonts.draw(&mut self.pm, Weight::Semibold, "Shelf", (x + 28.0) * s, (y + 15.5) * s, 12.0 * s, WHITE, a);
+        let tw = self.fonts.measure(Weight::Semibold, &t, 11.5 * s) / s;
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x + 72.0 - tw) * s, (y + 15.5) * s, 11.5 * s, [255, 149, 0], a);
+    }
+
+    /// What colour a kind of file gets.
+    fn shelf_colour(it: &ShelfItem) -> [u8; 3] {
+        if it.dir {
+            return [255, 204, 0];
+        }
+        match it.ext.as_str() {
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "heic" | "avif" | "tif" | "tiff" => [48, 209, 88],
+            "pdf" | "doc" | "docx" | "txt" | "rtf" | "md" | "odt" | "pages" => [10, 132, 255],
+            "xls" | "xlsx" | "csv" | "ods" | "numbers" => [52, 199, 89],
+            "ppt" | "pptx" | "key" | "odp" => [255, 159, 10],
+            "zip" | "rar" | "7z" | "tar" | "gz" | "iso" => [255, 159, 10],
+            "mp3" | "wav" | "flac" | "m4a" | "ogg" | "mp4" | "mkv" | "mov" | "avi" | "webm" => [255, 69, 58],
+            "rs" | "py" | "js" | "ts" | "html" | "css" | "json" | "c" | "cpp" | "h" | "java" | "go" | "sh" | "bat" | "ps1" | "exe" | "msi" => [191, 90, 242],
+            _ => [142, 142, 147],
+        }
+    }
+
+    fn draw_shelf(&mut self, x0: f32, y0: f32, w: f32, h: f32, a: f32) {
+        let s = self.scale;
+        const GRAY: [u8; 3] = [142, 142, 147];
+        let _ = h;
+        let hover = self.cursor.map(|(cx, cy)| self.hit(cx, cy));
+        // header
+        self.fonts.draw(&mut self.pm, Weight::Semibold, "Shelf", (x0 + 22.0) * s, (y0 + 32.0) * s, 15.0 * s, WHITE, a);
+        let sw = self.fonts.measure(Weight::Semibold, "Shelf", 15.0 * s) / s;
+        let sub = match (self.shelf.len(), self.shelf_dragging) {
+            (_, true) => "Drop to keep".to_string(),
+            (0, _) => String::new(),
+            (1, _) => "1 file".to_string(),
+            (n, _) => format!("{n} files"),
+        };
+        self.fonts.draw(&mut self.pm, Weight::Regular, &sub, (x0 + 22.0 + sw + 8.0) * s, (y0 + 32.0) * s, 12.5 * s, if self.shelf_dragging { [255, 149, 0] } else { GRAY }, a);
+        let back_w = self.fonts.measure(Weight::Regular, "Back", 12.5 * s);
+        let back_hot = matches!(hover, Some(Hit::ShelfBack));
+        self.fonts.draw(&mut self.pm, Weight::Regular, "Back", (x0 + w - 22.0) * s - back_w, (y0 + 32.0) * s, 12.5 * s, if back_hot { WHITE } else { GRAY }, a);
+        if !self.shelf.is_empty() {
+            let cw = self.fonts.measure(Weight::Regular, "Clear", 12.5 * s);
+            let hot = matches!(hover, Some(Hit::ShelfClear));
+            self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0 - back_w / s * s - 16.0 * s) - cw, (y0 + 32.0) * s, 12.5 * s, if hot { WHITE } else { GRAY }, a);
+        }
+        if self.shelf.is_empty() {
+            let t = if self.shelf_dragging { "Drop them here" } else { "Nothing on the shelf" };
+            let tw = self.fonts.measure(Weight::Semibold, t, 15.0 * s);
+            self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + 72.0) * s, 15.0 * s, WHITE, a);
+            let u = "They stay here until you drag them out";
+            let uw = self.fonts.measure(Weight::Regular, u, 12.5 * s);
+            self.fonts.draw(&mut self.pm, Weight::Regular, u, (x0 + w / 2.0) * s - uw / 2.0, (y0 + 93.0) * s, 12.5 * s, GRAY, a);
+        }
+        let hov_i = match hover {
+            Some(Hit::ShelfItem(i)) | Some(Hit::ShelfRemove(i)) => Some(i),
+            _ => None,
+        };
+        for i in 0..self.shelf.len().min(SHELF_MAX) {
+            let (cx, cy) = (x0 + SHELF_X + (i % 4) as f32 * SHELF_DX, y0 + SHELF_Y + (i / 4) as f32 * SHELF_DY);
+            let it = self.shelf[i].clone();
+            let hot = hov_i == Some(i);
+            gfx::fill_rrect(&mut self.pm, cx * s, cy * s, SHELF_CW * s, SHELF_CH * s, [14.0 * s; 4], self.surf[if hot { 1 } else { 0 }], a);
+            // the page: its colour says what kind of file it is, the letters say which
+            let col = Self::shelf_colour(&it);
+            let (px, py, pw, ph) = (cx + SHELF_CW / 2.0 - 15.0, cy + 9.0, 30.0, 36.0);
+            if it.dir {
+                gfx::fill_rrect(&mut self.pm, px * s, (py + 3.0) * s, 14.0 * s, 8.0 * s, [3.0 * s; 4], col, a * 0.8);
+                gfx::fill_rrect(&mut self.pm, (px - 2.0) * s, (py + 8.0) * s, (pw + 4.0) * s, (ph - 10.0) * s, [6.0 * s; 4], col, a);
+            } else {
+                gfx::fill_rrect(&mut self.pm, px * s, py * s, pw * s, ph * s, [6.0 * s; 4], col, a);
+                let label: String = it.ext.chars().take(4).collect::<String>().to_uppercase();
+                let label = if label.is_empty() { "FILE".to_string() } else { label };
+                let px_size = if label.chars().count() > 3 { 9.0 } else { 10.5 };
+                let lw = self.fonts.measure(Weight::Semibold, &label, px_size * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &label, (px + pw / 2.0) * s - lw / 2.0, (py + ph / 2.0 + 3.6) * s, px_size * s, [255, 255, 255], a);
+            }
+            let name = self.fonts.fit(Weight::Regular, &it.name, 11.0 * s, (SHELF_CW - 12.0) * s);
+            let nw = self.fonts.measure(Weight::Regular, &name, 11.0 * s);
+            self.fonts.draw(&mut self.pm, Weight::Regular, &name, (cx + SHELF_CW / 2.0) * s - nw / 2.0, (cy + SHELF_CH - 11.0) * s, 11.0 * s, if hot { WHITE } else { [200, 200, 205] }, a);
+            if hot {
+                let on = matches!(hover, Some(Hit::ShelfRemove(_)));
+                gfx::fill_rrect(&mut self.pm, (cx + SHELF_CW - 18.0) * s, (cy + 2.0) * s, 16.0 * s, 16.0 * s, [8.0 * s; 4], if on { [255, 69, 58] } else { [99, 99, 102] }, a);
+                let xw = self.fonts.measure(Weight::Semibold, "x", 11.0 * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, "x", (cx + SHELF_CW - 10.0) * s - xw / 2.0, (cy + 13.2) * s, 11.0 * s, WHITE, a);
+            }
+        }
+        if self.shelf_dragging {
+            // a dashed line around the whole place: this is where it goes
+            if let Some(path) = gfx::rrect((x0 + 8.0) * s, (y0 + 42.0) * s, (w - 16.0) * s, (h - 50.0) * s, [18.0 * s; 4]) {
+                let mut p = tiny_skia::Paint::default();
+                p.set_color_rgba8(255, 149, 0, (a * 0.9 * 255.0) as u8);
+                p.anti_alias = true;
+                let mut st = tiny_skia::Stroke { width: 2.0 * s, ..Default::default() };
+                st.dash = tiny_skia::StrokeDash::new(vec![7.0 * s, 6.0 * s], 0.0);
+                self.pm.stroke_path(&path, &p, &st, Transform::identity(), None);
+            }
+        }
+    }
+
     fn draw_home(&mut self, x0: f32, y0: f32, w: f32, h: f32, a: f32) {
         let s = self.scale;
         const GRAY: [u8; 3] = [142, 142, 147];
@@ -2953,6 +3321,11 @@ impl Ui {
             let sub = self.fonts.fit(Weight::Regular, &sub, 12.5 * s, (w - 36.0) * s);
             let sw = self.fonts.measure(Weight::Regular, &sub, 12.5 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, &sub, (x0 + w / 2.0) * s - sw / 2.0, (y0 + 73.0) * s, 12.5 * s, GRAY, a);
+            if self.shelf_visible() {
+                let (tx, ty, _, _) = self.home_tray_rect(w);
+                let hot = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::ShelfTray)).unwrap_or(false);
+                self.draw_tray_pill(x0 + tx, y0 + ty, a, hot);
+            }
             return;
         }
         // header: the date on the left, "Clear" on the right
@@ -2963,6 +3336,11 @@ impl Ui {
         // while the list leaves, the word "Clear" fades with it
         let clear_a = a * (1.0 - self.clear_progress(0));
         self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if clear_hover { WHITE } else { GRAY }, clear_a);
+        if self.shelf_visible() {
+            let (tx, ty, _, _) = self.home_tray_rect(w);
+            let hot = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::ShelfTray)).unwrap_or(false);
+            self.draw_tray_pill(x0 + tx, y0 + ty, a * (1.0 - self.clear_progress(0)), hot);
+        }
         let hov_row = self.cursor.and_then(|(cx, cy)| if let Hit::HomeRow(i) = self.hit(cx, cy) { Some(i) } else { None });
         for i in 0..rows {
             // a row being cleared swipes to the right, faster and faster, and fades; the island's edge cuts it off
@@ -3047,6 +3425,12 @@ impl Ui {
             let c = 1.9;
             1.0 + (c + 1.0) * (u - 1.0).powi(3) + c * (u - 1.0).powi(2)
         };
+        // the button that leads to the file shelf (on the left of the controls, where the lyrics button is on the right)
+        if self.shelf_visible() && k < 0.5 {
+            let ar = a * clamp01((0.5 - k) / 0.5) * reach(lay.play.1 + 14.0) * ease(0.3, 0.4);
+            let hot = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::ShelfTray)).unwrap_or(false);
+            self.draw_tray_button(x0 + 38.0, y0 + lay.play.1 + dy, ar, hot);
+        }
         let left = x0 + lerp(104.0, 82.0, k);
         let max_w = (x0 + w - 26.0 - 44.0) - left;
         let (tpx, apx) = (lerp(17.0, 14.5, k), lerp(15.0, 12.0, k));
