@@ -52,3 +52,26 @@ fn the_wheel_elsewhere_turns_the_page() {
     assert!(ui.take_volume_request().is_none());
     assert_eq!(ui.page_target(), 1);
 }
+
+#[test]
+fn the_speaker_mutes_and_unmutes() {
+    let mut ui = open();
+    let r = ui.rect_px();
+    let mut spot = None;
+    'f: for y in (r.1 as i32..(r.1 + r.3) as i32).step_by(2) {
+        for x in (r.0 as i32..(r.0 + r.2) as i32).step_by(2) {
+            if ui.hit(x as f32, y as f32) == Hit::Mute {
+                spot = Some((x as f32, y as f32));
+                break 'f;
+            }
+        }
+    }
+    let (x, y) = spot.expect("the speaker can be pressed");
+    ui.mouse_down(x, y);
+    assert_eq!(ui.mouse_up(x, y), Hit::Mute);
+    assert_eq!(ui.take_volume_request(), Some(0.0));
+    ui.mouse_down(x, y);
+    ui.mouse_up(x, y);
+    let back = ui.take_volume_request().expect("and back");
+    assert!((back - 0.5).abs() < 0.001, "{back}");
+}

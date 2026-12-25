@@ -693,7 +693,7 @@ impl App {
             Hit::HomeClear => self.ui.clear_log(),
             Hit::HomePin(i) => self.ui.toggle_pin(i),
             Hit::SleepToggle => self.ui.cycle_sleep(),
-            Hit::Volume(_) => self.apply_volume_request(),
+            Hit::Volume(_) | Hit::Mute => self.apply_volume_request(),
             Hit::LyricsToggle => {
                 self.ui.toggle_lyrics();
                 self.start_lyrics_lookup();

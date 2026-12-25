@@ -293,6 +293,8 @@ pub enum Hit {
     SleepToggle,
     /// the time at the right end of the progress bar: click for the time that is left, or the length of the song
     TimeToggle,
+    /// the speaker icon beside the volume slider: mute / unmute
+    Mute,
     /// the pager at the bottom of the open island: a dot (that page), and the round arrows (one page back / on)
     Page(usize),
     PagePrev,
@@ -518,6 +520,7 @@ pub struct Ui {
     vol_drag: Option<f32>,
     vol_req: Option<f32>,
     time_total: bool,
+    vol_before_mute: f32,
     sounds: Vec<Sound>,
     open_prev: bool,
     ghost: Option<Ghost>,
@@ -763,6 +766,7 @@ impl Ui {
             vol_drag: None,
             vol_req: None,
             time_total: false,
+            vol_before_mute: 0.5,
             sounds: Vec::new(),
             open_prev: false,
             ghost: None,
@@ -2853,6 +2857,9 @@ impl Ui {
                 }
             }
             if let Some((vx, vy, vw)) = l.vol {
+                if (ry - vy).abs() <= 12.0 && (rx - (vx - 16.0)).abs() <= 11.0 {
+                    return Hit::Mute;
+                }
                 if (ry - vy).abs() <= 12.0 && rx >= vx - 22.0 && rx <= vx + vw + 8.0 {
                     return Hit::Volume(clamp01((rx - vx) / vw));
                 }
@@ -2966,6 +2973,16 @@ impl Ui {
         if res == Hit::TimeToggle {
             self.time_total = !self.time_total;
         }
+        if res == Hit::Mute {
+            // (the speaker: sound off, and back to what it was)
+            if self.vol > 0.01 {
+                self.vol_before_mute = self.vol;
+                self.vol = 0.0;
+            } else {
+                self.vol = self.vol_before_mute.max(0.25);
+            }
+            self.vol_req = Some(self.vol);
+        }
         // ("click to open": a click on the closed island opens it, and does nothing else)
         if self.cfg.click_open && !self.open && self.mode() != Mode::Open && self.card.is_none() && matches!(res, Hit::Pill | Hit::OpenSource) {
             self.click_open = true;
@@ -2982,7 +2999,7 @@ impl Ui {
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::TimeToggle | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::TimeToggle | Hit::Mute | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
