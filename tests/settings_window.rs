@@ -71,6 +71,8 @@ fn every_setting_can_be_found_and_pressed() {
         (2, Id::CopiedPill),
         (2, Id::VolumePill),
         (2, Id::CapsPill),
+        (2, Id::BatteryPill),
+        (2, Id::LowBattery),
         (2, Id::CallQuiet),
         (2, Id::HideText),
         (2, Id::DndQuiet),

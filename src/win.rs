@@ -740,6 +740,7 @@ impl App {
         self.settings = s.clone();
         crate::watch::PRIVACY_ON.store(s.privacy_dots || s.call_quiet || s.pause_on_call, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(s.download_pill, Ordering::Relaxed);
+        crate::watch::LOW_PCT.store(s.low_battery_pct, Ordering::Relaxed);
         save_settings(&s);
         self.ui.set_settings(&s);
         if size_changed {
@@ -1546,6 +1547,7 @@ pub fn run() {
 
         let shared = Arc::new(Shared::default());
         crate::watch::PRIVACY_ON.store(settings.privacy_dots || settings.call_quiet || settings.pause_on_call, Ordering::Relaxed);
+        crate::watch::LOW_PCT.store(settings.low_battery_pct, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(settings.download_pill, Ordering::Relaxed);
         APP.with(|a| {
             *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });

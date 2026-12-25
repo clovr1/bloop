@@ -95,6 +95,8 @@ pub enum Id {
     ClickOpen,
     PauseOnCall,
     PosX,
+    BatteryPill,
+    LowBattery,
     OpenDelay,
     RealEq,
     LyrAnim(u8),
@@ -131,7 +133,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
-        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
+        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
@@ -530,6 +532,7 @@ impl Panel {
         match id {
             Id::Notif if s.notifications => self.demo_notification(),
             Id::Bubble | Id::HidePopups | Id::DndQuiet | Id::CardSecs | Id::HideText => self.demo_notification(),
+            Id::BatteryPill if s.battery_pill => self.preview.push_status(StatusData::Battery { label: "Charging".into(), level: 64, charging: true, low: false }),
             Id::StatusPills if s.status_pills => self.preview.push_status(StatusData::Sys { key: "wifi".into(), on: true }),
             Id::CapsPill if s.caps_pill => self.preview.push_status(StatusData::Sys { key: "capslock".into(), on: self.status_n % 2 == 0 }),
             Id::VolumePill if s.volume_pill => self.preview.push_status(StatusData::Volume { level: 35 + (self.status_n as i32 * 15) % 60, muted: false }),
@@ -672,6 +675,8 @@ impl Panel {
                 Row::Toggle(Id::DownloadPill, "Download pill", "A pill with the file's name and size while a browser downloads something into your Downloads folder", s.download_pill),
                 Row::Toggle(Id::CopiedPill, "Copied pill", "A small pill when you copy text, a picture or files (it never shows what was copied)", s.copied_pill),
                 Row::Toggle(Id::VolumePill, "Volume pill", "A slim pill with the volume when you change it (volume keys, the mixer). The player has its own slider", s.volume_pill),
+                Row::Toggle(Id::BatteryPill, "Battery pills", "Pills when the charger is plugged in or out, when the battery is full and when it runs low", s.battery_pill),
+                Row::Slider(Id::LowBattery, "Low battery at", "The \"Low Battery\" pill shows when the battery falls to this level", s.low_battery_pct as f32, 5.0, 50.0, format!("{}%", s.low_battery_pct)),
                 Row::Toggle(Id::CapsPill, "Caps Lock pill", "A slim pill when Caps Lock is turned on or off", s.caps_pill),
                 Row::Toggle(Id::HideText, "Hide what messages say", "Cards and the list only show which program wrote (\"New notification\"), not the text: good when you share your screen", s.hide_text),
                 Row::Toggle(Id::CallQuiet, "Quiet during calls", "While a program uses the microphone or the camera, notifications are only listed in the island's home view, so a card does not pop up on a shared screen", s.call_quiet),
@@ -1945,7 +1950,7 @@ impl Panel {
                 self.down = None;
                 None
             }
-            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX)) => {
+            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX | Id::LowBattery)) => {
                 // pressing a slider jumps to that place, and the value then follows the mouse
                 self.drag = Some(i);
                 self.drag_v0 = self.slider_value(i);
@@ -2021,6 +2026,7 @@ impl Panel {
             Id::HideText => s.hide_text = !s.hide_text,
             Id::ClickOpen => s.click_open = !s.click_open,
             Id::PauseOnCall => s.pause_on_call = !s.pause_on_call,
+            Id::BatteryPill => s.battery_pill = !s.battery_pill,
             Id::Shelf => s.shelf = !s.shelf,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,
@@ -2182,6 +2188,7 @@ impl Panel {
             Id::CoverLight => (40.0, 180.0),
             Id::OpenDelay => (30.0, 800.0),
             Id::PosX => (0.0, 100.0),
+            Id::LowBattery => (5.0, 50.0),
             _ => (50.0, 200.0),
         }
     }
@@ -2194,6 +2201,7 @@ impl Panel {
             Id::CoverLight => self.s.cover_light,
             Id::OpenDelay => self.s.open_delay_ms,
             Id::PosX => self.s.pos_x,
+            Id::LowBattery => self.s.low_battery_pct,
             _ => self.s.speed_pct,
         }) as f32
     }
@@ -2211,6 +2219,7 @@ impl Panel {
             Id::CoverLight => &mut self.s.cover_light,
             Id::OpenDelay => &mut self.s.open_delay_ms,
             Id::PosX => &mut self.s.pos_x,
+            Id::LowBattery => &mut self.s.low_battery_pct,
             _ => &mut self.s.speed_pct,
         };
         if *slot == v {

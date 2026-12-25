@@ -69,6 +69,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - "Pause when a call starts" (Settings > Music > Player, off by default): the music pauses when a program starts using the microphone. It does not start again by itself.
 - Shelf: Ctrl and a click on a file shows it in its folder (Explorer opens with the file selected) instead of opening it. (Windows only; written but not tried on Windows.)
 - Settings > Screen > Position: place the island anywhere along the top edge (far left .. middle .. far right), handy on wide screens. (Windows only; not tried on Windows.)
+- Settings > Alerts > Pills: a switch for the battery pills, and "Low battery at" (5 to 50 %, default 20).
 - A sleep timer: a moon at the left end of the player's controls. A press sets 15, then 30, then 60 minutes, then off; the minutes left show under the moon and, with the player closed, beside the equalizer in the pill. When it runs out the music is paused and a pill says "Sleep timer - Music stopped" (also with the status pills off). A timer is forgotten when the music goes away, and when Bloop restarts.
 - Pinned messages: in the home list a small pin at the right end of a row keeps that message at the top (three at most). "Clear" leaves pinned ones, and a click opens the app without taking the message off the list. (The list itself is not kept when Bloop restarts.)
 - The shelf shows a small picture for image files (png, jpg, gif, webp, bmp; bigger than 40 MB are skipped), made in the background.

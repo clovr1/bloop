@@ -1671,6 +1671,9 @@ impl Ui {
         if !self.cfg.caps_pill && matches!(&st, StatusData::Sys { key, .. } if key == "capslock") {
             return;
         }
+        if !self.cfg.battery_pill && matches!(st, StatusData::Battery { .. }) {
+            return;
+        }
         let (is_dl, dl_done) = match &st {
             StatusData::Download { done, .. } => (true, *done),
             _ => (false, false),

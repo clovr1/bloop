@@ -391,11 +391,12 @@ fn run(hwnd: isize, shared: Arc<Shared>) {
                         }
                     }
                     batt_prev = Some(charging);
-                    if level <= 20 && !charging && !low_shown {
+                    let low_at = crate::watch::LOW_PCT.load(std::sync::atomic::Ordering::Relaxed) as i32;
+                    if level <= low_at && !charging && !low_shown {
                         low_shown = true;
                         w.send(SysMsg::Battery { label: "Low Battery".into(), level, charging, low: true });
                     }
-                    if level > 20 || charging {
+                    if level > low_at || charging {
                         low_shown = false;
                     }
                     // plugged in and full: say so once (again only after it has gone down a bit or was unplugged)

@@ -15,7 +15,7 @@ use crate::watchlogic::{consent_app_name, partial_final_name};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::PCWSTR;
@@ -26,6 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 /// Switched from the settings.
 pub static PRIVACY_ON: AtomicBool = AtomicBool::new(true);
 pub static DOWNLOAD_ON: AtomicBool = AtomicBool::new(true);
+/// "Low Battery" shows at or under this percentage
+pub static LOW_PCT: AtomicU32 = AtomicU32::new(20);
 /// a game is in front: the watchers sleep
 pub static PAUSED: AtomicBool = AtomicBool::new(false);
 
