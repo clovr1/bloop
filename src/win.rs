@@ -647,7 +647,7 @@ impl App {
                 // (a file that is gone is forgotten when the shelf opens)
                 self.ui.shelf_prune();
                 self.save_shelf();
-                match hit {
+                match up {
                     Hit::Page(i) => self.ui.go_page(i),
                     Hit::PagePrev => self.ui.page_step(-1),
                     _ => self.ui.page_step(1),
