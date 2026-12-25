@@ -704,7 +704,7 @@ impl Panel {
                 Row::Slider(Id::PosX, "Place on the screen", "Where the island sits along the top edge (the middle is the default). Move the slider to see it on the real screen after you press Save", s.pos_x as f32, 0.0, 100.0, match s.pos_x { 50 => "Middle".to_string(), v if v < 50 => format!("{}% left", (50 - v) * 2), v => format!("{}% right", (v - 50) * 2) }),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
                 Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
-                Row::Toggle(Id::Shelf, "File shelf", "Drag files onto the island to keep them there, and drag them out again later into a folder, a mail or a chat (Ctrl and a click shows a file in its folder). Nothing is copied: the shelf only remembers where they are", s.shelf),
+                Row::Toggle(Id::Shelf, "File shelf", "Drag files onto the island to keep them there, and drag them out again later into a folder, a mail or a chat (Ctrl and a click shows a file in its folder, Alt and a click copies its path). Nothing is copied: the shelf only remembers where they are", s.shelf),
             ],
             4 => vec![
                 Row::Toggle(Id::Sounds, "Sound effects", "Soft sounds for notifications, status pills and the play, pause and skip buttons (hovering is silent)", s.sounds),

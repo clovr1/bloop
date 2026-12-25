@@ -648,6 +648,11 @@ impl App {
                     // (Ctrl and a click: show the file in its folder instead of opening it)
                     if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
                         crate::shelf_win::reveal_path(&p);
+                    } else if unsafe { GetKeyState(VK_MENU.0 as i32) } < 0 {
+                        // (Alt and a click: the file's path goes to the clipboard)
+                        if copy_private_text(self.hwnd, &p) {
+                            self.ui.push_status(crate::ui::StatusData::Copied { kind: "path".into() });
+                        }
                     } else {
                         crate::shelf_win::open_path(&p);
                     }
