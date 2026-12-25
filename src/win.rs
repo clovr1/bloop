@@ -1374,7 +1374,24 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 }
             }
             // (no context menu: everything lives in the settings window, which the tray icon opens)
-            WM_RBUTTONUP => return LRESULT(0),
+            WM_RBUTTONUP => {
+                // right click: a card or bubble goes away without opening its app; on the island while music plays: the next song
+                let (x, y) = xy(lp);
+                with_app(|a| {
+                    match a.ui.hit(x, y) {
+                        Hit::Card(_) => a.ui.dismiss_card(),
+                        Hit::Bubble => a.ui.dismiss_bubble(),
+                        _ if a.ui.wants_middle_toggle(x, y) => {
+                            media::command(&a.shared, Cmd::Next);
+                            a.ui.play_sound(crate::ui::Sound::Skip);
+                        }
+                        _ => {}
+                    }
+                    a.present();
+                    a.kick();
+                });
+                return LRESULT(0);
+            }
             WM_TIMER if wp.0 == TIMER_ID => {
                 with_app(|a| a.on_timer());
                 return LRESULT(0);

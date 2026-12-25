@@ -652,7 +652,7 @@ impl Panel {
                 Row::Button(Id::Quit, "Quit Bloop".into(), "Close the island completely".into(), "Quit".into(), 2),
                 Row::Note("Two pages", "Open the island and use the arrows under it, the two dots or the mouse wheel to go between the player (or your messages) and the file shelf."),
                 Row::Note("Sleep timer", "While music plays, tap the moon next to the controls: the music stops after 15, 30 or 60 minutes."),
-                Row::Note("Little shortcuts", "Wheel over the volume bar: volume. Middle click on the island: play or pause. Click the time at the right of the progress bar: time left or song length. Ctrl and the wheel over synced lyrics: move them earlier or later for that song."),
+                Row::Note("Little shortcuts", "Wheel over the volume bar: volume. Wheel over the progress bar: wind the song. Click the speaker: mute. Middle click on the island: play or pause. Right click: next song (or dismiss a card). Click the time at the right of the progress bar: time left or song length. Ctrl and the wheel over synced lyrics: move them earlier or later."),
                 Row::Note("Pin a message", "With no music playing, the island lists your messages. The pin at the end of a row keeps that message at the top until you take the pin off."),
             ],
             1 => vec![

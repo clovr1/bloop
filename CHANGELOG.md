@@ -72,6 +72,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Settings > Alerts > Pills: a switch for the battery pills, and "Low battery at" (5 to 50 %, default 20).
 - Click the speaker beside the player's volume slider to mute, and again to bring the volume back to what it was.
 - Mouse wheel over the progress bar winds the song: 5 seconds a notch, wheel up goes forward.
+- Right click on the island while music plays skips to the next song; right click on a card or bubble dismisses it without opening its program. (Windows only; not tried on Windows.)
 - A sleep timer: a moon at the left end of the player's controls. A press sets 15, then 30, then 60 minutes, then off; the minutes left show under the moon and, with the player closed, beside the equalizer in the pill. When it runs out the music is paused and a pill says "Sleep timer - Music stopped" (also with the status pills off). A timer is forgotten when the music goes away, and when Bloop restarts.
 - Pinned messages: in the home list a small pin at the right end of a row keeps that message at the top (three at most). "Clear" leaves pinned ones, and a click opens the app without taking the message off the list. (The list itself is not kept when Bloop restarts.)
 - The shelf shows a small picture for image files (png, jpg, gif, webp, bmp; bigger than 40 MB are skipped), made in the background.
