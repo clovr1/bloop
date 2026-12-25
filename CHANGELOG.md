@@ -64,6 +64,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - A click with the middle button (the wheel) on the island plays or pauses the music, without opening the player.
 - The shelf's dot in the pager turns orange while there are files on the shelf, so you can see it from the player.
 - "Quiet during calls" (Settings > Alerts > Privacy, off by default): while a program uses the microphone or the camera, notifications are only listed in the home view, no card or bubble pops up on a shared screen.
+- "Hide what messages say" (Settings > Alerts > Privacy, off by default): cards and the list only show which program wrote ("New notification"), not the text. Good for a shared screen.
 - A sleep timer: a moon at the left end of the player's controls. A press sets 15, then 30, then 60 minutes, then off; the minutes left show under the moon and, with the player closed, beside the equalizer in the pill. When it runs out the music is paused and a pill says "Sleep timer - Music stopped" (also with the status pills off). A timer is forgotten when the music goes away, and when Bloop restarts.
 - Pinned messages: in the home list a small pin at the right end of a row keeps that message at the top (three at most). "Clear" leaves pinned ones, and a click opens the app without taking the message off the list. (The list itself is not kept when Bloop restarts.)
 - The shelf shows a small picture for image files (png, jpg, gif, webp, bmp; bigger than 40 MB are skipped), made in the background.

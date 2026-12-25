@@ -91,6 +91,7 @@ pub enum Id {
     VolumePill,
     CapsPill,
     CallQuiet,
+    HideText,
     RealEq,
     LyrAnim(u8),
     /// the rule of the n-th program in the list of the Alerts page (see `apps`)
@@ -126,7 +127,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
-        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill]), ("Privacy", &[Id::PrivacyDots, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
+        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
@@ -524,7 +525,7 @@ impl Panel {
         let until = self.t_anim;
         match id {
             Id::Notif if s.notifications => self.demo_notification(),
-            Id::Bubble | Id::HidePopups | Id::DndQuiet | Id::CardSecs => self.demo_notification(),
+            Id::Bubble | Id::HidePopups | Id::DndQuiet | Id::CardSecs | Id::HideText => self.demo_notification(),
             Id::StatusPills if s.status_pills => self.preview.push_status(StatusData::Sys { key: "wifi".into(), on: true }),
             Id::CapsPill if s.caps_pill => self.preview.push_status(StatusData::Sys { key: "capslock".into(), on: self.status_n % 2 == 0 }),
             Id::VolumePill if s.volume_pill => self.preview.push_status(StatusData::Volume { level: 35 + (self.status_n as i32 * 15) % 60, muted: false }),
@@ -667,6 +668,7 @@ impl Panel {
                 Row::Toggle(Id::CopiedPill, "Copied pill", "A small pill when you copy text, a picture or files (it never shows what was copied)", s.copied_pill),
                 Row::Toggle(Id::VolumePill, "Volume pill", "A slim pill with the volume when you change it (volume keys, the mixer). The player has its own slider", s.volume_pill),
                 Row::Toggle(Id::CapsPill, "Caps Lock pill", "A slim pill when Caps Lock is turned on or off", s.caps_pill),
+                Row::Toggle(Id::HideText, "Hide what messages say", "Cards and the list only show which program wrote (\"New notification\"), not the text: good when you share your screen", s.hide_text),
                 Row::Toggle(Id::CallQuiet, "Quiet during calls", "While a program uses the microphone or the camera, notifications are only listed in the island's home view, so a card does not pop up on a shared screen", s.call_quiet),
                 Row::Toggle(Id::DndQuiet, "Respect Do Not Disturb", "While it is on, notifications are only listed in the island's home view", s.dnd_quiet),
                 Row::Slider(Id::CardSecs, "How long a card stays", "Seconds before it goes away", s.card_secs as f32, 2.0, 20.0, format!("{} s", s.card_secs)),
@@ -2008,6 +2010,7 @@ impl Panel {
             Id::VolumePill => s.volume_pill = !s.volume_pill,
             Id::CapsPill => s.caps_pill = !s.caps_pill,
             Id::CallQuiet => s.call_quiet = !s.call_quiet,
+            Id::HideText => s.hide_text = !s.hide_text,
             Id::Shelf => s.shelf = !s.shelf,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,

@@ -1464,6 +1464,11 @@ impl Ui {
         self.retarget();
     }
 
+    /// The title and text of the newest message in the home list.
+    pub fn top_log_text(&self) -> Option<(String, String)> {
+        self.log.first().map(|e| (e.n.title.clone(), e.n.body.clone()))
+    }
+
     /// How many messages are in the home list.
     pub fn log_len(&self) -> usize {
         self.log.len()
@@ -1807,6 +1812,11 @@ impl Ui {
         self.recent.push((sig, Instant::now()));
         if self.recent.len() > 24 {
             self.recent.remove(0);
+        }
+        // (privacy: only the program's name is shown, not what was written)
+        if self.cfg.hide_text && !self.test_note {
+            n.title = n.app.clone();
+            n.body = "New notification".into();
         }
         // the list in the home view keeps everything (also what Do Not Disturb kept quiet)
         // (new ones come right under the pinned ones; only unpinned ones are ever pushed off the end)

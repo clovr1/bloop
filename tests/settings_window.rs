@@ -71,6 +71,7 @@ fn every_setting_can_be_found_and_pressed() {
         (2, Id::VolumePill),
         (2, Id::CapsPill),
         (2, Id::CallQuiet),
+        (2, Id::HideText),
         (2, Id::DndQuiet),
         (3, Id::MaxOpt(1)),
         (3, Id::FsHide),
