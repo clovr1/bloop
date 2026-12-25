@@ -96,6 +96,9 @@ pub enum Id {
     PauseOnCall,
     PosX,
     BatteryPill,
+    QuietHours,
+    QuietFrom,
+    QuietTo,
     LowBattery,
     OpenDelay,
     RealEq,
@@ -133,7 +136,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
-        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
+        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet, Id::QuietHours, Id::QuietFrom, Id::QuietTo]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
@@ -680,6 +683,9 @@ impl Panel {
                 Row::Toggle(Id::CapsPill, "Caps Lock pill", "A slim pill when Caps Lock is turned on or off", s.caps_pill),
                 Row::Toggle(Id::HideText, "Hide what messages say", "Cards and the list only show which program wrote (\"New notification\"), not the text: good when you share your screen", s.hide_text),
                 Row::Toggle(Id::CallQuiet, "Quiet during calls", "While a program uses the microphone or the camera, notifications are only listed in the island's home view, so a card does not pop up on a shared screen", s.call_quiet),
+                Row::Toggle(Id::QuietHours, "Quiet hours", "Between the two hours below (local time) notifications are only listed in the home view, never shown as a card", s.quiet_hours),
+                Row::Slider(Id::QuietFrom, "Quiet from", "The hour the quiet time begins", s.quiet_from as f32, 0.0, 23.0, format!("{:02}:00", s.quiet_from)),
+                Row::Slider(Id::QuietTo, "Quiet until", "The hour it ends", s.quiet_to as f32, 0.0, 23.0, format!("{:02}:00", s.quiet_to)),
                 Row::Toggle(Id::DndQuiet, "Respect Do Not Disturb", "While it is on, notifications are only listed in the island's home view", s.dnd_quiet),
                 Row::Slider(Id::CardSecs, "How long a card stays", "Seconds before it goes away", s.card_secs as f32, 2.0, 20.0, format!("{} s", s.card_secs)),
                 Row::Button(Id::Test, "Test".into(), "Show a test notification now".into(), "Show".into(), 0),
@@ -1950,7 +1956,7 @@ impl Panel {
                 self.down = None;
                 None
             }
-            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX | Id::LowBattery)) => {
+            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX | Id::LowBattery | Id::QuietFrom | Id::QuietTo)) => {
                 // pressing a slider jumps to that place, and the value then follows the mouse
                 self.drag = Some(i);
                 self.drag_v0 = self.slider_value(i);
@@ -2027,6 +2033,7 @@ impl Panel {
             Id::ClickOpen => s.click_open = !s.click_open,
             Id::PauseOnCall => s.pause_on_call = !s.pause_on_call,
             Id::BatteryPill => s.battery_pill = !s.battery_pill,
+            Id::QuietHours => s.quiet_hours = !s.quiet_hours,
             Id::Shelf => s.shelf = !s.shelf,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,
@@ -2189,6 +2196,7 @@ impl Panel {
             Id::OpenDelay => (30.0, 800.0),
             Id::PosX => (0.0, 100.0),
             Id::LowBattery => (5.0, 50.0),
+            Id::QuietFrom | Id::QuietTo => (0.0, 23.0),
             _ => (50.0, 200.0),
         }
     }
@@ -2202,6 +2210,8 @@ impl Panel {
             Id::OpenDelay => self.s.open_delay_ms,
             Id::PosX => self.s.pos_x,
             Id::LowBattery => self.s.low_battery_pct,
+            Id::QuietFrom => self.s.quiet_from,
+            Id::QuietTo => self.s.quiet_to,
             _ => self.s.speed_pct,
         }) as f32
     }
@@ -2220,6 +2230,8 @@ impl Panel {
             Id::OpenDelay => &mut self.s.open_delay_ms,
             Id::PosX => &mut self.s.pos_x,
             Id::LowBattery => &mut self.s.low_battery_pct,
+            Id::QuietFrom => &mut self.s.quiet_from,
+            Id::QuietTo => &mut self.s.quiet_to,
             _ => &mut self.s.speed_pct,
         };
         if *slot == v {

@@ -846,6 +846,7 @@ impl App {
         const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
         let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
         let text = format!("{}, {} {}  {:02}:{:02}", DAYS[t.wDayOfWeek as usize % 7], t.wDay, MONTHS[(t.wMonth as usize).clamp(1, 12) - 1], t.wHour, t.wMinute);
+        self.ui.set_hour(t.wHour as u32);
         if self.clock != text {
             self.clock = text.clone();
             self.ui.set_clock(text);

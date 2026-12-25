@@ -520,6 +520,8 @@ pub struct Ui {
     vol_drag: Option<f32>,
     vol_req: Option<f32>,
     time_total: bool,
+    /// the hour of the day (local, 0..23), for quiet hours
+    hour: u32,
     seek_req: Option<f64>,
     vol_before_mute: f32,
     sounds: Vec<Sound>,
@@ -767,6 +769,7 @@ impl Ui {
             vol_drag: None,
             vol_req: None,
             time_total: false,
+            hour: 12,
             seek_req: None,
             vol_before_mute: 0.5,
             sounds: Vec::new(),
@@ -1118,7 +1121,25 @@ impl Ui {
     /// Notifications are only listed (no card, no bubble): Do Not Disturb is on and respected, or a call is going on (a program uses the
     /// microphone or the camera) and the island is told to be quiet then.
     fn quiet_now(&self) -> bool {
-        (self.dnd && self.cfg.dnd_quiet) || (self.cfg.call_quiet && (self.privacy.0.is_some() || self.privacy.1.is_some()))
+        (self.dnd && self.cfg.dnd_quiet) || self.in_quiet_hours() || (self.cfg.call_quiet && (self.privacy.0.is_some() || self.privacy.1.is_some()))
+    }
+
+    /// The hour of the day on the clock (0..23), told by the window.
+    pub fn set_hour(&mut self, h: u32) {
+        self.hour = h.min(23);
+    }
+
+    /// Is it within the quiet hours the user set (from - to, which may go over midnight)?
+    fn in_quiet_hours(&self) -> bool {
+        if !self.cfg.quiet_hours || self.cfg.quiet_from == self.cfg.quiet_to {
+            return false;
+        }
+        let (a, b, h) = (self.cfg.quiet_from, self.cfg.quiet_to, self.hour);
+        if a < b {
+            h >= a && h < b
+        } else {
+            h >= a || h < b
+        }
     }
 
     /// Is Windows' Do Not Disturb on, and does the island respect it?
