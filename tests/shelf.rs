@@ -102,12 +102,14 @@ fn clicks_and_presses() {
     assert_eq!(ui.shelf_items().len(), 4);
     // Clear and Back are in the header
     let w = r.2;
-    let (x, y) = p(w - 90.0, 30.0);
+    let (x, y) = p(w - 50.0, 30.0);
     ui.mouse_down(x, y);
     assert_eq!(ui.mouse_up(x, y), Hit::ShelfClear);
     ui.shelf_clear();
     assert!(ui.shelf_items().is_empty());
-    let (x, y) = p(w - 30.0, 30.0);
+    // the left dot leads back to the first page
+    let (x, y) = (r.0 + r.2 / 2.0 - 7.0, r.1 + r.3 - 9.0);
+    assert_eq!(ui.hit(x, y), Hit::ShelfBack);
     ui.mouse_down(x, y);
     assert_eq!(ui.mouse_up(x, y), Hit::ShelfBack);
     ui.shelf_back();
@@ -115,28 +117,36 @@ fn clicks_and_presses() {
 }
 
 #[test]
-fn the_player_and_the_home_view_lead_to_the_shelf_and_it_is_kept() {
+fn the_pages_slide_and_two_dots_and_the_wheel_lead_to_the_shelf() {
     let mut ui = calm(&Settings::default());
-    // nothing on the shelf yet: the button is there all the same (so that the shelf can be found)
-    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
-    secs(&mut ui, 1.0);
-    shot(&mut ui, "home_without_shelf");
-    let r = ui.rect_px();
-    assert_eq!(ui.hit(r.0 + (r.2 - 80.0) / 2.0 + 30.0, r.1 + 95.0), Hit::ShelfTray);
-    ui.set_cursor(None);
-    secs(&mut ui, 1.0);
-    ui.shelf_add(files());
-    ui.shelf_drag(false);
-    secs(&mut ui, 4.0);
     ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
     secs(&mut ui, 1.0);
     assert_eq!(ui.mode(), Mode::Open);
     assert!(!ui.shelf_showing(), "hovering opens the home view, as before");
-    shot(&mut ui, "home_with_shelf");
+    shot(&mut ui, "page_home");
     let r = ui.rect_px();
-    let (x, y) = (r.0 + (r.2 - 80.0) / 2.0 + 30.0, r.1 + 95.0); // (no messages: the button is below "All quiet")
+    // the right dot goes to the shelf
+    let (x, y) = (r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0);
     assert_eq!(ui.hit(x, y), Hit::ShelfTray);
-    // with music playing it is a round button in the corner of the player
+    ui.mouse_down(x, y);
+    assert_eq!(ui.mouse_up(x, y), Hit::ShelfTray);
+    ui.shelf_open_now();
+    // half way the pages are in the middle of a slide: something of each
+    secs(&mut ui, 0.1);
+    shot(&mut ui, "page_sliding_a");
+    secs(&mut ui, 0.12);
+    shot(&mut ui, "page_sliding_b");
+    secs(&mut ui, 1.0);
+    assert!(ui.shelf_showing());
+    shot(&mut ui, "page_shelf");
+    // the wheel turns the page back and forth
+    ui.wheel(1.0);
+    secs(&mut ui, 1.0);
+    assert!(!ui.shelf_showing());
+    ui.wheel(-1.0);
+    secs(&mut ui, 1.0);
+    assert!(ui.shelf_showing());
+    // with music playing it is the same
     let mut ui = calm(&Settings::default());
     playing(&mut ui);
     ui.shelf_add(files());
@@ -144,11 +154,12 @@ fn the_player_and_the_home_view_lead_to_the_shelf_and_it_is_kept() {
     ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
     secs(&mut ui, 1.2);
     assert_eq!(ui.mode(), Mode::Open);
-    assert!(!ui.shelf_showing());
-    shot(&mut ui, "player_with_shelf");
+    shot(&mut ui, "page_player");
     let r = ui.rect_px();
-    assert_eq!(ui.hit(r.0 + 38.0, r.1 + 145.0), Hit::ShelfTray);
-    ui.shelf_open_now();
+    assert_eq!(ui.hit(r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0), Hit::ShelfTray);
+    ui.wheel(-1.0);
+    secs(&mut ui, 0.12);
+    shot(&mut ui, "page_player_sliding");
     secs(&mut ui, 1.0);
     assert!(ui.shelf_showing());
     shot(&mut ui, "shelf_over_music");
@@ -175,19 +186,31 @@ fn it_can_be_switched_off() {
 }
 
 #[test]
-fn the_button_is_in_the_player_before_anything_is_on_the_shelf() {
+fn the_dots_are_there_before_anything_is_on_the_shelf() {
     let mut ui = calm(&Settings::default());
     playing(&mut ui);
     ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
     secs(&mut ui, 1.2);
     assert_eq!(ui.mode(), Mode::Open);
-    shot(&mut ui, "player_empty_shelf");
     let r = ui.rect_px();
-    assert_eq!(ui.hit(r.0 + 38.0, r.1 + 145.0), Hit::ShelfTray);
-    ui.mouse_down(r.0 + 38.0, r.1 + 145.0);
-    assert_eq!(ui.mouse_up(r.0 + 38.0, r.1 + 145.0), Hit::ShelfTray);
+    let right = (r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0);
+    assert_eq!(ui.hit(right.0, right.1), Hit::ShelfTray);
+    ui.mouse_down(right.0, right.1);
+    assert_eq!(ui.mouse_up(right.0, right.1), Hit::ShelfTray);
     ui.shelf_open_now();
     secs(&mut ui, 1.0);
     assert!(ui.shelf_showing());
     shot(&mut ui, "shelf_empty_open");
+    // switched off: no dots, no wheel
+    let mut s = Settings::default();
+    s.shelf = false;
+    let mut off = calm(&s);
+    playing(&mut off);
+    off.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut off, 1.2);
+    let r = off.rect_px();
+    assert_ne!(off.hit(r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0), Hit::ShelfTray);
+    off.wheel(-1.0);
+    secs(&mut off, 1.0);
+    assert!(!off.shelf_showing());
 }

@@ -247,6 +247,9 @@ const SHELF_DX: f32 = 88.0;
 const SHELF_DY: f32 = 84.0;
 const SHELF_CW: f32 = 80.0;
 const SHELF_CH: f32 = 76.0;
+/// the two dots that tell the pages apart: how far from the middle, how far above the bottom edge
+const PAGE_DOT_DX: f32 = 7.0;
+const PAGE_DOT_UP: f32 = 9.0;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Hit {
@@ -412,6 +415,8 @@ pub struct Ui {
     shelf_dragging: bool,
     shelf_view: bool,
     shelf_hold: f32,
+    /// 0: the main page (player / home view), 1: the shelf: the pages slide
+    page_k: Tween,
     /// the bar heights of the sound that plays (from the sound card), and when they last came
     eq_live: Option<[f32; 7]>,
     eq_live_at: f32,
@@ -664,6 +669,7 @@ impl Ui {
             shelf_dragging: false,
             shelf_view: false,
             shelf_hold: 0.0,
+            page_k: Tween::new(0.0),
             eq_live: None,
             eq_live_at: -100.0,
             lyr_nudge_at: -100.0,
@@ -730,14 +736,14 @@ impl Ui {
     }
 
     fn tweens_mut(&mut self) -> Vec<&mut Tween> {
-        let mut v: Vec<&mut Tween> = vec![&mut self.w, &mut self.h, &mut self.y, &mut self.rt, &mut self.rb, &mut self.tuck, &mut self.tuck_a, &mut self.shift, &mut self.bubble_k, &mut self.pad, &mut self.content, &mut self.lyr_scroll, &mut self.lyr_k, &mut self.open_k, &mut self.vol_k, &mut self.press_pill, &mut self.track_k, &mut self.privacy_k];
+        let mut v: Vec<&mut Tween> = vec![&mut self.w, &mut self.h, &mut self.y, &mut self.rt, &mut self.rb, &mut self.tuck, &mut self.tuck_a, &mut self.shift, &mut self.bubble_k, &mut self.pad, &mut self.content, &mut self.lyr_scroll, &mut self.lyr_k, &mut self.open_k, &mut self.vol_k, &mut self.press_pill, &mut self.track_k, &mut self.privacy_k, &mut self.page_k];
         v.extend(self.btn_hover.iter_mut());
         v.extend(self.btn_press.iter_mut());
         v
     }
 
     fn tweens(&self) -> Vec<&Tween> {
-        let mut v: Vec<&Tween> = vec![&self.w, &self.h, &self.y, &self.rt, &self.rb, &self.tuck, &self.tuck_a, &self.shift, &self.bubble_k, &self.pad, &self.content, &self.lyr_scroll, &self.lyr_k, &self.open_k, &self.vol_k, &self.press_pill, &self.track_k, &self.privacy_k];
+        let mut v: Vec<&Tween> = vec![&self.w, &self.h, &self.y, &self.rt, &self.rb, &self.tuck, &self.tuck_a, &self.shift, &self.bubble_k, &self.pad, &self.content, &self.lyr_scroll, &self.lyr_k, &self.open_k, &self.vol_k, &self.press_pill, &self.track_k, &self.privacy_k, &self.page_k];
         v.extend(self.btn_hover.iter());
         v.extend(self.btn_press.iter());
         v
@@ -1205,10 +1211,6 @@ impl Ui {
         self.press_pill.go(0.0, self.t, 0.2, 0.0, SPRING);
     }
 
-    /// The buttons that lead to the shelf are always there while it is switched on (so that it can be found), empty or not.
-    fn shelf_visible(&self) -> bool {
-        self.cfg.shelf
-    }
 
     fn shelf_h(&self) -> f32 {
         let n = self.shelf.len();
@@ -1219,21 +1221,10 @@ impl Ui {
         }
     }
 
-    /// Where the small "Shelf" button sits in the home view: (x, y, w, h) from the island's top left.
-    fn home_tray_rect(&self, w: f32) -> (f32, f32, f32, f32) {
-        if self.log.is_empty() {
-            ((w - 80.0) / 2.0, 84.0, 80.0, 22.0)
-        } else {
-            (w - 22.0 - 36.0 - 14.0 - 80.0, 13.0, 80.0, 22.0)
-        }
-    }
 
     fn shelf_hit(&self, rx: f32, ry: f32, w: f32) -> Hit {
         if ry < 46.0 {
-            if rx > w - 66.0 {
-                return Hit::ShelfBack;
-            }
-            if rx > w - 130.0 && !self.shelf.is_empty() {
+            if rx > w - 90.0 && !self.shelf.is_empty() {
                 return Hit::ShelfClear;
             }
             return Hit::Pill;
@@ -1733,6 +1724,12 @@ impl Ui {
         };
         self.pad.go(pad, self.t, 0.5, 0.0, SPRING);
         self.lyr_k.go(if self.lyr_view() { 1.0 } else { 0.0 }, self.t, 0.4, 0.0, EASE);
+        // the pages slide only while the island is open
+        if self.mode() == Mode::Open {
+            self.page_k.go(if self.shelf_view { 1.0 } else { 0.0 }, self.t, 0.38, 0.0, EASE);
+        } else {
+            self.page_k.jump(if self.shelf_view { 1.0 } else { 0.0 });
+        }
         if self.mode() == Mode::Open {
             self.open_k.jump(1.0);
         } else {
@@ -2455,7 +2452,20 @@ impl Ui {
         if self.mode() == Mode::Play {
             return Hit::OpenSource;
         }
-        if self.mode() == Mode::Open && self.shelf_view {
+        // (the two dots at the bottom lead to the pages)
+        if self.mode() == Mode::Open && self.cfg.shelf && self.w.x > 340.0 && self.lyr_k.x < 0.5 {
+            let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
+            let cy = r.3 - self.pad.x - PAGE_DOT_UP;
+            if (ry - cy).abs() <= 9.0 {
+                if (rx - (r.2 / 2.0 - PAGE_DOT_DX)).abs() <= 9.0 {
+                    return Hit::ShelfBack;
+                }
+                if (rx - (r.2 / 2.0 + PAGE_DOT_DX)).abs() <= 9.0 {
+                    return Hit::ShelfTray;
+                }
+            }
+        }
+        if self.mode() == Mode::Open && self.page_k.x > 0.5 {
             if self.w.x > 340.0 {
                 return self.shelf_hit(x - r.0, y - r.1 - self.pad.x, r.2);
             }
@@ -2464,12 +2474,6 @@ impl Ui {
         if self.mode() == Mode::Open && !self.media.active {
             if self.w.x > 340.0 {
                 let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
-                if self.shelf_visible() {
-                    let (tx, ty, tw, th) = self.home_tray_rect(r.2);
-                    if rx >= tx && rx <= tx + tw && ry >= ty && ry <= ty + th {
-                        return Hit::ShelfTray;
-                    }
-                }
                 if self.clear_anim.is_some() {
                     return Hit::Pill;
                 }
@@ -2509,9 +2513,6 @@ impl Ui {
                     }
                 }
                 return Hit::Pill;
-            }
-            if self.shelf_visible() && near((38.0, l.play.1), 20.0) {
-                return Hit::ShelfTray;
             }
             if self.cfg.lyrics_button && near(l.lyr_btn, 24.0) {
                 return Hit::LyricsToggle;
@@ -2655,6 +2656,15 @@ impl Ui {
 
     /// Mouse wheel over the lyrics: scroll by hand (the lyrics stop following the song for a few seconds).
     pub fn wheel(&mut self, notches: f32) {
+        // (the open island has two pages: the wheel turns from one to the other; the lyrics keep the wheel for scrolling)
+        if self.mode() == Mode::Open && self.cfg.shelf && !self.lyr_view() && notches != 0.0 {
+            if notches < 0.0 && !self.shelf_view {
+                self.shelf_open_now();
+            } else if notches > 0.0 && self.shelf_view {
+                self.shelf_back();
+            }
+            return;
+        }
         if !self.lyr_view() || self.lyr_status != LyrStatus::Ready || !self.lyr_synced {
             return;
         }
@@ -2824,11 +2834,20 @@ impl Ui {
             self.draw_status(x0, y0, w, h, a, &st);
             return;
         }
-        if self.shelf_view && self.mode() == Mode::Open {
-            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0);
-            self.draw_shelf(x0, y0, w, h, a);
-            return;
+        if self.mode() == Mode::Open && self.page_k.x > 0.002 {
+            self.draw_paged(x0, ytop, w, h_full, y0, h);
+        } else {
+            self.draw_content(x0, ytop, w, h_full, y0, h);
         }
+        self.draw_page_dots(x0, y0, w, h);
+    }
+
+    /// Everything the island shows on its main page (the card, the music pill, the player, the home view, the face).
+    fn draw_content(&mut self, x0: f32, ytop: f32, w: f32, h_full: f32, y0: f32, h: f32) {
+        let s = self.scale;
+        let _ = (ytop, h_full);
+        let (rt, rb) = (self.rt.x, self.rb.x);
+        let _ = (rt, rb);
         if !self.media.active && self.mode() == Mode::Open {
             let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0);
             self.draw_home(x0, y0, w, h, a);
@@ -2933,7 +2952,50 @@ impl Ui {
         if self.cfg.mascot && self.mode() == Mode::Idle && self.card.is_none() {
             self.draw_face(x0, y0, w, h);
         }
+        }
+
+    /// The island's two pages slide: the main page (player or home view) goes out to the left while the shelf comes in from the right.
+    fn draw_paged(&mut self, x0: f32, ytop: f32, w: f32, h_full: f32, y0: f32, h: f32) {
+        let s = self.scale;
+        let pk = clamp01(self.page_k.x);
+        if pk < 0.999 {
+            // (the main page is drawn on a picture of its own, and put on the island shifted and fading)
+            if let Some(mut tmp) = Pixmap::new(self.pm.width(), self.pm.height()) {
+                std::mem::swap(&mut self.pm, &mut tmp);
+                self.draw_content(x0, ytop, w, h_full, y0, h);
+                std::mem::swap(&mut self.pm, &mut tmp);
+                let paint = PixmapPaint { opacity: clamp01(1.0 - pk * 1.15), ..PixmapPaint::default() };
+                self.pm.draw_pixmap((-(pk * w * s)).round() as i32, 0, tmp.as_ref(), &paint, Transform::identity(), None);
+            }
+        }
+        if pk > 0.001 {
+            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01(pk * 1.15 - 0.15);
+            self.draw_shelf(x0 + (1.0 - pk) * w, y0, w, h, a);
+        }
     }
+
+    /// Two small dots at the bottom of the open island: which page it is on (a press on one goes there).
+    fn draw_page_dots(&mut self, x0: f32, y0: f32, w: f32, h: f32) {
+        if self.mode() != Mode::Open || !self.cfg.shelf || w < 340.0 {
+            return;
+        }
+        let s = self.scale;
+        let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01((0.5 - self.lyr_k.x) / 0.5);
+        if a <= 0.01 {
+            return;
+        }
+        let pk = clamp01(self.page_k.x);
+        let cy = y0 + h - PAGE_DOT_UP;
+        let hover = self.cursor.map(|(cx, cy)| self.hit(cx, cy));
+        for (i, dx) in [-PAGE_DOT_DX, PAGE_DOT_DX].into_iter().enumerate() {
+            let on = if i == 0 { 1.0 - pk } else { pk };
+            let hot = matches!((i, &hover), (0, Some(Hit::ShelfBack)) | (1, Some(Hit::ShelfTray)));
+            let r = 2.6 + 0.6 * on + if hot { 0.8 } else { 0.0 };
+            let al = a * (0.38 + 0.62 * on);
+            gfx::fill_rrect(&mut self.pm, (x0 + w / 2.0 + dx - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], WHITE, al);
+        }
+    }
+
 
     /// A small battery and its percentage, ending at `right` (pixels), on the baseline `base`.
     fn draw_battery_chip(&mut self, right: f32, base: f32, level: i32, a: f32) {
@@ -3176,44 +3238,8 @@ impl Ui {
 
     /// The home view (nothing is playing): the date and the latest notifications.
 
-    /// The tray: three strokes that make a shallow box.
-    fn draw_tray_icon(&mut self, cx: f32, cy: f32, rgb: [u8; 3], a: f32) {
-        let s = self.scale;
-        gfx::fill_rrect(&mut self.pm, (cx - 7.5) * s, (cy - 4.0) * s, 2.0 * s, 9.0 * s, [1.0 * s; 4], rgb, a);
-        gfx::fill_rrect(&mut self.pm, (cx + 5.5) * s, (cy - 4.0) * s, 2.0 * s, 9.0 * s, [1.0 * s; 4], rgb, a);
-        gfx::fill_rrect(&mut self.pm, (cx - 7.5) * s, (cy + 3.0) * s, 15.0 * s, 2.0 * s, [1.0 * s; 4], rgb, a);
-        // (and a small arrow going in)
-        gfx::fill_rrect(&mut self.pm, (cx - 1.0) * s, (cy - 6.5) * s, 2.0 * s, 7.0 * s, [1.0 * s; 4], rgb, a);
-    }
 
-    /// The round button of the open player that leads to the shelf (with how many files it holds).
-    fn draw_tray_button(&mut self, cx: f32, cy: f32, a: f32, hover: bool) {
-        let s = self.scale;
-        let n = self.shelf.len();
-        gfx::fill_rrect(&mut self.pm, (cx - 17.0) * s, (cy - 17.0) * s, 34.0 * s, 34.0 * s, [17.0 * s; 4], self.surf[1], a * if hover { 1.0 } else { 0.8 });
-        self.draw_tray_icon(cx, cy + 0.5, WHITE, a);
-        if n > 0 {
-            let t = n.to_string();
-            let tw = self.fonts.measure(Weight::Semibold, &t, 10.0 * s) / s;
-            let bw = (tw + 8.0).max(14.0);
-            gfx::fill_rrect(&mut self.pm, (cx + 17.0 - bw + 2.0) * s, (cy - 19.0) * s, bw * s, 14.0 * s, [7.0 * s; 4], [255, 149, 0], a);
-            self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (cx + 17.0 - bw + 2.0 + (bw - tw) / 2.0) * s, (cy - 8.6) * s, 10.0 * s, [20, 20, 22], a);
-        }
-    }
 
-    /// The small "Shelf 3" button of the home view.
-    fn draw_tray_pill(&mut self, x: f32, y: f32, a: f32, hover: bool) {
-        let s = self.scale;
-        let n = self.shelf.len();
-        gfx::fill_rrect(&mut self.pm, x * s, y * s, 80.0 * s, 22.0 * s, [11.0 * s; 4], self.surf[1], a * if hover { 1.0 } else { 0.8 });
-        self.draw_tray_icon(x + 15.0, y + 11.5, WHITE, a);
-        self.fonts.draw(&mut self.pm, Weight::Semibold, "Shelf", (x + 28.0) * s, (y + 15.5) * s, 12.0 * s, WHITE, a);
-        if n > 0 {
-            let t = format!("{n}");
-            let tw = self.fonts.measure(Weight::Semibold, &t, 11.5 * s) / s;
-            self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x + 72.0 - tw) * s, (y + 15.5) * s, 11.5 * s, [255, 149, 0], a);
-        }
-    }
 
     /// What colour a kind of file gets.
     fn shelf_colour(it: &ShelfItem) -> [u8; 3] {
@@ -3247,13 +3273,10 @@ impl Ui {
             (n, _) => format!("{n} files"),
         };
         self.fonts.draw(&mut self.pm, Weight::Regular, &sub, (x0 + 22.0 + sw + 8.0) * s, (y0 + 32.0) * s, 12.5 * s, if self.shelf_dragging { [255, 149, 0] } else { GRAY }, a);
-        let back_w = self.fonts.measure(Weight::Regular, "Back", 12.5 * s);
-        let back_hot = matches!(hover, Some(Hit::ShelfBack));
-        self.fonts.draw(&mut self.pm, Weight::Regular, "Back", (x0 + w - 22.0) * s - back_w, (y0 + 32.0) * s, 12.5 * s, if back_hot { WHITE } else { GRAY }, a);
         if !self.shelf.is_empty() {
             let cw = self.fonts.measure(Weight::Regular, "Clear", 12.5 * s);
             let hot = matches!(hover, Some(Hit::ShelfClear));
-            self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0 - back_w / s * s - 16.0 * s) - cw, (y0 + 32.0) * s, 12.5 * s, if hot { WHITE } else { GRAY }, a);
+            self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if hot { WHITE } else { GRAY }, a);
         }
         if self.shelf.is_empty() {
             let t = if self.shelf_dragging { "Drop them here" } else { "Nothing on the shelf" };
@@ -3326,11 +3349,6 @@ impl Ui {
             let sub = self.fonts.fit(Weight::Regular, &sub, 12.5 * s, (w - 36.0) * s);
             let sw = self.fonts.measure(Weight::Regular, &sub, 12.5 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, &sub, (x0 + w / 2.0) * s - sw / 2.0, (y0 + 73.0) * s, 12.5 * s, GRAY, a);
-            if self.shelf_visible() {
-                let (tx, ty, _, _) = self.home_tray_rect(w);
-                let hot = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::ShelfTray)).unwrap_or(false);
-                self.draw_tray_pill(x0 + tx, y0 + ty, a, hot);
-            }
             return;
         }
         // header: the date on the left, "Clear" on the right
@@ -3341,11 +3359,6 @@ impl Ui {
         // while the list leaves, the word "Clear" fades with it
         let clear_a = a * (1.0 - self.clear_progress(0));
         self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if clear_hover { WHITE } else { GRAY }, clear_a);
-        if self.shelf_visible() {
-            let (tx, ty, _, _) = self.home_tray_rect(w);
-            let hot = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::ShelfTray)).unwrap_or(false);
-            self.draw_tray_pill(x0 + tx, y0 + ty, a * (1.0 - self.clear_progress(0)), hot);
-        }
         let hov_row = self.cursor.and_then(|(cx, cy)| if let Hit::HomeRow(i) = self.hit(cx, cy) { Some(i) } else { None });
         for i in 0..rows {
             // a row being cleared swipes to the right, faster and faster, and fades; the island's edge cuts it off
@@ -3430,12 +3443,6 @@ impl Ui {
             let c = 1.9;
             1.0 + (c + 1.0) * (u - 1.0).powi(3) + c * (u - 1.0).powi(2)
         };
-        // the button that leads to the file shelf (on the left of the controls, where the lyrics button is on the right)
-        if self.shelf_visible() && k < 0.5 {
-            let ar = a * clamp01((0.5 - k) / 0.5) * reach(lay.play.1 + 14.0) * ease(0.3, 0.4);
-            let hot = self.cursor.map(|(cx, cy)| matches!(self.hit(cx, cy), Hit::ShelfTray)).unwrap_or(false);
-            self.draw_tray_button(x0 + 38.0, y0 + lay.play.1 + dy, ar, hot);
-        }
         let left = x0 + lerp(104.0, 82.0, k);
         let max_w = (x0 + w - 26.0 - 44.0) - left;
         let (tpx, apx) = (lerp(17.0, 14.5, k), lerp(15.0, 12.0, k));
