@@ -672,6 +672,16 @@ impl App {
                 }
             }
             // a long message unfolds on the first click; the next click (or a short message) opens the app
+            // a message with a one-time code: the click copies the code
+            Hit::Card(_) if self.ui.card_code().is_some() => {
+                if let Some(code) = self.ui.card_code() {
+                    let ok = copy_private_text(self.hwnd, &code);
+                    self.ui.dismiss_card();
+                    if ok {
+                        self.ui.push_status(crate::ui::StatusData::Copied { kind: "code".into() });
+                    }
+                }
+            }
             Hit::Card(_) if self.ui.card_click() => {}
             Hit::Card(aumid) => {
                 self.ui.dismiss_card();
@@ -919,6 +929,45 @@ impl App {
             let sw = GetSystemMetrics(SM_CXSCREEN);
             let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, ((sw - self.pw).max(0) as i64 * self.settings.pos_x as i64 / 100) as i32, 0, self.pw, self.ph, SWP_NOACTIVATE);
         }
+    }
+}
+
+/// Put some text on the clipboard, marked so that Windows' clipboard history and cloud sync leave it out (it is a secret code).
+fn copy_private_text(hwnd: HWND, text: &str) -> bool {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    unsafe {
+        if OpenClipboard(hwnd).is_err() {
+            return false;
+        }
+        let _ = EmptyClipboard();
+        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut done = false;
+        if let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) {
+            let p = GlobalLock(mem) as *mut u16;
+            if !p.is_null() {
+                std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
+                let _ = GlobalUnlock(mem);
+                done = SetClipboardData(13, HANDLE(mem.0)).is_ok(); // CF_UNICODETEXT
+            }
+        }
+        // (no history, no cloud: the code is for this PC and this moment)
+        for (name, value) in [(w!("ExcludeClipboardContentFromMonitorProcessing"), 1u32), (w!("CanIncludeInClipboardHistory"), 0), (w!("CanUploadToCloudClipboard"), 0)] {
+            let fmt = RegisterClipboardFormatW(name);
+            if fmt != 0 {
+                if let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, 4) {
+                    let p = GlobalLock(mem) as *mut u32;
+                    if !p.is_null() {
+                        *p = value;
+                        let _ = GlobalUnlock(mem);
+                        let _ = SetClipboardData(fmt, HANDLE(mem.0));
+                    }
+                }
+            }
+        }
+        let _ = CloseClipboard();
+        done
     }
 }
 

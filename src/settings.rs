@@ -124,6 +124,8 @@ pub struct Settings {
     pub quiet_hours: bool,
     pub quiet_from: u32,
     pub quiet_to: u32,
+    /// a click on a card with a one-time code copies the code
+    pub copy_codes: bool,
     /// how long the mouse rests on the island before it opens (milliseconds)
     pub open_delay_ms: u32,
     /// the equalizer bars follow the sound that is playing (otherwise they dance by themselves)
@@ -175,6 +177,7 @@ impl Default for Settings {
             quiet_hours: false,
             quiet_from: 22,
             quiet_to: 7,
+            copy_codes: true,
             open_delay_ms: 60,
             real_eq: true,
         }
@@ -262,6 +265,7 @@ impl Settings {
                 "quiet_hours" => s.quiet_hours = parse_bool(v).unwrap_or(s.quiet_hours),
                 "quiet_from" => s.quiet_from = v.trim().parse::<u32>().map(|d| d.min(23)).unwrap_or(22),
                 "quiet_to" => s.quiet_to = v.trim().parse::<u32>().map(|d| d.min(23)).unwrap_or(7),
+                "copy_codes" => s.copy_codes = parse_bool(v).unwrap_or(s.copy_codes),
                 "pos_x" => s.pos_x = v.trim().parse::<u32>().map(|d| d.min(100)).unwrap_or(50),
                 "open_delay_ms" => s.open_delay_ms = v.trim().parse::<u32>().map(|d| d.clamp(30, 800)).unwrap_or(60),
                 "real_eq" => s.real_eq = parse_bool(v).unwrap_or(s.real_eq),
@@ -332,7 +336,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\nbattery_pill = {}\nlow_battery_pct = {}\nquiet_hours = {}\nquiet_from = {}\nquiet_to = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\nbattery_pill = {}\nlow_battery_pct = {}\nquiet_hours = {}\nquiet_from = {}\nquiet_to = {}\ncopy_codes = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -380,7 +384,8 @@ impl Settings {
             self.low_battery_pct,
             b(self.quiet_hours),
             self.quiet_from,
-            self.quiet_to
+            self.quiet_to,
+            b(self.copy_codes)
         )
     }
 }

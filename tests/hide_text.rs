@@ -12,7 +12,7 @@ fn the_text_is_hidden_when_asked() {
         for _ in 0..30 {
             ui.tick(1.0 / 60.0);
         }
-        ui.push_notification(NotifData { app: "Messages".into(), aumid: "m!app".into(), title: "Mum".into(), body: "The bank code is 1234".into(), icon: None });
+        ui.push_notification(NotifData { app: "Messages".into(), aumid: "m!app".into(), title: "Mum".into(), body: "See you at the cinema".into(), icon: None });
         for _ in 0..50 {
             ui.tick(1.0 / 60.0);
         }
@@ -21,7 +21,7 @@ fn the_text_is_hidden_when_asked() {
         if hide {
             assert_eq!((t.as_str(), b.as_str()), ("Messages", "New notification"));
         } else {
-            assert_eq!((t.as_str(), b.as_str()), ("Mum", "The bank code is 1234"));
+            assert_eq!((t.as_str(), b.as_str()), ("Mum", "See you at the cinema"));
         }
     }
 }

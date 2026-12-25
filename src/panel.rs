@@ -97,6 +97,7 @@ pub enum Id {
     PosX,
     BatteryPill,
     QuietHours,
+    CopyCodes,
     QuietFrom,
     QuietTo,
     LowBattery,
@@ -136,7 +137,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
-        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet, Id::QuietHours, Id::QuietFrom, Id::QuietTo]), ("Programs", &[Id::AppRule(0)])],
+        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::CopyCodes, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet, Id::QuietHours, Id::QuietFrom, Id::QuietTo]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
@@ -688,6 +689,7 @@ impl Panel {
                 Row::Slider(Id::QuietTo, "Quiet until", "The hour it ends", s.quiet_to as f32, 0.0, 23.0, format!("{:02}:00", s.quiet_to)),
                 Row::Toggle(Id::DndQuiet, "Respect Do Not Disturb", "While it is on, notifications are only listed in the island's home view", s.dnd_quiet),
                 Row::Slider(Id::CardSecs, "How long a card stays", "Seconds before it goes away", s.card_secs as f32, 2.0, 20.0, format!("{} s", s.card_secs)),
+                Row::Toggle(Id::CopyCodes, "Click a code to copy it", "A message with a one-time code (a bank, a login) says \"Click to copy\": one click puts the code on the clipboard, and keeps it out of the clipboard history", s.copy_codes),
                 Row::Button(Id::Test, "Test".into(), "Show a test notification now".into(), "Show".into(), 0),
             ]
             .into_iter()
@@ -2034,6 +2036,7 @@ impl Panel {
             Id::PauseOnCall => s.pause_on_call = !s.pause_on_call,
             Id::BatteryPill => s.battery_pill = !s.battery_pill,
             Id::QuietHours => s.quiet_hours = !s.quiet_hours,
+            Id::CopyCodes => s.copy_codes = !s.copy_codes,
             Id::Shelf => s.shelf = !s.shelf,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,

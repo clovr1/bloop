@@ -64,6 +64,7 @@ fn every_setting_can_be_found_and_pressed() {
         (2, Id::Bubble),
         (2, Id::HidePopups),
         (2, Id::CardSecs),
+        (2, Id::CopyCodes),
         (2, Id::StatusPills),
         (2, Id::DevicePills),
         (2, Id::PrivacyDots),

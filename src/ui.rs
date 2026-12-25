@@ -175,6 +175,8 @@ struct Notif {
     status: Option<StatusData>,
     /// a program whose cards stay twice as long
     long: bool,
+    /// a one-time code in the message: a click copies it
+    code: Option<String>,
 }
 
 /// One line of the notification list in the home view.
@@ -1497,6 +1499,11 @@ impl Ui {
         self.retarget();
     }
 
+    /// The one-time code of the card that is up, if its message holds one (a click copies it).
+    pub fn card_code(&self) -> Option<String> {
+        self.card.as_ref().filter(|c| c.n.status.is_none()).and_then(|c| c.n.code.clone())
+    }
+
     /// The title and text of the newest message in the home list.
     pub fn top_log_text(&self) -> Option<(String, String)> {
         self.log.first().map(|e| (e.n.title.clone(), e.n.body.clone()))
@@ -1782,7 +1789,7 @@ impl Ui {
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));
         }
-        let n = Notif { app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), icon: None, count: 1, status: Some(st), long: false };
+        let n = Notif { app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), icon: None, count: 1, status: Some(st), long: false, code: None };
         self.queue.retain(|q| q.status.is_none());
         match &mut self.card {
             Some(c) if c.n.status.is_some() => {
@@ -1843,7 +1850,7 @@ impl Ui {
             }
         }
         let icon = d.icon.and_then(make_icon).map(std::rc::Rc::new);
-        let mut n = Notif { app: d.app, aumid: d.aumid, title: d.title, body: d.body, icon, count: 1, status: None, long: false };
+        let mut n = Notif { app: d.app, aumid: d.aumid, title: d.title, body: d.body, icon, count: 1, status: None, long: false, code: None };
         let rule = if self.test_note { crate::settings::AppRule::Normal } else { self.cfg.rule_for(&n.app) };
         n.long = rule == crate::settings::AppRule::Long;
         // the very same notification again (a browser re-sends "You have unseen notifications" over and over): nothing new to show
@@ -1862,8 +1869,15 @@ impl Ui {
         if self.recent.len() > 24 {
             self.recent.remove(0);
         }
+        // a one-time code (a bank, a login): a click on the card copies it
+        if self.cfg.copy_codes && !self.test_note {
+            if let Some(code) = crate::codes::find_code(&format!("{} {}", n.title, n.body)) {
+                n.body = if self.cfg.hide_text { "New notification  -  click to copy the code".into() } else { format!("Click to copy {code}  -  {}", n.body) };
+                n.code = Some(code);
+            }
+        }
         // (privacy: only the program's name is shown, not what was written)
-        if self.cfg.hide_text && !self.test_note {
+        if self.cfg.hide_text && !self.test_note && n.code.is_none() {
             n.title = n.app.clone();
             n.body = "New notification".into();
         }
