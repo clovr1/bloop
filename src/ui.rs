@@ -509,6 +509,8 @@ pub struct Ui {
     open_block: bool,
     /// a click opened the island ("click to open" mode) and the mouse has not left it yet
     click_open: bool,
+    /// a call began while music played (and "pause on call" is on): the window pauses the music, once
+    call_pause: bool,
     /// a click on the card unfolded its long message
     card_expanded: bool,
     /// the volume of the music app, 0..1 (read from Windows), and a drag in progress
@@ -755,6 +757,7 @@ impl Ui {
             clock: String::new(),
             open_block: false,
             click_open: false,
+            call_pause: false,
             card_expanded: false,
             vol: 0.5,
             vol_drag: None,
@@ -1472,6 +1475,11 @@ impl Ui {
         self.log.first().map(|e| (e.n.title.clone(), e.n.body.clone()))
     }
 
+    /// A call began while music played and the island is told to pause it: true once.
+    pub fn take_call_pause(&mut self) -> bool {
+        std::mem::take(&mut self.call_pause)
+    }
+
     /// How many messages are in the home list.
     pub fn log_len(&self) -> usize {
         self.log.len()
@@ -1597,6 +1605,9 @@ impl Ui {
             self.privacy_shown = (mic.is_some(), cam.is_some());
         }
         self.privacy_retarget();
+        if self.cfg.pause_on_call && !first && mic.is_some() && old_mic.is_none() && self.media.playing {
+            self.call_pause = true;
+        }
         if self.cfg.call_quiet && (mic.is_some() || cam.is_some()) && old_mic.is_none() && old_cam.is_none() {
             // a call began: what is up goes away (it stays in the list)
             self.bubble = None;

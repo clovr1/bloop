@@ -93,6 +93,7 @@ pub enum Id {
     CallQuiet,
     HideText,
     ClickOpen,
+    PauseOnCall,
     OpenDelay,
     RealEq,
     LyrAnim(u8),
@@ -128,7 +129,7 @@ pub enum Act {
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
-        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
+        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
@@ -658,6 +659,7 @@ impl Panel {
                 Row::Toggle(Id::PlayerVolume, "Volume slider in the player", "Change the volume of the music right from the open player", s.player_volume),
                 Row::Toggle(Id::Eq, "Equalizer in the cover's colour", "Otherwise the equalizer is white", s.accent_eq),
                 Row::Toggle(Id::RealEq, "Equalizer follows the sound", "The bars move with what you hear. Only levels are measured: nothing is recorded or sent. Otherwise they dance by themselves", s.real_eq),
+                Row::Toggle(Id::PauseOnCall, "Pause when a call starts", "The music pauses when a program (Teams, Zoom, Discord ...) starts using the microphone. It does not start again by itself", s.pause_on_call),
             ],
             2 => vec![
                 Row::Toggle(Id::Notif, "Show notifications in the island", "Messages from your apps appear at the top of the screen", s.notifications),
@@ -2016,6 +2018,7 @@ impl Panel {
             Id::CallQuiet => s.call_quiet = !s.call_quiet,
             Id::HideText => s.hide_text = !s.hide_text,
             Id::ClickOpen => s.click_open = !s.click_open,
+            Id::PauseOnCall => s.pause_on_call = !s.pause_on_call,
             Id::Shelf => s.shelf = !s.shelf,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,

@@ -368,6 +368,11 @@ impl App {
             log("sleep timer: pausing the music");
             media::command(&self.shared, Cmd::Pause);
         }
+        // a call began (a program took the microphone): the music pauses
+        if self.ui.take_call_pause() && self.ui.is_playing() {
+            log("call started: pausing the music");
+            media::command(&self.shared, Cmd::Pause);
+        }
         // while only the face is awake the island is looked at often but drawn only when something moves
         if !(was_quiet && matches!(need, Need::Idle | Need::Doze)) {
             self.present();
@@ -728,7 +733,7 @@ impl App {
             crate::sound::set_enabled(s.sounds);
         }
         self.settings = s.clone();
-        crate::watch::PRIVACY_ON.store(s.privacy_dots || s.call_quiet, Ordering::Relaxed);
+        crate::watch::PRIVACY_ON.store(s.privacy_dots || s.call_quiet || s.pause_on_call, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(s.download_pill, Ordering::Relaxed);
         save_settings(&s);
         self.ui.set_settings(&s);
@@ -1533,7 +1538,7 @@ pub fn run() {
         SelectObject(mem_dc, bmp);
 
         let shared = Arc::new(Shared::default());
-        crate::watch::PRIVACY_ON.store(settings.privacy_dots || settings.call_quiet, Ordering::Relaxed);
+        crate::watch::PRIVACY_ON.store(settings.privacy_dots || settings.call_quiet || settings.pause_on_call, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(settings.download_pill, Ordering::Relaxed);
         APP.with(|a| {
             *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });
