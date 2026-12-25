@@ -720,6 +720,14 @@ impl App {
                 self.ui.play_sound(crate::ui::Sound::Skip);
             }
             Hit::Seek(f) => media::command(&self.shared, Cmd::Seek(f as f64 * self.ui.duration())),
+            // Ctrl and a click on the cover or the title: copy "Artist - Title" (to share the song)
+            Hit::OpenSource if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 && self.ui.song_line().is_some() => {
+                if let Some(line) = self.ui.song_line() {
+                    if copy_private_text(self.hwnd, &line) {
+                        self.ui.push_status(crate::ui::StatusData::Copied { kind: "song".into() });
+                    }
+                }
+            }
             Hit::OpenSource => {
                 let app = self.shared.app_raw.lock().map(|g| g.clone()).unwrap_or_default();
                 open_music_app(&app);

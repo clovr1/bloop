@@ -1499,6 +1499,14 @@ impl Ui {
         self.retarget();
     }
 
+    /// "Artist - Title" of the song that is on (for copying), if one is.
+    pub fn song_line(&self) -> Option<String> {
+        if !self.media.active || self.media.title.trim().is_empty() {
+            return None;
+        }
+        Some(if self.media.artist.trim().is_empty() { self.media.title.trim().to_string() } else { format!("{} - {}", self.media.artist.trim(), self.media.title.trim()) })
+    }
+
     /// The one-time code of the card that is up, if its message holds one (a click copies it).
     pub fn card_code(&self) -> Option<String> {
         self.card.as_ref().filter(|c| c.n.status.is_none()).and_then(|c| c.n.code.clone())
