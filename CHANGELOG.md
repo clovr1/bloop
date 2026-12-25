@@ -59,6 +59,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - A Caps Lock pill: a slim pill (an arrow on a bar, yellow when on) when Caps Lock is turned on or off, without a sound, with its own switch in Settings > Alerts > Pills. Bloop reads the key's state about 8 times a second; it does not read what you type.
 - The pager under the open island fades in a little later, so it no longer shows over the progress bar while the island is still growing.
 - Mouse wheel over the player's volume slider changes the volume (5 % a notch). Elsewhere the wheel still turns the page.
+- A "Fully Charged" pill when a plugged-in laptop reaches 100 % (once; again only after it went below 95 % or was unplugged). It follows the status pills switch.
 - A sleep timer: a moon at the left end of the player's controls. A press sets 15, then 30, then 60 minutes, then off; the minutes left show under the moon and, with the player closed, beside the equalizer in the pill. When it runs out the music is paused and a pill says "Sleep timer - Music stopped" (also with the status pills off). A timer is forgotten when the music goes away, and when Bloop restarts.
 - Pinned messages: in the home list a small pin at the right end of a row keeps that message at the top (three at most). "Clear" leaves pinned ones, and a click opens the app without taking the message off the list. (The list itself is not kept when Bloop restarts.)
 - The shelf shows a small picture for image files (png, jpg, gif, webp, bmp; bigger than 40 MB are skipped), made in the background.

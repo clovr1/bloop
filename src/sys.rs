@@ -340,6 +340,7 @@ fn run(hwnd: isize, shared: Arc<Shared>) {
     let mut dnd_last: Option<bool> = None;
     let mut batt_prev: Option<bool> = None;
     let mut low_shown = false;
+    let mut full_shown = false;
     let mut nl_prev: Option<Vec<u8>> = None;
     let mut nl_on = false;
     loop {
@@ -396,6 +397,14 @@ fn run(hwnd: isize, shared: Arc<Shared>) {
                     }
                     if level > 20 || charging {
                         low_shown = false;
+                    }
+                    // plugged in and full: say so once (again only after it has gone down a bit or was unplugged)
+                    if charging && level >= 100 && !full_shown {
+                        full_shown = true;
+                        w.send(SysMsg::Battery { label: "Fully Charged".into(), level, charging: true, low: false });
+                    }
+                    if !charging || level < 95 {
+                        full_shown = false;
                     }
                 }
             }
