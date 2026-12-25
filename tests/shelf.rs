@@ -246,3 +246,50 @@ fn an_image_on_the_shelf_gets_its_own_small_picture() {
     ui.shelf_add(vec!["C:\\p\\holiday.JPG".into()]);
     assert_eq!(ui.take_thumb_requests(), vec!["C:\\p\\holiday.JPG".to_string()]);
 }
+
+#[test]
+fn pressing_the_shelf_button_keeps_the_island_under_the_mouse() {
+    use island::ui::{MediaInfo, Mode, Hit};
+    {
+        let mut ui = Ui::new(1.0);
+        ui.set_settings(&Settings::default());
+        ui.set_media(MediaInfo { active: true, title: "Song".into(), artist: "Artist".into(), playing: true, pos: 5.0, dur: 200.0 });
+        secs(&mut ui, 1.5);
+        ui.set_cursor(Some((235.0, 28.0)));
+        secs(&mut ui, 1.5);
+        assert_eq!(ui.mode(), Mode::Open);
+        let (x, y, w, h) = ui.rect_px();
+        // the words "Shelf >" in the bottom right corner
+        let (bx, by) = (x + w - 60.0, y + h - 10.0);
+        shot(&mut ui, "page_button_main");
+        assert_eq!(ui.hit(bx, by), Hit::ShelfTray);
+        ui.set_cursor(Some((bx, by)));
+        ui.mouse_down(bx, by);
+        assert_eq!(ui.mouse_up(bx, by), Hit::ShelfTray);
+        ui.shelf_open_now();
+        // the mouse stays where it was pressed, as it does for a user
+        for _ in 0..180 {
+            ui.set_cursor(Some((bx, by)));
+            ui.tick(1.0 / 60.0);
+        }
+        assert_eq!(ui.mode(), Mode::Open, "still open");
+        assert!(ui.shelf_showing(), "and on the shelf");
+        let (x2, y2, w2, h2) = ui.rect_px();
+        assert!(bx > x2 && bx < x2 + w2 && by > y2 && by < y2 + h2, "the mouse is still on the island: {bx},{by} in {x2},{y2},{w2},{h2}");
+        assert!(h2 >= h - 0.5 && w2 >= w - 0.5, "it did not shrink: {w}x{h} -> {w2}x{h2}");
+        shot(&mut ui, "page_button_shelf");
+        // "< Back" at the left
+        let (lx, ly) = (x2 + 60.0, y2 + h2 - 10.0);
+        assert_eq!(ui.hit(lx, ly), Hit::ShelfBack);
+        ui.set_cursor(Some((lx, ly)));
+        ui.mouse_down(lx, ly);
+        assert_eq!(ui.mouse_up(lx, ly), Hit::ShelfBack);
+        ui.shelf_back();
+        for _ in 0..120 {
+            ui.set_cursor(Some((lx, ly)));
+            ui.tick(1.0 / 60.0);
+        }
+        assert_eq!(ui.mode(), Mode::Open);
+        assert!(!ui.shelf_showing());
+    }
+}

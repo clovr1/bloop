@@ -257,6 +257,10 @@ const SHELF_CH: f32 = 76.0;
 /// the two dots that tell the pages apart: how far from the middle, how far above the bottom edge
 const PAGE_DOT_DX: f32 = 7.0;
 const PAGE_DOT_UP: f32 = 9.0;
+/// the words in the bottom corners that turn the page: height of their hit area, width, and the distance of their text from the side
+const PAGE_BTN_H: f32 = 20.0;
+const PAGE_BTN_W: f32 = 66.0;
+const PAGE_BTN_EDGE: f32 = 30.0;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Hit {
@@ -1342,8 +1346,10 @@ impl Ui {
 
 
     fn shelf_hit(&self, rx: f32, ry: f32, w: f32) -> Hit {
+        // (the grid is 380 wide: on a wider island it stands in the middle)
+        let rx = rx - ((w - 380.0) / 2.0).max(0.0);
         if ry < 46.0 {
-            if rx > w - 90.0 && !self.shelf.is_empty() {
+            if rx > 380.0 - 90.0 && !self.shelf.is_empty() {
                 return Hit::ShelfClear;
             }
             return Hit::Pill;
@@ -1859,8 +1865,20 @@ impl Ui {
             Mode::Play if notch => (if self.lyric_line_active() && !self.line_text.is_empty() { self.notch_line_w } else { NOTCH_W }, 28.0, 0.0, 0.0, 17.0),
             Mode::Play if self.lyric_line_active() && !self.line_text.is_empty() => (self.line_w, 40.0, TOP, 20.0, 20.0),
             Mode::Play => (240.0, 40.0, TOP, 20.0, 20.0),
-            Mode::Open if self.shelf_view && hang => (380.0, self.shelf_h() + 10.0, 0.0, 0.0, 30.0),
-            Mode::Open if self.shelf_view => (380.0, self.shelf_h(), TOP, 36.0, 36.0),
+            // the shelf keeps the size of the page it came from (or its own, if that is bigger): the island must not shrink under the
+            // mouse that has just pressed the button at the bottom
+            Mode::Open if self.shelf_view => {
+                let (w, h, y, rt, rb) = if home && hang {
+                    (380.0, self.home_h() + 10.0, 0.0, 0.0, 30.0)
+                } else if home {
+                    (380.0, self.home_h(), TOP, 36.0, 36.0)
+                } else if hang {
+                    (self.open_w(), self.open_height() + 10.0, 0.0, 0.0, 34.0)
+                } else {
+                    (400.0, self.open_height(), TOP, 42.0, 42.0)
+                };
+                (w, h.max(self.shelf_h() + if hang { 10.0 } else { 0.0 }), y, rt, rb)
+            }
             // under a maximized window the big island is an enlarged notch: it stays on the top edge
             Mode::Open if home && hang => (380.0, self.home_h() + 10.0, 0.0, 0.0, 30.0),
             Mode::Open if home => (380.0, self.home_h(), TOP, 36.0, 36.0),
@@ -2618,6 +2636,15 @@ impl Ui {
         // (the two dots at the bottom lead to the pages)
         if self.mode() == Mode::Open && self.cfg.shelf && self.w.x > 340.0 && self.lyr_k.x < 0.5 {
             let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
+            // the words in the bottom corners: "Shelf >" on the first page, "< Back" on the shelf
+            if ry > r.3 - self.pad.x - PAGE_BTN_H {
+                if self.page_k.x < 0.5 && rx > r.2 - PAGE_BTN_W - PAGE_BTN_EDGE {
+                    return Hit::ShelfTray;
+                }
+                if self.page_k.x >= 0.5 && rx < PAGE_BTN_W + PAGE_BTN_EDGE {
+                    return Hit::ShelfBack;
+                }
+            }
             let cy = r.3 - self.pad.x - PAGE_DOT_UP;
             if (ry - cy).abs() <= 9.0 {
                 if (rx - (r.2 / 2.0 - PAGE_DOT_DX)).abs() <= 9.0 {
@@ -3173,6 +3200,18 @@ impl Ui {
             let al = a * (0.38 + 0.62 * on);
             gfx::fill_rrect(&mut self.pm, (x0 + w / 2.0 + dx - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], WHITE, al);
         }
+        // and the words: "Shelf >" at the right of the first page, "< Back" at the left of the shelf
+        let base = (cy + 4.2) * s;
+        for (text, left, k) in [("Shelf \u{203a}", false, 1.0 - pk), ("\u{2039} Back", true, pk)] {
+            let al = a * clamp01(k * 1.4 - 0.4);
+            if al <= 0.01 {
+                continue;
+            }
+            let hot = matches!((left, &hover), (true, Some(Hit::ShelfBack)) | (false, Some(Hit::ShelfTray)));
+            let tw = self.fonts.measure(Weight::Semibold, text, 12.0 * s);
+            let tx = if left { (x0 + PAGE_BTN_EDGE) * s } else { (x0 + w - PAGE_BTN_EDGE) * s - tw };
+            self.fonts.draw(&mut self.pm, Weight::Semibold, text, tx, base, 12.0 * s, if hot { WHITE } else { [142, 142, 147] }, al);
+        }
     }
 
 
@@ -3478,7 +3517,7 @@ impl Ui {
             _ => None,
         };
         for i in 0..self.shelf.len().min(SHELF_MAX) {
-            let (cx, cy) = (x0 + SHELF_X + (i % 4) as f32 * SHELF_DX, y0 + SHELF_Y + (i / 4) as f32 * SHELF_DY);
+            let (cx, cy) = (x0 + (w - 380.0).max(0.0) / 2.0 + SHELF_X + (i % 4) as f32 * SHELF_DX, y0 + SHELF_Y + (i / 4) as f32 * SHELF_DY);
             let it = self.shelf[i].clone();
             let hot = hov_i == Some(i);
             gfx::fill_rrect(&mut self.pm, cx * s, cy * s, SHELF_CW * s, SHELF_CH * s, [14.0 * s; 4], self.surf[if hot { 1 } else { 0 }], a);
