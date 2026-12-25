@@ -182,6 +182,7 @@ pub fn draw(pm: &mut Pixmap, key: &str, cx: f32, cy: f32, size: f32, rgb: [u8; 3
             fill(pm, &sh.mic_body);
             stroke(pm, &sh.mic_arc, 1.9);
             stroke(pm, &sh.mic_stem, 1.9);
+            slash(pm);
         }
         "camera" => {
             fill(pm, &sh.cam_body);

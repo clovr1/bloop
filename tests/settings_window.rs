@@ -78,6 +78,7 @@ fn every_setting_can_be_found_and_pressed() {
         (4, Id::Mascot),
         (4, Id::Scale),
         (4, Id::Speed),
+        (4, Id::CoverLight),
         (5, Id::CheckUpd),
         (5, Id::CheckNow),
     ];

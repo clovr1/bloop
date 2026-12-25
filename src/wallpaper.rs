@@ -20,7 +20,7 @@ pub fn spread(pal: &[[f32; 3]; 3]) -> f32 {
 /// The cover itself, blurred and drifting, over what `render` drew (the "Cover" look): two copies of the picture turn slowly against each
 /// other at different sizes, so the colours of the cover flow into each other like the background of a music app. `small` is the cover
 /// already shrunk to a few pixels (the blur), `a` fades it in (0..1) and `t` is the time in seconds.
-pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
+pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32, light: f32) {
     use tiny_skia::{FilterQuality, PixmapPaint};
     if a <= 0.003 {
         return;
@@ -46,12 +46,14 @@ pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
     // A white cover would make the island a pale grey and a grey one a muddy one, and a bright red one a loud red: the picture is brought to
     // a depth that white words and buttons read well on. Grey and white parts go nearly black (a grey island looks like dirty plastic), the
     // coloured parts keep their colour, a little deeper. The picture is tiny, so this is cheap.
+    // (`light`: 1.0 as designed; the setting "Cover brightness" makes the whole picture deeper or lighter)
+    let light = light.clamp(0.3, 2.0);
     for px in pm.data_mut().chunks_exact_mut(4) {
-        let (r, g, b) = (px[0] as f32 * 0.78, px[1] as f32 * 0.78, px[2] as f32 * 0.78);
+        let (r, g, b) = (px[0] as f32 * 0.78 * light, px[1] as f32 * 0.78 * light, px[2] as f32 * 0.78 * light);
         let lum = 0.3 * r + 0.59 * g + 0.11 * b;
         let mx = r.max(g).max(b).max(1.0);
         let sat = ((mx - r.min(g).min(b)) / mx).clamp(0.0, 1.0);
-        let cap = 30.0 + 44.0 * (sat * 3.0).min(1.0);
+        let cap = (30.0 + 44.0 * (sat * 3.0).min(1.0)) * light;
         let k = if lum > cap { cap / lum } else { 1.0 };
         // (a little more colour, so that the blur does not wash the cover out)
         let l = lum * k;
@@ -160,7 +162,7 @@ mod tests {
         let draw = |t: f32| {
             let mut pm = Pixmap::new(TEX_W, TEX_H).unwrap();
             render(&mut pm, &pal, t);
-            render_cover(&mut pm, &cover, 1.0, t);
+            render_cover(&mut pm, &cover, 1.0, t, 1.0);
             pm
         };
         let (a, b) = (draw(10.0), draw(13.0));
@@ -172,5 +174,21 @@ mod tests {
         println!("movement in 3 s: {diff:.1} levels, spread of brightness {:.0}..{:.0}", lo, hi);
         assert!(diff > 9.0, "the picture hardly moves: {diff}");
         assert!(hi - lo > 25.0, "the picture is nearly flat: {lo}..{hi}");
+    }
+
+    #[test]
+    fn the_cover_brightness_makes_it_deeper_or_lighter() {
+        let pal = [[66.0, 5.0, 5.0], [50.0, 20.0, 5.0], [40.0, 5.0, 20.0]];
+        let cover = cover8();
+        let mean = |light: f32| {
+            let mut pm = Pixmap::new(TEX_W, TEX_H).unwrap();
+            render(&mut pm, &pal, 4.0);
+            render_cover(&mut pm, &cover, 1.0, 4.0, light);
+            let d = pm.data();
+            d.chunks_exact(4).map(|p| p[0] as f32 * 0.3 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11).sum::<f32>() / (d.len() / 4) as f32
+        };
+        let (dark, normal, bright) = (mean(0.5), mean(1.0), mean(1.6));
+        println!("mean brightness: {dark:.1} / {normal:.1} / {bright:.1}");
+        assert!(dark < normal - 3.0 && normal < bright - 3.0, "{dark} {normal} {bright}");
     }
 }

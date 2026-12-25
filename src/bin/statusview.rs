@@ -27,7 +27,7 @@ fn main() {
     }
     for (name, kind, c) in [("JBL Flip 6", island::deviceicons::Kind::Speaker, true), ("Xbox Wireless Controller", island::deviceicons::Kind::Controller, true), ("WH-1000XM5", island::deviceicons::Kind::Headphones, false)] {
         let mut ui = mk();
-        ui.push_status(StatusData::Device { name: name.into(), kind, connected: c });
+        ui.push_status(StatusData::Device { name: name.into(), kind, connected: c, battery: None });
         run(&mut ui, 1.0);
         shots.push(ui.render().clone());
     }

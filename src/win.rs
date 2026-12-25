@@ -679,7 +679,7 @@ impl App {
             match m {
                 SysMsg::Toggle(key, on) => self.ui.push_status(StatusData::Sys { key, on }),
                 SysMsg::Battery { label, level, charging, low } => self.ui.push_status(StatusData::Battery { label, level, charging, low }),
-                SysMsg::Device { name, kind, connected } => self.ui.push_status(StatusData::Device { name, kind, connected }),
+                SysMsg::Device { name, kind, connected, battery } => self.ui.push_status(StatusData::Device { name, kind, connected, battery }),
                 SysMsg::Privacy { mic, cam, first } => self.ui.set_privacy(mic, cam, first),
                 SysMsg::Download { name, bytes, done } => self.ui.push_status(StatusData::Download { name, bytes, done }),
                 SysMsg::Volume { level, muted } => self.ui.push_status(StatusData::Volume { level, muted }),

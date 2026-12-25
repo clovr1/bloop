@@ -158,7 +158,7 @@ fn a_bluetooth_device_pill() {
     use island::deviceicons::Kind;
     use island::ui::Sound;
     let mut ui = ui();
-    ui.push_status(StatusData::Device { name: "JBL Flip 6".into(), kind: Kind::Speaker, connected: true });
+    ui.push_status(StatusData::Device { name: "JBL Flip 6".into(), kind: Kind::Speaker, connected: true, battery: None });
     run(&mut ui, 1.0);
     assert_eq!(ui.mode(), Mode::Card);
     let (_, _, w, h) = ui.rect_px();
@@ -167,7 +167,7 @@ fn a_bluetooth_device_pill() {
     // the same device reported twice (classic and low energy) is shown once: the second report changes nothing
     run(&mut ui, 5.0);
     assert_ne!(ui.mode(), Mode::Card, "the pill is gone after a few seconds");
-    ui.push_status(StatusData::Device { name: "JBL Flip 6".into(), kind: Kind::Speaker, connected: true });
+    ui.push_status(StatusData::Device { name: "JBL Flip 6".into(), kind: Kind::Speaker, connected: true, battery: None });
     run(&mut ui, 0.5);
     assert_ne!(ui.mode(), Mode::Card, "a repeat right after is ignored");
     // and it can be switched off
@@ -175,7 +175,7 @@ fn a_bluetooth_device_pill() {
     let mut s = Settings::default();
     s.device_pills = false;
     off.set_settings(&s);
-    off.push_status(StatusData::Device { name: "X".into(), kind: Kind::Other, connected: true });
+    off.push_status(StatusData::Device { name: "X".into(), kind: Kind::Other, connected: true, battery: None });
     run(&mut off, 1.0);
     assert_ne!(off.mode(), Mode::Card);
 }

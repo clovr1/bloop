@@ -65,6 +65,8 @@ pub struct Settings {
     pub scale_pct: u32,
     /// animation speed, percent (50..=200)
     pub speed_pct: u32,
+    /// how deep or light the picture of the Cover look is (percent, 100 as designed)
+    pub cover_light: u32,
     /// equalizer in the cover's colour (false = white)
     pub accent_eq: bool,
     pub check_updates: bool,
@@ -118,6 +120,7 @@ impl Default for Settings {
             fullscreen_hide: true,
             scale_pct: 100,
             speed_pct: 100,
+            cover_light: 100,
             accent_eq: true,
             check_updates: true,
             update_repo: "clovr1/bloop".to_string(),
@@ -202,6 +205,7 @@ impl Settings {
                 "fullscreen_hide" => s.fullscreen_hide = b.unwrap_or(s.fullscreen_hide),
                 "scale_pct" => s.scale_pct = n.unwrap_or(s.scale_pct),
                 "speed_pct" => s.speed_pct = n.unwrap_or(s.speed_pct),
+                "cover_light" => s.cover_light = n.unwrap_or(s.cover_light),
                 "accent_eq" => s.accent_eq = b.unwrap_or(s.accent_eq),
                 "check_updates" => s.check_updates = b.unwrap_or(s.check_updates),
                 "update_repo" => s.update_repo = v.to_string(),
@@ -251,6 +255,7 @@ impl Settings {
         self.card_secs = self.card_secs.clamp(2, 20);
         self.scale_pct = self.scale_pct.clamp(80, 140);
         self.speed_pct = self.speed_pct.clamp(50, 200);
+        self.cover_light = self.cover_light.clamp(40, 180);
         // (a look this build does not know falls back to black)
         if self.theme as usize >= LOOKS.len() {
             self.theme = 0;
@@ -272,7 +277,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -306,7 +311,8 @@ impl Settings {
             b(self.pause_in_games),
             b(self.real_eq),
             b(self.volume_pill),
-            rules_text(&self.app_rules)
+            rules_text(&self.app_rules),
+            self.cover_light
         )
     }
 }

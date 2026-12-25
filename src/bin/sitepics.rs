@@ -112,8 +112,8 @@ fn main() {
     let mut tiles: Vec<Pixmap> = Vec::new();
     for st in [
         StatusData::Sys { key: "wifi".into(), on: true },
-        StatusData::Device { name: "JBL Flip 6".into(), kind: island::deviceicons::Kind::Speaker, connected: true },
-        StatusData::Device { name: "Xbox Wireless Controller".into(), kind: island::deviceicons::Kind::Controller, connected: true },
+        StatusData::Device { name: "JBL Flip 6".into(), kind: island::deviceicons::Kind::Speaker, connected: true, battery: None },
+        StatusData::Device { name: "Xbox Wireless Controller".into(), kind: island::deviceicons::Kind::Controller, connected: true, battery: None },
         StatusData::Battery { label: "Charging".into(), level: 64, charging: true, low: false },
     ] {
         let mut ui = new_ui();

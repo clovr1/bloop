@@ -150,7 +150,8 @@ pub enum StatusData {
     /// battery: "Charging" / "Unplugged" / "Low Battery"
     Battery { label: String, level: i32, charging: bool, low: bool },
     /// a Bluetooth device connected / disconnected
-    Device { name: String, kind: crate::deviceicons::Kind, connected: bool },
+    /// `battery`: its charge in percent, when Windows knows it
+    Device { name: String, kind: crate::deviceicons::Kind, connected: bool, battery: Option<i32> },
     /// something was copied: "Text", "Image" or "Files" (never the content)
     Copied { kind: String },
     /// a program started using the microphone ("microphone") or the camera ("camera")
@@ -1286,7 +1287,8 @@ impl Ui {
                 Some(_) => return,
                 None => {}
             }
-        } else {
+        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone") {
+            // (the microphone's pill has no sound of its own)
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));
         }
@@ -2467,7 +2469,7 @@ impl Ui {
             if self.cfg.theme as usize >= LOOKS.len() - 1 {
                 if let Some(sm) = &self.art_small {
                     let a = smooth(clamp01((self.t - self.art_since) / 1.2));
-                    crate::wallpaper::render_cover(&mut self.wall, sm, a, self.t);
+                    crate::wallpaper::render_cover(&mut self.wall, sm, a, self.t, self.cfg.cover_light as f32 / 100.0);
                 }
             }
         }
@@ -2694,6 +2696,22 @@ impl Ui {
         }
     }
 
+    /// A small battery and its percentage, ending at `right` (pixels), on the baseline `base`.
+    fn draw_battery_chip(&mut self, right: f32, base: f32, level: i32, a: f32) {
+        let s = self.scale;
+        let level = level.clamp(0, 100);
+        let text = format!("{level}%");
+        let tw = self.fonts.measure(Weight::Regular, &text, 12.5 * s);
+        self.fonts.draw(&mut self.pm, Weight::Regular, &text, right - tw, base, 12.5 * s, [142, 142, 147], a);
+        let col = if level <= 10 { [255, 69, 58] } else if level <= 20 { [255, 159, 10] } else { [48, 209, 88] };
+        let (bw, bh) = (19.0 * s, 9.0 * s);
+        let (bx, by) = (right - tw - 6.0 * s - bw - 2.0 * s, base - 9.0 * s);
+        gfx::fill_rrect(&mut self.pm, bx, by, bw, bh, [2.5 * s; 4], [142, 142, 147], a * 0.35);
+        gfx::fill_rrect(&mut self.pm, bx + bw + 0.5 * s, by + 2.5 * s, 1.5 * s, bh - 5.0 * s, [0.7 * s; 4], [142, 142, 147], a * 0.6);
+        let fw = ((bw - 2.0 * s) * level as f32 / 100.0).max(2.0 * s);
+        gfx::fill_rrect(&mut self.pm, bx + 1.0 * s, by + 1.0 * s, fw, bh - 2.0 * s, [1.6 * s; 4], col, a);
+    }
+
     /// A logo in a badge of `size`: a circle (round / glyph), or a rounded square (`sq_radius`). No logo: the first letter on a coloured disc.
     fn draw_icon(&mut self, icon: Option<&Icon>, name: &str, x: f32, y: f32, size: f32, sq_radius: f32, alpha: f32) {
         let s = self.scale;
@@ -2794,11 +2812,15 @@ impl Ui {
                 let col = if *on { color } else { GRAY };
                 crate::sysicons::draw(&mut self.pm, key, (x0 + 31.0) * s, cy * s, 22.0 * s, col, a, *on, pop);
                 self.fonts.draw(&mut self.pm, Weight::Semibold, label, (x0 + 52.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
-                let t = if *on { "On" } else { "Off" };
+                let t = match (key.as_str(), *on) {
+                    ("microphone", false) => "Muted",
+                    (_, true) => "On",
+                    _ => "Off",
+                };
                 let tw = self.fonts.measure(Weight::Semibold, t, 14.5 * s);
                 self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w - 22.0) * s - tw, (cy + 5.2) * s, 14.5 * s, if *on { color } else { GRAY }, a);
             }
-            StatusData::Device { name, kind, connected } => {
+            StatusData::Device { name, kind, connected, battery } => {
                 // like the iPhone's "connected" card: the device's picture, its name, and what happened
                 let x = pop.clamp(0.0, 1.0) - 1.0;
                 let grow = 0.55 + 0.45 * (1.0 + 2.70158 * x * x * x + 1.70158 * x * x);
@@ -2810,6 +2832,9 @@ impl Ui {
                 self.fonts.draw(&mut self.pm, Weight::Semibold, &n, (x0 + 58.0) * s, (cy - 1.5) * s, 15.0 * s, WHITE, a);
                 let (txt, col) = if *connected { ("Connected", [48, 209, 88]) } else { ("Disconnected", GRAY) };
                 self.fonts.draw(&mut self.pm, Weight::Regular, txt, (x0 + 58.0) * s, (cy + 15.5) * s, 12.5 * s, col, a);
+                if let (true, Some(level)) = (*connected, *battery) {
+                    self.draw_battery_chip((x0 + w - 22.0) * s, (cy + 15.5) * s, level, a);
+                }
             }
             StatusData::Copied { kind } => {
                 let (label, color) = crate::sysicons::info("clipboard");

@@ -4,7 +4,7 @@
 use windows::core::Interface;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::Media::Audio::{eMultimedia, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator};
+use windows::Win32::Media::Audio::{eCapture, eMultimedia, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 
@@ -74,6 +74,16 @@ pub fn get(app: &str) -> Option<f32> {
         }
         let m = dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()?;
         m.GetMasterVolumeLevelScalar().ok()
+    }
+}
+
+/// Is the default microphone muted (None: there is none)?
+pub fn mic_muted() -> Option<bool> {
+    unsafe {
+        let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let dev = e.GetDefaultAudioEndpoint(eCapture, eMultimedia).ok()?;
+        let m = dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()?;
+        m.GetMute().ok().map(|b| b.as_bool())
     }
 }
 

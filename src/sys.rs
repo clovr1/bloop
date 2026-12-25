@@ -26,7 +26,7 @@ pub enum SysMsg {
     /// Do Not Disturb; `first`: the very first reading (only remembered, no pill)
     Dnd { on: bool, first: bool },
     /// a Bluetooth device connected / disconnected
-    Device { name: String, kind: crate::deviceicons::Kind, connected: bool },
+    Device { name: String, kind: crate::deviceicons::Kind, connected: bool, battery: Option<i32> },
     /// the program using the microphone / camera now (None: nobody); `first`: the first reading (only remembered, no pill)
     Privacy { mic: Option<String>, cam: Option<String>, first: bool },
     /// a file is being downloaded into the Downloads folder
@@ -53,7 +53,24 @@ fn watch_volume(hwnd: isize, shared: Arc<Shared>) {
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
     }
     let mut last: Option<(i32, bool)> = None;
+    let mut mic_last: Option<bool> = None;
+    let mut round = 0u32;
     loop {
+        round = round.wrapping_add(1);
+        // the microphone's mute switch (the keyboard's key, the mixer): every third round is plenty
+        if round % 3 == 0 {
+            if let Some(muted) = crate::volume::mic_muted() {
+                if matches!(mic_last, Some(prev) if prev != muted) {
+                    if let Ok(mut g) = shared.sys.lock() {
+                        g.push(SysMsg::Toggle("microphone".into(), !muted));
+                    }
+                    unsafe {
+                        let _ = PostMessageW(HWND(hwnd as *mut _), WM_SYS, WPARAM(0), LPARAM(0));
+                    }
+                }
+                mic_last = Some(muted);
+            }
+        }
         if let Some((v, muted)) = crate::volume::master() {
             let cur = ((v * 100.0).round() as i32, muted);
             if let Some(prev) = last {
@@ -73,14 +90,80 @@ fn watch_volume(hwnd: isize, shared: Arc<Shared>) {
 }
 
 /// Tell the window that a Bluetooth device connected / disconnected.
-fn send_device(hwnd: isize, shared: &Shared, name: String, kind: crate::deviceicons::Kind, connected: bool) {
+fn send_device(hwnd: isize, shared: &Arc<Shared>, name: String, kind: crate::deviceicons::Kind, connected: bool) {
     crate::win::log(&format!("bluetooth: {name} {} ({kind:?})", if connected { "connected" } else { "disconnected" }));
-    if let Ok(mut g) = shared.sys.lock() {
-        g.push(SysMsg::Device { name, kind, connected });
+    let post = move |shared: &Shared, name: String, battery: Option<i32>| {
+        if let Ok(mut g) = shared.sys.lock() {
+            g.push(SysMsg::Device { name, kind, connected, battery });
+        }
+        unsafe {
+            let _ = PostMessageW(HWND(hwnd as *mut _), WM_SYS, WPARAM(0), LPARAM(0));
+        }
+    };
+    if !connected {
+        post(shared, name, None);
+        return;
     }
-    unsafe {
-        let _ = PostMessageW(HWND(hwnd as *mut _), WM_SYS, WPARAM(0), LPARAM(0));
+    // (the charge is often not known for a moment after the connection: look now, and once more a second later, then show the pill)
+    let shared = shared.clone();
+    let _ = std::thread::Builder::new().name("bt-battery".into()).spawn(move || {
+        let mut battery = bluetooth_battery(&name);
+        if battery.is_none() {
+            std::thread::sleep(Duration::from_millis(1100));
+            battery = bluetooth_battery(&name);
+        }
+        crate::win::log(&format!("bluetooth: {name} battery {}", battery.map(|b| format!("{b}%")).unwrap_or_else(|| "unknown".into())));
+        post(&shared, name, battery);
+    });
+}
+
+/// The charge (percent) a connected Bluetooth device reports to Windows, if it does: the "Bluetooth battery" property of its device node
+/// (what Device Manager shows; headphones and earbuds with a hands-free profile set it). None when the device does not say.
+fn bluetooth_battery(name: &str) -> Option<i32> {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::*;
+    use windows::Win32::Devices::Properties::{DEVPROPKEY, DEVPKEY_Device_FriendlyName};
+    // DEVPKEY_Bluetooth_Battery
+    let battery_key = DEVPROPKEY { fmtid: windows::core::GUID::from_u128(0x104EA319_6EE2_4701_BD47_8DDBF425BBE5), pid: 2 };
+    let want = name.trim().to_lowercase();
+    if want.is_empty() {
+        return None;
     }
+    let mut found = None;
+    for enumerator in [w!("BTHENUM"), w!("BTHLE")] {
+        unsafe {
+            let Ok(set) = SetupDiGetClassDevsW(None, enumerator, None, DIGCF_ALLCLASSES | DIGCF_PRESENT) else { continue };
+            let mut i = 0;
+            loop {
+                let mut info = SP_DEVINFO_DATA { cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32, ..Default::default() };
+                if SetupDiEnumDeviceInfo(set, i, &mut info).is_err() {
+                    break;
+                }
+                i += 1;
+                // the node's own name: "AirPods", "AirPods Hands-Free" ...
+                let mut ty = Default::default();
+                let mut buf = [0u8; 512];
+                if SetupDiGetDevicePropertyW(set, &info, &DEVPKEY_Device_FriendlyName, &mut ty, Some(&mut buf), None, 0).is_err() {
+                    continue;
+                }
+                let units: Vec<u16> = buf.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+                let node = String::from_utf16_lossy(&units).to_lowercase();
+                if !(node.starts_with(&want) || want.starts_with(&node)) || node.is_empty() {
+                    continue;
+                }
+                let mut b = [0u8; 4];
+                let mut ty = Default::default();
+                if SetupDiGetDevicePropertyW(set, &info, &battery_key, &mut ty, Some(&mut b), None, 0).is_ok() && b[0] <= 100 {
+                    found = Some(b[0] as i32);
+                    break;
+                }
+            }
+            let _ = SetupDiDestroyDeviceInfoList(set);
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    found
 }
 
 /// Watch the Bluetooth devices that are connected: one that appears in the list has just connected, one that leaves it has disconnected.

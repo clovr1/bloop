@@ -53,6 +53,8 @@ pub enum Id {
     GameCalm,
     Scale,
     Speed,
+    /// how deep or light the Cover look is
+    CoverLight,
     CheckUpd,
     CheckNow,
     Reset,
@@ -119,7 +121,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
-        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0)]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
+        4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
 }
@@ -482,7 +484,7 @@ impl Panel {
             use crate::deviceicons::Kind;
             let devs = [("JBL Flip 6", Kind::Speaker), ("AirPods Pro", Kind::Earbuds), ("Xbox Wireless Controller", Kind::Controller), ("WH-1000XM5", Kind::Headphones), ("MX Keys", Kind::Keyboard), ("MX Master 3", Kind::Mouse)];
             let (name, kind) = devs[(self.status_n / 3 + t / 7) % devs.len()];
-            self.preview.push_status(StatusData::Device { name: name.into(), kind, connected: true });
+            self.preview.push_status(StatusData::Device { name: name.into(), kind, connected: true, battery: None });
             return;
         }
         if self.status_n % 11 == 0 {
@@ -515,7 +517,7 @@ impl Panel {
             Id::Bubble | Id::HidePopups | Id::DndQuiet | Id::CardSecs => self.demo_notification(),
             Id::StatusPills if s.status_pills => self.preview.push_status(StatusData::Sys { key: "wifi".into(), on: true }),
             Id::VolumePill if s.volume_pill => self.preview.push_status(StatusData::Volume { level: 35 + (self.status_n as i32 * 15) % 60, muted: false }),
-            Id::DevicePills if s.device_pills => self.preview.push_status(StatusData::Device { name: "AirPods Pro".into(), kind: crate::deviceicons::Kind::Earbuds, connected: true }),
+            Id::DevicePills if s.device_pills => self.preview.push_status(StatusData::Device { name: "AirPods Pro".into(), kind: crate::deviceicons::Kind::Earbuds, connected: true, battery: None }),
             Id::PrivacyDots if s.privacy_dots => self.preview.push_status(StatusData::Privacy { kind: "microphone".into(), app: "Chrome".into() }),
             Id::DownloadPill if s.download_pill => self.preview.push_status(StatusData::Download { name: "Bloop.exe".into(), bytes: 2_400_000, done: false }),
             Id::CopiedPill if s.copied_pill => self.preview.push_status(StatusData::Copied { kind: "Text".into() }),
@@ -664,6 +666,7 @@ impl Panel {
             4 => vec![
                 Row::Toggle(Id::Sounds, "Sound effects", "Soft sounds for notifications, status pills and the play, pause and skip buttons (hovering is silent)", s.sounds),
                 Row::Looks(s.theme),
+                Row::Slider(Id::CoverLight, "Cover brightness", "How deep or light the picture of the Cover look is (only for that look): lower is darker, higher shows more colour", s.cover_light as f32, 40.0, 180.0, format!("{} %", s.cover_light)),
                 Row::Toggle(Id::Mascot, "Pill face", "A little face in the pill while nothing is playing: it blinks, looks around, and falls asleep when it is quiet", s.mascot),
                 Row::Slider(Id::Volume, "Volume", "How loud the sound effects are", s.volume as f32, 0.0, 100.0, format!("{} %", s.volume)),
                 Row::Slider(Id::Scale, "Size", "Makes the whole island bigger or smaller", s.scale_pct as f32, 80.0, 140.0, format!("{} %", s.scale_pct)),
@@ -1903,7 +1906,7 @@ impl Panel {
                 self.down = None;
                 None
             }
-            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume)) => {
+            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight)) => {
                 // pressing a slider jumps to that place, and the value then follows the mouse
                 self.drag = Some(i);
                 self.drag_v0 = self.slider_value(i);
@@ -2018,7 +2021,7 @@ impl Panel {
                 return None;
             }
             Id::DemoDevice => {
-                self.preview.push_status(crate::ui::StatusData::Device { name: "JBL Flip 6".into(), kind: crate::deviceicons::Kind::Speaker, connected: true });
+                self.preview.push_status(crate::ui::StatusData::Device { name: "JBL Flip 6".into(), kind: crate::deviceicons::Kind::Speaker, connected: true, battery: None });
                 let msg = if self.s.device_pills { "A Bluetooth device connects and brings its own picture." } else { "Device pills are off: turn them on in the Alerts page." };
                 self.set_caption(msg);
                 return None;
@@ -2131,6 +2134,7 @@ impl Panel {
             Id::CardSecs => (2.0, 20.0),
             Id::Scale => (80.0, 140.0),
             Id::Volume => (0.0, 100.0),
+            Id::CoverLight => (40.0, 180.0),
             _ => (50.0, 200.0),
         }
     }
@@ -2140,6 +2144,7 @@ impl Panel {
             Id::CardSecs => self.s.card_secs,
             Id::Scale => self.s.scale_pct,
             Id::Volume => self.s.volume,
+            Id::CoverLight => self.s.cover_light,
             _ => self.s.speed_pct,
         }) as f32
     }
@@ -2154,6 +2159,7 @@ impl Panel {
             Id::CardSecs => &mut self.s.card_secs,
             Id::Scale => &mut self.s.scale_pct,
             Id::Volume => &mut self.s.volume,
+            Id::CoverLight => &mut self.s.cover_light,
             _ => &mut self.s.speed_pct,
         };
         if *slot == v {
