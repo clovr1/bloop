@@ -1703,11 +1703,14 @@ impl Ui {
         // (the end of the sleep timer is asked for by the user: it is shown whatever the pills' setting)
         if !self.cfg.status_pills && !matches!(st, StatusData::Sleep) {
             // (Caps Lock has a switch of its own)
-            if !matches!(&st, StatusData::Sys { key, .. } if key == "capslock") {
+            if !matches!(&st, StatusData::Sys { key, .. } if key == "capslock" || key == "numlock") {
                 return;
             }
         }
         if !self.cfg.caps_pill && matches!(&st, StatusData::Sys { key, .. } if key == "capslock") {
+            return;
+        }
+        if !self.cfg.num_pill && matches!(&st, StatusData::Sys { key, .. } if key == "numlock") {
             return;
         }
         if !self.cfg.battery_pill && matches!(st, StatusData::Battery { .. }) {
@@ -1784,7 +1787,7 @@ impl Ui {
                 Some(_) => return,
                 None => {}
             }
-        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock") && !matches!(st, StatusData::Sleep) {
+        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock" || key == "numlock") && !matches!(st, StatusData::Sleep) {
             // (the microphone's and Caps Lock's pills have no sound of their own)
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));

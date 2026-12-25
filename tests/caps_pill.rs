@@ -59,3 +59,28 @@ fn it_has_a_switch_of_its_own() {
     let back = Settings::parse(&text);
     assert!(back.caps_pill && !back.status_pills);
 }
+
+#[test]
+fn num_lock_has_a_pill_too_but_only_when_asked() {
+    let num = |on| StatusData::Sys { key: "numlock".into(), on };
+    // off by default
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(&Settings::default());
+    run(&mut ui, 30);
+    ui.push_status(num(true));
+    run(&mut ui, 40);
+    assert_ne!(ui.mode(), Mode::Card);
+    // on: a pill, without a sound
+    let mut s = Settings::default();
+    s.num_pill = true;
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(&s);
+    run(&mut ui, 30);
+    ui.push_status(num(true));
+    run(&mut ui, 40);
+    assert_eq!(ui.mode(), Mode::Card);
+    assert!(ui.take_sounds().iter().all(|s| !matches!(s, Sound::Status(_))));
+    if let Ok(dir) = std::env::var("VOLPNG") {
+        let _ = ui.render().save_png(format!("{dir}/num_on.png"));
+    }
+}

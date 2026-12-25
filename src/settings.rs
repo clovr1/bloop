@@ -106,6 +106,8 @@ pub struct Settings {
     pub shelf: bool,
     /// a slim pill when Caps Lock is turned on or off
     pub caps_pill: bool,
+    /// a slim pill when Num Lock is turned on or off
+    pub num_pill: bool,
     /// while a program uses the microphone or the camera (a call), notifications are only listed in the home view
     pub call_quiet: bool,
     /// cards and the list show only which program wrote, not what the message says (for a shared screen)
@@ -167,6 +169,7 @@ impl Default for Settings {
             volume_pill: true,
             shelf: true,
             caps_pill: true,
+            num_pill: false,
             call_quiet: false,
             hide_text: false,
             click_open: false,
@@ -255,6 +258,7 @@ impl Settings {
                 "app_rules" => s.app_rules = parse_rules(v),
                 "volume_pill" => s.volume_pill = parse_bool(v).unwrap_or(s.volume_pill),
                 "shelf" => s.shelf = parse_bool(v).unwrap_or(s.shelf),
+                "num_pill" => s.num_pill = parse_bool(v).unwrap_or(s.num_pill),
                 "caps_pill" => s.caps_pill = parse_bool(v).unwrap_or(s.caps_pill),
                 "call_quiet" => s.call_quiet = parse_bool(v).unwrap_or(s.call_quiet),
                 "hide_text" => s.hide_text = parse_bool(v).unwrap_or(s.hide_text),
@@ -336,7 +340,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\nbattery_pill = {}\nlow_battery_pct = {}\nquiet_hours = {}\nquiet_from = {}\nquiet_to = {}\ncopy_codes = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\nbattery_pill = {}\nlow_battery_pct = {}\nquiet_hours = {}\nquiet_from = {}\nquiet_to = {}\ncopy_codes = {}\nnum_pill = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -385,7 +389,8 @@ impl Settings {
             b(self.quiet_hours),
             self.quiet_from,
             self.quiet_to,
-            b(self.copy_codes)
+            b(self.copy_codes),
+            b(self.num_pill)
         )
     }
 }

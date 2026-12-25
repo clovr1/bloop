@@ -19,6 +19,7 @@ pub fn info(key: &str) -> (&'static str, [u8; 3]) {
         "clipboard" => ("Copied", [100, 210, 255]),
         "microphone" => ("Microphone", [255, 159, 10]),
         "capslock" => ("Caps Lock", [255, 214, 10]),
+        "numlock" => ("Num Lock", [255, 214, 10]),
         "camera" => ("Camera", [48, 209, 88]),
         _ => ("", [10, 132, 255]),
     }
@@ -46,6 +47,8 @@ struct Shapes {
     clip_check: Path,
     caps_arrow: Path,
     caps_bar: Path,
+    num_box: Path,
+    num_one: Path,
     dl_arrow: Path,
     dl_tray: Path,
     check: Path,
@@ -97,6 +100,8 @@ fn shapes() -> &'static Shapes {
             clip_check: p("M8.8 14.2l2.3 2.4 4.3-5"),
             caps_arrow: p("M12 3.4L4.2 12.2h4.6v4.6h6.4v-4.6h4.6z"),
             caps_bar: p("M8.8 20.4h6.4"),
+            num_box: rrect(4.0, 4.0, 16.0, 16.0, [3.4; 4]).unwrap(),
+            num_one: p("M10.2 9.6l2.2-1.5v8.2"),
             dl_arrow: p("M12 4v10.5M7.4 10.2l4.6 4.6 4.6-4.6"),
             dl_tray: p("M5 19.5h14"),
             check: p("M5.5 12.8l4.2 4.2 8.8-9.5"),
@@ -188,6 +193,17 @@ pub fn draw(pm: &mut Pixmap, key: &str, cx: f32, cy: f32, size: f32, rgb: [u8; 3
             stroke(pm, &sh.mic_arc, 1.9);
             stroke(pm, &sh.mic_stem, 1.9);
             slash(pm);
+        }
+        "numlock" => {
+            // a little key with a 1 on it (on: the key is filled in)
+            if on {
+                fill(pm, &sh.num_box);
+                let st = Stroke { width: 2.0, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+                pm.stroke_path(&sh.num_one, &paint([0, 0, 0], a), &st, t, None);
+            } else {
+                stroke(pm, &sh.num_box, 1.9);
+                stroke(pm, &sh.num_one, 1.9);
+            }
         }
         "capslock" => {
             // an arrow that points up, on a short bar (on: the arrow is filled)
