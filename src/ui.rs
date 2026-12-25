@@ -3296,9 +3296,12 @@ impl Ui {
             let on = clamp01(1.0 - (pos - i as f32).abs());
             let hot = matches!(&hover, Some(Hit::Page(j)) if *j == i);
             let (hw, hh) = (lerp(2.6, 6.0, on) + if hot { 0.7 } else { 0.0 }, lerp(2.6, 2.9, on) + if hot { 0.7 } else { 0.0 });
-            let al = a * (0.38 + 0.62 * on);
+            let has_files = self.cfg.shelf && i == 1 && !self.shelf.is_empty();
+            let al = a * (if has_files { 0.9 } else { 0.38 } + (1.0 - if has_files { 0.9 } else { 0.38 }) * on);
             let dx = (i as f32 - (n as f32 - 1.0) / 2.0) * 2.0 * PAGE_DOT_DX;
-            gfx::fill_rrect(&mut self.pm, (mid + dx - hw) * s, (cy - hh) * s, 2.0 * hw * s, 2.0 * hh * s, [hh * s; 4], WHITE, al);
+            // (the shelf's dot is orange while there are files on the shelf, so one sees it from the player)
+            let col = if has_files { [255, 159, 10] } else { WHITE };
+            gfx::fill_rrect(&mut self.pm, (mid + dx - hw) * s, (cy - hh) * s, 2.0 * hw * s, 2.0 * hh * s, [hh * s; 4], col, al);
         }
         // the arrows, one on each side of the dots, always there: the one that cannot be used is only dimmer, so the row does not
         // jump about from page to page. A faint round plate shows under the one the mouse is on.

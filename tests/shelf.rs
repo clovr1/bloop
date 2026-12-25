@@ -340,3 +340,39 @@ fn the_shelf_comes_in_with_a_little_animation() {
     let late = ui.render().clone();
     assert_ne!(early.data(), late.data(), "the files are still on their way at 0.2 s");
 }
+
+#[test]
+fn the_shelf_dot_is_orange_while_there_are_files() {
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(&Settings::default());
+    ui.set_media(MediaInfo { active: true, title: "Song".into(), artist: "Artist".into(), playing: true, pos: 5.0, dur: 200.0 });
+    for _ in 0..90 {
+        ui.tick(1.0 / 60.0);
+    }
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    for _ in 0..90 {
+        ui.tick(1.0 / 60.0);
+    }
+    let orange = |ui: &mut Ui| -> usize {
+        let r = ui.rect_px();
+        let px = ui.render().clone();
+        let (w, y0, y1) = (px.width() as usize, (r.1 + r.3 - 26.0) as usize, (r.1 + r.3 - 6.0) as usize);
+        let d = &px.data()[y0 * w * 4..y1 * w * 4];
+        d.chunks(4).filter(|p| p[3] > 200 && p[0] > 70 && p[0] > p[2] + 40 && p[0] > p[1] + 15).count()
+    };
+    let before = orange(&mut ui);
+    ui.shelf_add(vec!["/tmp/a.txt".to_string()]);
+    for _ in 0..30 {
+        ui.tick(1.0 / 60.0);
+    }
+    // (the island may have gone to the shelf: go back to the player's page)
+    ui.go_page(0);
+    for _ in 0..60 {
+        ui.tick(1.0 / 60.0);
+    }
+    if let Ok(dir) = std::env::var("VOLPNG") {
+        let _ = ui.render().save_png(format!("{dir}/shelf_dot.png"));
+    }
+    let after = orange(&mut ui);
+    assert!(after > before + 5, "an orange dot appeared ({before} -> {after})");
+}
