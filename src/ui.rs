@@ -1205,8 +1205,9 @@ impl Ui {
         self.press_pill.go(0.0, self.t, 0.2, 0.0, SPRING);
     }
 
+    /// The buttons that lead to the shelf are always there while it is switched on (so that it can be found), empty or not.
     fn shelf_visible(&self) -> bool {
-        self.cfg.shelf && !self.shelf.is_empty()
+        self.cfg.shelf
     }
 
     fn shelf_h(&self) -> f32 {
@@ -3191,11 +3192,13 @@ impl Ui {
         let n = self.shelf.len();
         gfx::fill_rrect(&mut self.pm, (cx - 17.0) * s, (cy - 17.0) * s, 34.0 * s, 34.0 * s, [17.0 * s; 4], self.surf[1], a * if hover { 1.0 } else { 0.8 });
         self.draw_tray_icon(cx, cy + 0.5, WHITE, a);
-        let t = n.to_string();
-        let tw = self.fonts.measure(Weight::Semibold, &t, 10.0 * s) / s;
-        let bw = (tw + 8.0).max(14.0);
-        gfx::fill_rrect(&mut self.pm, (cx + 17.0 - bw + 2.0) * s, (cy - 19.0) * s, bw * s, 14.0 * s, [7.0 * s; 4], [255, 149, 0], a);
-        self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (cx + 17.0 - bw + 2.0 + (bw - tw) / 2.0) * s, (cy - 8.6) * s, 10.0 * s, [20, 20, 22], a);
+        if n > 0 {
+            let t = n.to_string();
+            let tw = self.fonts.measure(Weight::Semibold, &t, 10.0 * s) / s;
+            let bw = (tw + 8.0).max(14.0);
+            gfx::fill_rrect(&mut self.pm, (cx + 17.0 - bw + 2.0) * s, (cy - 19.0) * s, bw * s, 14.0 * s, [7.0 * s; 4], [255, 149, 0], a);
+            self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (cx + 17.0 - bw + 2.0 + (bw - tw) / 2.0) * s, (cy - 8.6) * s, 10.0 * s, [20, 20, 22], a);
+        }
     }
 
     /// The small "Shelf 3" button of the home view.
@@ -3204,10 +3207,12 @@ impl Ui {
         let n = self.shelf.len();
         gfx::fill_rrect(&mut self.pm, x * s, y * s, 80.0 * s, 22.0 * s, [11.0 * s; 4], self.surf[1], a * if hover { 1.0 } else { 0.8 });
         self.draw_tray_icon(x + 15.0, y + 11.5, WHITE, a);
-        let t = format!("{n}");
         self.fonts.draw(&mut self.pm, Weight::Semibold, "Shelf", (x + 28.0) * s, (y + 15.5) * s, 12.0 * s, WHITE, a);
-        let tw = self.fonts.measure(Weight::Semibold, &t, 11.5 * s) / s;
-        self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x + 72.0 - tw) * s, (y + 15.5) * s, 11.5 * s, [255, 149, 0], a);
+        if n > 0 {
+            let t = format!("{n}");
+            let tw = self.fonts.measure(Weight::Semibold, &t, 11.5 * s) / s;
+            self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x + 72.0 - tw) * s, (y + 15.5) * s, 11.5 * s, [255, 149, 0], a);
+        }
     }
 
     /// What colour a kind of file gets.
@@ -3254,7 +3259,7 @@ impl Ui {
             let t = if self.shelf_dragging { "Drop them here" } else { "Nothing on the shelf" };
             let tw = self.fonts.measure(Weight::Semibold, t, 15.0 * s);
             self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + 72.0) * s, 15.0 * s, WHITE, a);
-            let u = "They stay here until you drag them out";
+            let u = if self.shelf_dragging { "They stay here until you drag them out" } else { "Drag files onto the island to keep them here" };
             let uw = self.fonts.measure(Weight::Regular, u, 12.5 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, u, (x0 + w / 2.0) * s - uw / 2.0, (y0 + 93.0) * s, 12.5 * s, GRAY, a);
         }

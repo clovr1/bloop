@@ -117,12 +117,12 @@ fn clicks_and_presses() {
 #[test]
 fn the_player_and_the_home_view_lead_to_the_shelf_and_it_is_kept() {
     let mut ui = calm(&Settings::default());
-    // nothing on the shelf: no button
+    // nothing on the shelf yet: the button is there all the same (so that the shelf can be found)
     ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
     secs(&mut ui, 1.0);
     shot(&mut ui, "home_without_shelf");
     let r = ui.rect_px();
-    assert_ne!(ui.hit(r.0 + r.2 - 100.0, r.1 + 24.0), Hit::ShelfTray);
+    assert_eq!(ui.hit(r.0 + (r.2 - 80.0) / 2.0 + 30.0, r.1 + 95.0), Hit::ShelfTray);
     ui.set_cursor(None);
     secs(&mut ui, 1.0);
     ui.shelf_add(files());
@@ -172,4 +172,22 @@ fn it_can_be_switched_off() {
     secs(&mut ui, 1.0);
     assert_ne!(ui.mode(), Mode::Open);
     assert_eq!(ui.shelf_add(files()), 0);
+}
+
+#[test]
+fn the_button_is_in_the_player_before_anything_is_on_the_shelf() {
+    let mut ui = calm(&Settings::default());
+    playing(&mut ui);
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.2);
+    assert_eq!(ui.mode(), Mode::Open);
+    shot(&mut ui, "player_empty_shelf");
+    let r = ui.rect_px();
+    assert_eq!(ui.hit(r.0 + 38.0, r.1 + 145.0), Hit::ShelfTray);
+    ui.mouse_down(r.0 + 38.0, r.1 + 145.0);
+    assert_eq!(ui.mouse_up(r.0 + 38.0, r.1 + 145.0), Hit::ShelfTray);
+    ui.shelf_open_now();
+    secs(&mut ui, 1.0);
+    assert!(ui.shelf_showing());
+    shot(&mut ui, "shelf_empty_open");
 }
