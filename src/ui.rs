@@ -3239,23 +3239,24 @@ impl Ui {
         let hover = self.cursor.map(|(cx, cy)| self.hit(cx, cy));
         let mid = x0 + w / 2.0;
         for i in 0..n {
+            // (the page that is shown is a short pill, the others small dots; the pill travels with the slide)
             let on = clamp01(1.0 - (pos - i as f32).abs());
             let hot = matches!(&hover, Some(Hit::Page(j)) if *j == i);
-            let r = 2.6 + 0.6 * on + if hot { 0.8 } else { 0.0 };
+            let (hw, hh) = (lerp(2.6, 6.0, on) + if hot { 0.7 } else { 0.0 }, lerp(2.6, 2.9, on) + if hot { 0.7 } else { 0.0 });
             let al = a * (0.38 + 0.62 * on);
             let dx = (i as f32 - (n as f32 - 1.0) / 2.0) * 2.0 * PAGE_DOT_DX;
-            gfx::fill_rrect(&mut self.pm, (mid + dx - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], WHITE, al);
+            gfx::fill_rrect(&mut self.pm, (mid + dx - hw) * s, (cy - hh) * s, 2.0 * hw * s, 2.0 * hh * s, [hh * s; 4], WHITE, al);
         }
-        // the round arrows (one page back at the left, one on at the right); they fade away on the first and the last page
+        // the arrows, one on each side of the dots, always there: the one that cannot be used is only dimmer, so the row does not
+        // jump about from page to page. A faint round plate shows under the one the mouse is on.
         let off = Self::pager_arrow_off(n);
         for (dir, k) in [(-1.0f32, clamp01(pos * 2.0)), (1.0, clamp01((n as f32 - 1.0 - pos) * 2.0))] {
-            let al = a * k;
-            if al <= 0.01 {
-                continue;
-            }
-            let hot = matches!((dir < 0.0, &hover), (true, Some(Hit::PagePrev)) | (false, Some(Hit::PageNext)));
+            let al = a * (0.26 + 0.74 * k);
+            let hot = k > 0.5 && matches!((dir < 0.0, &hover), (true, Some(Hit::PagePrev)) | (false, Some(Hit::PageNext)));
             let cx = mid + dir * off;
-            gfx::fill_rrect(&mut self.pm, (cx - PAGE_ARROW_R) * s, (cy - PAGE_ARROW_R) * s, 2.0 * PAGE_ARROW_R * s, 2.0 * PAGE_ARROW_R * s, [PAGE_ARROW_R * s; 4], self.surf[if hot { 1 } else { 0 }], al);
+            if hot {
+                gfx::fill_rrect(&mut self.pm, (cx - PAGE_ARROW_R) * s, (cy - PAGE_ARROW_R) * s, 2.0 * PAGE_ARROW_R * s, 2.0 * PAGE_ARROW_R * s, [PAGE_ARROW_R * s; 4], self.surf[1], a);
+            }
             self.draw_chevron(cx + dir * 0.6, cy, dir, 7.5, if hot { WHITE } else { [174, 174, 178] }, al);
         }
     }
