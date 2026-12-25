@@ -324,6 +324,7 @@ impl App {
         let list: Vec<_> = self.shared.lyrics.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default();
         for m in list {
             self.ui.set_lyrics(&m.key, m.found);
+            self.ui.set_lyric_versions(&m.key, m.versions);
             if let Some(d) = self.ui.lyric_debug() {
                 log(&format!("lyrics arrived: {d}"));
             }
@@ -559,6 +560,12 @@ impl App {
                 self.start_lyrics_lookup();
             }
 
+            Hit::LyricsVersion => {
+                self.ui.next_lyric_version();
+                if let Some(text) = self.ui.take_lyric_offsets() {
+                    save_lyric_offsets(&text);
+                }
+            }
             Hit::LyricLine(t) => media::command(&self.shared, Cmd::Seek(t as f64)),
             Hit::PlayPause => {
                 media::command(&self.shared, Cmd::Toggle);
@@ -580,6 +587,24 @@ impl App {
                 open_music_app(&app);
             }
             _ => {}
+        }
+        self.present();
+        self.kick();
+    }
+
+    /// A right click (next song) or a middle click (play / pause) on the island, when the gestures are on and music is playing.
+    fn on_gesture(&mut self, x: f32, y: f32, next: bool) {
+        if !self.ui.gesture_at(x, y) {
+            return;
+        }
+        if next {
+            media::command(&self.shared, Cmd::Next);
+            self.ui.play_sound(crate::ui::Sound::Skip);
+        } else {
+            media::command(&self.shared, Cmd::Toggle);
+            self.ui.toggle_playing_locally();
+            let now_playing = self.ui.is_playing();
+            self.ui.play_sound(if now_playing { crate::ui::Sound::Play } else { crate::ui::Sound::Pause });
         }
         self.present();
         self.kick();
@@ -1170,6 +1195,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                         if let Some(text) = a.ui.take_lyric_offsets() {
                             save_lyric_offsets(&text);
                         }
+                    } else if !ctrl && a.ui.wheel_volume(notches) {
+                        // (the wheel over the open player: the music's volume)
+                        a.apply_volume_request();
                     } else {
                         a.ui.wheel(notches);
                     }
@@ -1191,8 +1219,17 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     }
                 }
             }
-            // (no context menu: everything lives in the settings window, which the tray icon opens)
-            WM_RBUTTONUP => return LRESULT(0),
+            // (no context menu: everything lives in the settings window, which the tray icon opens; a right click is the gesture for the next song)
+            WM_RBUTTONUP => {
+                let (x, y) = xy(lp);
+                with_app(|a| a.on_gesture(x, y, true));
+                return LRESULT(0);
+            }
+            WM_MBUTTONUP => {
+                let (x, y) = xy(lp);
+                with_app(|a| a.on_gesture(x, y, false));
+                return LRESULT(0);
+            }
             WM_TIMER if wp.0 == TIMER_ID => {
                 with_app(|a| a.on_timer());
                 return LRESULT(0);

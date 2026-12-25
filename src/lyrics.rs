@@ -194,6 +194,44 @@ pub fn pick_best(list: &Value, duration: f64) -> Option<Found> {
     None
 }
 
+/// What tells two versions apart: how many lines, the first words, and when the last one comes.
+fn signature(f: &Found) -> (bool, usize, String, i32) {
+    (f.synced, f.lines.len(), f.lines.first().map(|l| l.text.clone()).unwrap_or_default(), f.lines.last().map(|l| l.t as i32).unwrap_or(0))
+}
+
+/// The best version first (see `pick_best`), then the other versions that could be this song, closest in length first (timed ones before plain ones),
+/// each different from the others. For the button that tries the next version when the words do not fit the singing. At most `MAX_VERSIONS`.
+pub const MAX_VERSIONS: usize = 8;
+
+pub fn versions(list: &Value, duration: f64) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    let Some(best) = pick_best(list, duration) else { return out };
+    out.push(best);
+    let Some(all) = list.as_array() else { return out };
+    let text = |x: &Value, k: &str| x.get(k).and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let diff = |x: &Value| if duration > 0.0 { (x.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0) - duration).abs() } else { 0.0 };
+    let mut rows: Vec<(bool, f64, Found)> = Vec::new();
+    for x in all {
+        // timing for a recording of another length (or one that runs past the end of this song) is not offered: it would be wrong all song
+        let timed = text(x, "syncedLyrics").map(|s| parse_lrc(&s)).filter(|l| !l.is_empty()).filter(|l| duration <= 0.0 || (diff(x) <= 4.0 && l.last().map(|e| e.t as f64 <= duration + 3.0).unwrap_or(true)));
+        if let Some(lines) = timed {
+            rows.push((false, diff(x), Found { synced: true, lines }));
+        } else if let Some(lines) = text(x, "plainLyrics").map(|s| parse_plain(&s)).filter(|l| !l.is_empty()) {
+            rows.push((true, diff(x), Found { synced: false, lines }));
+        }
+    }
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)));
+    for (_, _, f) in rows {
+        if out.len() >= MAX_VERSIONS {
+            break;
+        }
+        if !out.iter().any(|o| signature(o) == signature(&f)) {
+            out.push(f);
+        }
+    }
+    out
+}
+
 pub fn url_encode(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
@@ -345,6 +383,28 @@ mod tests {
         assert!(!f.synced);
         // unknown length: nothing to compare with
         assert!(pick_best(&json!([{"duration": 224.0, "syncedLyrics": long}]), 0.0).unwrap().synced);
+    }
+
+    #[test]
+    fn versions_are_the_best_first_then_the_others_without_copies_or_wrong_timing() {
+        let a = "[00:00.00] a\n[00:20.00] b\n[03:30.00] c\n";
+        let b = "[00:01.00] a (yeah)\n[00:21.00] b\n[03:31.00] c\n";
+        let long = "[00:00.00] a\n[00:20.00] b\n[05:30.00] c\n";
+        let list = json!([
+            {"duration": 224.0, "syncedLyrics": a, "plainLyrics": "a\nb\nc"},
+            {"duration": 224.0, "syncedLyrics": a, "plainLyrics": "a\nb\nc"},
+            {"duration": 225.0, "syncedLyrics": b},
+            {"duration": 224.0, "syncedLyrics": long},
+            {"duration": 300.0, "syncedLyrics": b},
+            {"duration": 224.0, "plainLyrics": "x\ny\nz"}
+        ]);
+        let v = versions(&list, 224.0);
+        // the best one is what `pick_best` says; the copy of it, the one for a longer song and the one that runs on past the end are not there again
+        assert_eq!(v[0].lines[0].text, pick_best(&list, 224.0).unwrap().lines[0].text);
+        assert_eq!(v.iter().filter(|f| f.synced).count(), 2, "two different timed versions");
+        assert!(v.iter().any(|f| !f.synced && f.lines[0].text == "x"), "and the plain one");
+        assert_eq!(v.len(), 3, "{:?}", v.iter().map(|f| (f.synced, f.lines.len())).collect::<Vec<_>>());
+        assert!(versions(&json!([]), 224.0).is_empty());
     }
 
     #[test]

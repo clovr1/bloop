@@ -71,6 +71,8 @@ pub struct Settings {
     pub volume: u32,
     /// a volume slider for the music in the open player
     pub player_volume: bool,
+    /// mouse gestures on the island: wheel = volume, middle click = play/pause, right click = next song
+    pub gestures: bool,
 }
 
 impl Default for Settings {
@@ -103,6 +105,7 @@ impl Default for Settings {
             sounds: true,
             volume: 30,
             player_volume: true,
+            gestures: true,
         }
     }
 }
@@ -152,6 +155,7 @@ impl Settings {
                 "status_pills" => s.status_pills = parse_bool(v).unwrap_or(s.status_pills),
                 "sounds" => s.sounds = parse_bool(v).unwrap_or(s.sounds),
                 "player_volume" => s.player_volume = parse_bool(v).unwrap_or(s.player_volume),
+                "gestures" => s.gestures = parse_bool(v).unwrap_or(s.gestures),
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
                 "hide_windows_popups" => s.hide_windows_popups = parse_bool(v).unwrap_or(s.hide_windows_popups),
                 "lyrics_style" => s.lyrics_anim = v.trim().parse().unwrap_or(0),
@@ -195,7 +199,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\ngestures = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -226,7 +230,8 @@ impl Settings {
             b(self.mascot),
             b(self.privacy_dots),
             b(self.download_pill),
-            b(self.pause_in_games)
+            b(self.pause_in_games),
+            b(self.gestures)
         )
     }
 }

@@ -15,6 +15,8 @@ pub const WM_LYRICS: u32 = 0x8004;
 pub struct LyricsMsg {
     pub key: String,
     pub found: Option<Found>,
+    /// every version worth trying (the first is `found`), for the button that tries the next one
+    pub versions: Vec<Found>,
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -98,18 +100,21 @@ pub fn get_limit(host: &str, path: &str, limit: usize) -> Option<Vec<u8>> {
 pub fn fetch_lyrics(hwnd: isize, shared: Arc<Shared>, key: String, title: String, artist: String, duration: f64) {
     let _ = std::thread::Builder::new().name("lyrics".into()).spawn(move || {
         let mut found = None;
+        let mut versions = Vec::new();
         for search in lyrics::search_paths(&title, &artist) {
             // (one more try when the network stumbles: a song without lyrics must not just be a bad moment)
             let Some(body) = get("lrclib.net", &search.path).or_else(|| get("lrclib.net", &search.path)) else { continue };
             let Ok(json) = serde_json::from_slice::<serde_json::Value>(&body) else { continue };
             let json = if search.loose { lyrics::plausible(&json, &title, &artist) } else { json };
-            if let Some(f) = lyrics::pick_best(&json, duration) {
+            let v = lyrics::versions(&json, duration);
+            if let Some(f) = v.first().cloned() {
                 found = Some(f);
+                versions = v;
                 break;
             }
         }
         if let Ok(mut g) = shared.lyrics.lock() {
-            g.push(LyricsMsg { key, found });
+            g.push(LyricsMsg { key, found, versions });
         }
         unsafe {
             let _ = PostMessageW(HWND(hwnd as *mut _), WM_LYRICS, WPARAM(0), LPARAM(0));

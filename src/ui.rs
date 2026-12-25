@@ -237,6 +237,8 @@ pub enum Hit {
     Bubble,
     /// the lyrics button / the way back from the lyrics view
     LyricsToggle,
+    /// the chip of the lyrics view that tries the next version of the words
+    LyricsVersion,
     /// a lyric line was clicked: jump there (seconds)
     LyricLine(f32),
     /// the small pill, or the cover / title in the player: bring the music app forward
@@ -371,6 +373,11 @@ pub struct Ui {
     lyr_manual_until: f32,
     /// how much this song's words are moved (seconds, + = earlier), by the song's name, as set with the small buttons of the lyrics view
     lyr_song_off: HashMap<String, f32>,
+    /// the versions of this song's lyrics that can be tried (the first is the one that was picked), the one shown, and the choice kept per song
+    lyr_versions: Vec<Found>,
+    lyr_ver: usize,
+    lyr_song_ver: HashMap<String, usize>,
+    lyr_ver_at: f32,
     lyr_nudge_at: f32,
     lyr_offsets_dirty: bool,
     // ----- touch feedback (all of it as in the Electron version) -----
@@ -613,6 +620,10 @@ impl Ui {
             was_open: false,
             lyr_manual_until: 0.0,
             lyr_song_off: HashMap::new(),
+            lyr_versions: Vec::new(),
+            lyr_ver: 0,
+            lyr_song_ver: HashMap::new(),
+            lyr_ver_at: -100.0,
             lyr_nudge_at: -100.0,
             lyr_offsets_dirty: false,
             press_pill: Tween::new(0.0),
@@ -771,6 +782,8 @@ impl Ui {
             self.lyr_key = key;
             self.lyr_status = LyrStatus::None;
             self.lyr_lines.clear();
+            self.lyr_versions.clear();
+            self.lyr_ver = 0;
             self.lyr_blocks.clear();
             self.lyr_idx = -2;
             self.lyr_prev = -2;
@@ -813,16 +826,62 @@ impl Ui {
             return; // an answer for a song that is no longer playing
         }
         match found {
-            Some(f) if !f.lines.is_empty() => {
-                self.lyr_synced = f.synced;
-                self.lyr_lines = f.lines;
-                self.lyr_status = LyrStatus::Ready;
-                self.lyr_layout_w = 0.0; // laid out on the next tick
-                self.lyr_idx = -2;
-            }
+            Some(f) if !f.lines.is_empty() => self.show_found(f),
             _ => self.lyr_status = LyrStatus::Missing,
         }
         self.retarget();
+    }
+
+    fn show_found(&mut self, f: Found) {
+        self.lyr_synced = f.synced;
+        self.lyr_lines = f.lines;
+        self.lyr_status = LyrStatus::Ready;
+        self.lyr_layout_w = 0.0; // laid out on the next tick
+        self.lyr_idx = -2;
+    }
+
+    /// The other versions of this song's lyrics that were found (the first is the one `set_lyrics` was given). With more than one, the lyrics view
+    /// has a button that tries the next. The version chosen before for this song is shown again.
+    pub fn set_lyric_versions(&mut self, key: &str, versions: Vec<Found>) {
+        if key != self.lyr_key || self.lyr_status != LyrStatus::Ready {
+            return;
+        }
+        self.lyr_versions = versions;
+        self.lyr_ver = 0;
+        if self.lyr_versions.len() > 1 {
+            let saved = self.lyr_song_ver.get(&self.lyr_key).copied().unwrap_or(0);
+            if saved > 0 && saved < self.lyr_versions.len() {
+                self.lyr_ver = saved;
+                let f = self.lyr_versions[saved].clone();
+                self.show_found(f);
+            }
+        } else {
+            self.lyr_versions.clear();
+        }
+        self.retarget();
+    }
+
+    pub fn lyric_version_count(&self) -> usize {
+        self.lyr_versions.len()
+    }
+
+    /// Try the next version of this song's lyrics (and after the last, the first again). Kept for the song.
+    pub fn next_lyric_version(&mut self) {
+        let n = self.lyr_versions.len();
+        if n < 2 || self.lyr_status != LyrStatus::Ready {
+            return;
+        }
+        self.lyr_ver = (self.lyr_ver + 1) % n;
+        let f = self.lyr_versions[self.lyr_ver].clone();
+        self.show_found(f);
+        if self.lyr_ver == 0 {
+            self.lyr_song_ver.remove(&self.lyr_key);
+        } else {
+            self.lyr_song_ver.insert(self.lyr_key.clone(), self.lyr_ver);
+        }
+        self.lyr_ver_at = self.t;
+        self.lyr_offsets_dirty = true;
+        self.lyr_scroll.jump(0.0);
     }
 
     /// Wrap every line to the width of the lyrics view.
@@ -1542,15 +1601,25 @@ impl Ui {
         self.lyr_offsets_dirty = false;
         let mut rows: Vec<(&String, &f32)> = self.lyr_song_off.iter().collect();
         rows.sort_by(|a, b| a.0.cmp(b.0));
-        Some(rows.iter().map(|(k, v)| format!("{:.1}\t{}\n", v, k)).collect())
+        let mut text: String = rows.iter().map(|(k, v)| format!("{:.1}\t{}\n", v, k)).collect();
+        // (the version chosen for a song: "v2", tab, the song)
+        let mut vers: Vec<(&String, &usize)> = self.lyr_song_ver.iter().collect();
+        vers.sort_by(|a, b| a.0.cmp(b.0));
+        text.extend(vers.iter().map(|(k, v)| format!("v{}\t{}\n", v, k)));
+        Some(text)
     }
 
     /// Put back the moves kept in a file (see `take_lyric_offsets`).
     pub fn set_lyric_offsets(&mut self, text: &str) {
         self.lyr_song_off.clear();
-        for line in text.lines().take(2000) {
+        self.lyr_song_ver.clear();
+        for line in text.lines().take(4000) {
             if let Some((v, k)) = line.split_once('\t') {
-                if let Ok(v) = v.trim().parse::<f32>() {
+                if let Some(n) = v.trim().strip_prefix('v').and_then(|n| n.parse::<usize>().ok()) {
+                    if n > 0 && n < crate::lyrics::MAX_VERSIONS && !k.is_empty() {
+                        self.lyr_song_ver.insert(k.to_string(), n);
+                    }
+                } else if let Ok(v) = v.trim().parse::<f32>() {
                     if v != 0.0 && !k.is_empty() {
                         self.lyr_song_off.insert(k.to_string(), v.clamp(-6.0, 6.0));
                     }
@@ -2177,6 +2246,12 @@ impl Ui {
         if self.mode() == Mode::Open && self.w.x > 340.0 {
             let l = self.open_layout();
             let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
+            if self.lyr_k.x > 0.5 && self.lyr_versions.len() > 1 && self.lyr_status == LyrStatus::Ready {
+                let (cx, cw) = Self::version_chip_x(l.ow);
+                if rx >= cx && rx <= cx + cw && (ry - 39.0).abs() <= 14.0 {
+                    return Hit::LyricsVersion;
+                }
+            }
             if rx >= 20.0 && rx <= l.ow - 70.0 && ry >= 14.0 && ry <= 72.0 {
                 return Hit::OpenSource; // the cover and the title
             }
@@ -2324,7 +2399,7 @@ impl Ui {
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::LyricsVersion | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
@@ -2337,6 +2412,22 @@ impl Ui {
             self.nudge_lyrics(if n > 0 { 1 } else { -1 });
         }
         true
+    }
+
+    /// The mouse wheel over the open player (not the lyrics view): the music's volume, 5 % a notch. False when this is not the place for it.
+    pub fn wheel_volume(&mut self, notches: f32) -> bool {
+        if !self.cfg.gestures || !self.has_vol() || self.mode() != Mode::Open || !self.media.active || self.w.x < 340.0 {
+            return false;
+        }
+        let v = (self.vol + notches.round().clamp(-10.0, 10.0) * 0.05).clamp(0.0, 1.0);
+        self.vol = v;
+        self.vol_req = Some(v);
+        true
+    }
+
+    /// May a middle click (play/pause) or a right click (next song) on the island at this point be taken as a gesture?
+    pub fn gesture_at(&self, px: f32, py: f32) -> bool {
+        self.cfg.gestures && self.media.active && matches!(self.mode(), Mode::Play | Mode::Open) && self.hit(px, py) != Hit::None
     }
 
     /// Mouse wheel over the lyrics: scroll by hand (the lyrics stop following the song for a few seconds).
@@ -2917,7 +3008,9 @@ impl Ui {
             1.0 + (c + 1.0) * (u - 1.0).powi(3) + c * (u - 1.0).powi(2)
         };
         let left = x0 + lerp(104.0, 82.0, k);
-        let max_w = (x0 + w - 26.0 - 44.0) - left;
+        // (the chip of the versions, in the lyrics view, takes room from the title)
+        let chip = if self.lyr_versions.len() > 1 { (Self::version_chip_x(w).1 + 8.0) * k } else { 0.0 };
+        let max_w = (x0 + w - 26.0 - 44.0) - left - chip;
         let (tpx, apx) = (lerp(17.0, 14.5, k), lerp(15.0, 12.0, k));
         let title = self.fonts.fit(Weight::Semibold, &self.media.title, tpx * s, max_w * s);
         let artist = self.fonts.fit(Weight::Regular, &self.media.artist, apx * s, max_w * s);
@@ -3028,8 +3121,30 @@ impl Ui {
             gfx::fill_icon(&mut self.pm, &ic.lyrics_bubble, bx, by, 22.0 * sc * s, false, WHITE, a * k_in);
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, bx, by, 22.0 * sc * s, 1.7, body, a * k_in);
             self.draw_lyrics_area(x0, y0, h, a * k_in);
+            self.draw_version_chip(x0, y0, lay.ow, a * k_in);
             self.draw_nudge(x0, y0, lay.ow, a * k_in);
         }
+    }
+
+    /// Where the chip of the versions is (x from the left edge of the open player, width).
+    fn version_chip_x(ow: f32) -> (f32, f32) {
+        (ow - 64.0 - 78.0, 78.0)
+    }
+
+    /// "Version 2/4": a small button in the header of the lyrics view; it tries the next version of the words when these do not fit the singing.
+    fn draw_version_chip(&mut self, x0: f32, y0: f32, ow: f32, a: f32) {
+        if self.lyr_versions.len() < 2 || self.lyr_status != LyrStatus::Ready {
+            return;
+        }
+        let s = self.scale;
+        let (cx, cw) = Self::version_chip_x(ow);
+        let (px, py) = (x0 + cx, y0 + 39.0);
+        let flash = clamp01((self.lyr_ver_at + 0.5 - self.t) / 0.5);
+        let col = if flash > 0.0 { self.surf[0] } else { self.surf[1] };
+        gfx::fill_rrect(&mut self.pm, px * s, (py - 13.0) * s, cw * s, 26.0 * s, [13.0 * s; 4], col, a * lerp(0.9, 1.0, flash));
+        let text = format!("Version {}/{}", self.lyr_ver + 1, self.lyr_versions.len());
+        let tw = self.fonts.measure(Weight::Semibold, &text, 12.0 * s);
+        self.fonts.draw(&mut self.pm, Weight::Semibold, &text, (px + cw / 2.0) * s - tw / 2.0, (py + 4.2) * s, 12.0 * s, WHITE, a);
     }
 
     /// This song's move of the words, shown in the header for a moment after it was changed (Ctrl and the mouse wheel over the lyrics).
@@ -3044,7 +3159,9 @@ impl Ui {
         let text = if off == 0.0 { "This song: 0.0 s".to_string() } else { format!("This song: {:+.1} s", off) };
         let tw = self.fonts.measure(Weight::Semibold, &text, 12.0 * s);
         let pw = tw / s + 22.0;
-        let (px, py) = (x0 + ow - 64.0 - pw, y0 + 39.0);
+        // (left of the chip of the versions, when there is one)
+        let shift = if self.lyr_versions.len() > 1 { Self::version_chip_x(ow).1 + 6.0 } else { 0.0 };
+        let (px, py) = (x0 + ow - 64.0 - pw - shift, y0 + 39.0);
         gfx::fill_rrect(&mut self.pm, px * s, (py - 13.0) * s, pw * s, 26.0 * s, [13.0 * s; 4], self.surf[1], al);
         self.fonts.draw(&mut self.pm, Weight::Semibold, &text, (px + 11.0) * s, (py + 4.2) * s, 12.0 * s, WHITE, al);
     }
