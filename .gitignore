@@ -5,3 +5,7 @@ target/
 /*.png
 /preview/*.png
 *.log
+
+# the browser demo (built by web/build.sh)
+/web/target/
+/web/dist/

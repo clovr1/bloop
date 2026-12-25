@@ -1,5 +1,6 @@
 pub mod anim;
 pub mod brands;
+pub mod clock;
 pub mod deviceicons;
 pub mod gfx;
 pub mod glyphs;

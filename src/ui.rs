@@ -6,7 +6,7 @@ use crate::gfx::{self, Fonts, Weight};
 use crate::lyrics::{self, Found, Line};
 use crate::settings::{MaxMode, Settings, LOOKS};
 use std::collections::{HashMap, VecDeque};
-use std::time::Instant;
+use crate::clock::Instant;
 use tiny_skia::{Color, FillRule, Mask, Pixmap, PixmapPaint, Transform};
 
 /// Logical size of the (transparent) window, and the gap between the screen edge and the island.

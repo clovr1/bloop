@@ -8,7 +8,7 @@ use crate::gfx::{fill_rrect, Fonts, Weight};
 use crate::lyrics::{parse_lrc, Found};
 use crate::settings::{MaxMode, Settings};
 use crate::ui::{ArtData, Env, Hit, MediaInfo, Need, NotifData, Ui};
-use tiny_skia::{Color, FilterQuality, GradientStop, Mask, Paint, PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Stroke, Transform};
+use tiny_skia::{Color, GradientStop, Mask, Paint, PathBuilder, Pixmap, Point, RadialGradient, Rect, SpreadMode, Stroke, Transform};
 
 pub const PAGES: [&str; 6] = ["General", "Music", "Alerts", "Screen", "Look", "Updates"];
 
@@ -468,7 +468,7 @@ impl Panel {
 
     fn demo_status(&mut self) {
         use crate::ui::StatusData;
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as usize).unwrap_or(0);
+        let t = crate::clock::now_ms() as usize;
         let keys = ["wifi", "bluetooth", "airplane", "dnd", "nightlight", "energy", "hotspot", "cellular"];
         self.status_n += 1;
         if self.status_n % 3 == 0 {
