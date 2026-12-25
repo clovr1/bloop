@@ -214,3 +214,35 @@ fn the_dots_are_there_before_anything_is_on_the_shelf() {
     secs(&mut off, 1.0);
     assert!(!off.shelf_showing());
 }
+
+#[test]
+fn an_image_on_the_shelf_gets_its_own_small_picture() {
+    use island::ui::ArtData;
+    let mut ui = calm(&Settings::default());
+    ui.shelf_add(vec!["C:\\p\\holiday.JPG".into(), "C:\\p\\notes.txt".into(), "C:\\p\\logo.png".into()]);
+    let want = ui.take_thumb_requests();
+    assert_eq!(want, vec!["C:\\p\\holiday.JPG".to_string(), "C:\\p\\logo.png".to_string()], "only the images ask");
+    assert!(ui.take_thumb_requests().is_empty());
+    ui.shelf_open_now();
+    secs(&mut ui, 1.5);
+    let before = ui.render().clone();
+    // a picture of 40 x 30 (not square) with a gradient
+    let (w, h) = (40u32, 30u32);
+    let mut rgba = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            rgba.extend_from_slice(&[(x * 6) as u8, (y * 8) as u8, 200, 255]);
+        }
+    }
+    ui.set_shelf_thumb("C:\\p\\holiday.JPG", ArtData { w, h, rgba });
+    // (a picture for a file that is not on the shelf is ignored)
+    ui.set_shelf_thumb("C:\\elsewhere.png", ArtData { w: 2, h: 2, rgba: vec![255; 16] });
+    secs(&mut ui, 0.2);
+    let after = ui.render().clone();
+    shot(&mut ui, "shelf_thumb");
+    assert_ne!(before.data(), after.data());
+    // taken off the shelf, the picture is forgotten, and a new one is asked for when it comes back
+    ui.shelf_remove(0);
+    ui.shelf_add(vec!["C:\\p\\holiday.JPG".into()]);
+    assert_eq!(ui.take_thumb_requests(), vec!["C:\\p\\holiday.JPG".to_string()]);
+}

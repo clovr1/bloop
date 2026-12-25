@@ -33,6 +33,8 @@ pub enum SysMsg {
     Download { name: String, bytes: u64, done: bool },
     /// the main volume changed (0..100) or was muted / unmuted
     Volume { level: i32, muted: bool },
+    /// the small picture of an image file on the shelf
+    Thumb { path: String, art: crate::ui::ArtData },
 }
 
 pub fn start(hwnd: isize, shared: Arc<Shared>) {

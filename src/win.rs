@@ -236,6 +236,7 @@ pub fn shelf_dropped(paths: Vec<String>) {
             log(&format!("shelf: {} file(s) dropped", paths.len()));
             a.ui.shelf_add(paths);
             a.save_shelf();
+            a.start_thumbs();
         }
         a.present();
         a.kick();
@@ -362,6 +363,11 @@ impl App {
         let live = if want_eq { self.shared.eq.lock().ok().and_then(|g| *g).and_then(|(l, at)| (at.elapsed().as_millis() < 500).then_some(l)) } else { None };
         self.ui.set_eq_levels(live);
         let need = self.ui.tick(dt);
+        // the sleep timer ran out: the music stops
+        if self.ui.take_sleep_fired() && self.ui.is_playing() {
+            log("sleep timer: pausing the music");
+            media::command(&self.shared, Cmd::Pause);
+        }
         // while only the face is awake the island is looked at often but drawn only when something moves
         if !(was_quiet && matches!(need, Need::Idle | Need::Doze)) {
             self.present();
@@ -558,6 +564,27 @@ impl App {
     }
 
     /// The mouse went down. Buttons press in; a drag on the progress bar starts here.
+    /// Make the small pictures the shelf asks for (one thread, one file after the other; they arrive through the system messages).
+    fn start_thumbs(&mut self) {
+        let paths = self.ui.take_thumb_requests();
+        if paths.is_empty() {
+            return;
+        }
+        let (hwnd, shared) = (self.hwnd.0 as isize, self.shared.clone());
+        let _ = std::thread::Builder::new().name("thumbs".into()).spawn(move || {
+            for path in paths {
+                if let Some(art) = crate::shelf_win::thumbnail(&path) {
+                    if let Ok(mut g) = shared.sys.lock() {
+                        g.push(SysMsg::Thumb { path, art });
+                    }
+                    unsafe {
+                        let _ = PostMessageW(HWND(hwnd as *mut _), WM_SYS, WPARAM(0), LPARAM(0));
+                    }
+                }
+            }
+        });
+    }
+
     /// Keep the shelf in its file when it changed.
     fn save_shelf(&mut self) {
         if let Some(text) = self.ui.take_shelf() {
@@ -643,6 +670,8 @@ impl App {
                 open_app(&aumid);
             }
             Hit::HomeClear => self.ui.clear_log(),
+            Hit::HomePin(i) => self.ui.toggle_pin(i),
+            Hit::SleepToggle => self.ui.cycle_sleep(),
             Hit::Volume(_) => self.apply_volume_request(),
             Hit::LyricsToggle => {
                 self.ui.toggle_lyrics();
@@ -747,6 +776,7 @@ impl App {
                 SysMsg::Privacy { mic, cam, first } => self.ui.set_privacy(mic, cam, first),
                 SysMsg::Download { name, bytes, done } => self.ui.push_status(StatusData::Download { name, bytes, done }),
                 SysMsg::Volume { level, muted } => self.ui.push_status(StatusData::Volume { level, muted }),
+                SysMsg::Thumb { path, art } => self.ui.set_shelf_thumb(&path, art),
                 SysMsg::Dnd { on, first } => {
                     self.ui.set_dnd(on);
                     if !first {
@@ -1493,6 +1523,7 @@ pub fn run() {
         with_app(|a| a.present());
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         crate::shelf_win::register(hwnd);
+        with_app(|a| a.start_thumbs());
         media::start(hwnd.0 as isize, shared.clone());
         notify::start(hwnd.0 as isize, shared.clone());
         crate::watch::start(hwnd.0 as isize, shared.clone());

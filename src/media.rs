@@ -44,6 +44,8 @@ pub struct Shared {
 #[derive(Clone, Copy)]
 pub enum Cmd {
     Toggle,
+    /// pause (and nothing if it is paused already)
+    Pause,
     Next,
     Prev,
     Seek(f64),
@@ -55,6 +57,7 @@ pub fn command(shared: &Shared, cmd: Cmd) {
     if let Some(s) = session {
         match cmd {
             Cmd::Toggle => { let _ = s.TryTogglePlayPauseAsync(); }
+            Cmd::Pause => { let _ = s.TryPauseAsync(); }
             Cmd::Next => { let _ = s.TrySkipNextAsync(); }
             Cmd::Prev => { let _ = s.TrySkipPreviousAsync(); }
             Cmd::Seek(secs) => { let _ = s.TryChangePlaybackPositionAsync((secs * 1e7) as i64); }

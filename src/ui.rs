@@ -138,7 +138,7 @@ pub fn status_sound_code(st: &StatusData) -> u8 {
         StatusData::Battery { low: true, .. } => 18,
         StatusData::Battery { charging: true, .. } => 16,
         StatusData::Battery { .. } => 17,
-        StatusData::Volume { .. } => 0, // (no sound: it would play at every step)
+        StatusData::Volume { .. } | StatusData::Sleep => 0, // (no sound: Volume would play at every step; the music stops by itself)
     }
 }
 
@@ -160,6 +160,8 @@ pub enum StatusData {
     Download { name: String, bytes: u64, done: bool },
     /// the main volume changed (0..100), or it was muted
     Volume { level: i32, muted: bool },
+    /// the sleep timer ran out and the music was stopped
+    Sleep,
 }
 
 #[derive(Clone)]
@@ -186,7 +188,12 @@ struct Ghost {
 struct LogEntry {
     n: Notif,
     at: Instant,
+    /// kept at the top of the list: "Clear" leaves it, and a click opens the app without taking it off
+    pinned: bool,
 }
+
+/// How many messages can be pinned.
+const PIN_MAX: usize = 3;
 
 /// What the window must look up (title / artist / length of the song).
 pub struct LyricRequest {
@@ -275,6 +282,10 @@ pub enum Hit {
     HomeRow(usize),
     /// "Clear" in the home view
     HomeClear,
+    /// the pin of a row of the home list
+    HomePin(usize),
+    /// the moon in the open player: the sleep timer (off, 15, 30, 60 minutes)
+    SleepToggle,
     /// the shelf: a file (click to open it, drag to take it out), its small x, "Clear", "Back", and the button that leads to it
     ShelfItem(usize),
     ShelfRemove(usize),
@@ -415,6 +426,12 @@ pub struct Ui {
     shelf_dragging: bool,
     shelf_view: bool,
     shelf_hold: f32,
+    /// the sleep timer: when it began and how long it is; and that it has just run out
+    sleep: Option<(Instant, f32)>,
+    sleep_fired: bool,
+    /// small pictures of the image files on the shelf (by path), and the ones that still have to be made
+    shelf_thumbs: HashMap<String, Pixmap>,
+    thumb_wanted: Vec<String>,
     /// 0: the main page (player / home view), 1: the shelf: the pages slide
     page_k: Tween,
     /// the bar heights of the sound that plays (from the sound card), and when they last came
@@ -426,8 +443,8 @@ pub struct Ui {
     /// 0..1: the whole island is pressed in a little
     press_pill: Tween,
     /// prev, play/pause, next, lyrics button, way back: hover highlight / pressed-in
-    btn_hover: [Tween; 5],
-    btn_press: [Tween; 5],
+    btn_hover: [Tween; 6],
+    btn_press: [Tween; 6],
     /// 0..1: the progress bar is thick (hovered or dragged)
     track_k: Tween,
     down: Option<Hit>,
@@ -669,14 +686,18 @@ impl Ui {
             shelf_dragging: false,
             shelf_view: false,
             shelf_hold: 0.0,
+            sleep: None,
+            sleep_fired: false,
+            shelf_thumbs: HashMap::new(),
+            thumb_wanted: Vec::new(),
             page_k: Tween::new(0.0),
             eq_live: None,
             eq_live_at: -100.0,
             lyr_nudge_at: -100.0,
             lyr_offsets_dirty: false,
             press_pill: Tween::new(0.0),
-            btn_hover: [Tween::new(0.0); 5],
-            btn_press: [Tween::new(0.0); 5],
+            btn_hover: [Tween::new(0.0); 6],
+            btn_press: [Tween::new(0.0); 6],
             track_k: Tween::new(0.0),
             down: None,
             drag_frac: None,
@@ -1080,13 +1101,82 @@ impl Ui {
 
     /// A row of the home list was clicked: drop it, close the view, and give back the app to open.
     pub fn home_take(&mut self, i: usize) -> String {
-        let aumid = if i < self.log.len() { self.log.remove(i).n.aumid } else { String::new() };
+        // (a pinned message stays on the list)
+        let aumid = match self.log.get(i) {
+            Some(e) if e.pinned => e.n.aumid.clone(),
+            Some(_) => self.log.remove(i).n.aumid,
+            None => String::new(),
+        };
         self.open = false;
         self.open_block = true;
         self.retarget();
         aumid
     }
 
+
+    // ---------- the sleep timer ----------
+
+    /// Stop the music after `secs` seconds (the window pauses it when `take_sleep_fired` says so).
+    pub fn start_sleep(&mut self, secs: f32) {
+        self.sleep = Some((Instant::now(), secs.clamp(1.0, 12.0 * 3600.0)));
+        self.sleep_fired = false;
+        self.retarget();
+    }
+
+    pub fn stop_sleep(&mut self) {
+        self.sleep = None;
+    }
+
+    /// The moon button: off -> 15 minutes -> 30 -> 60 -> off.
+    pub fn cycle_sleep(&mut self) {
+        let next = match self.sleep_total_minutes() {
+            None => Some(15.0),
+            Some(m) if m < 20.0 => Some(30.0),
+            Some(m) if m < 40.0 => Some(60.0),
+            _ => None,
+        };
+        match next {
+            Some(m) => self.start_sleep(m * 60.0),
+            None => self.stop_sleep(),
+        }
+        self.sound(Sound::Skip);
+    }
+
+    fn sleep_total_minutes(&self) -> Option<f32> {
+        self.sleep.map(|(_, total)| total / 60.0)
+    }
+
+    /// Seconds left of the sleep timer.
+    pub fn sleep_left(&self) -> Option<f32> {
+        self.sleep.map(|(start, total)| (total - start.elapsed().as_secs_f32()).max(0.0))
+    }
+
+    /// "28m" (or "45s" in the last minute): what is left, for the button and the pill.
+    fn sleep_label(&self) -> String {
+        match self.sleep_left() {
+            Some(s) if s >= 60.0 => format!("{}m", (s / 60.0).ceil() as i32),
+            Some(s) => format!("{}s", s.ceil() as i32),
+            None => String::new(),
+        }
+    }
+
+    fn sleep_tick(&mut self) {
+        // (nothing playing any more: there is nothing to stop)
+        if self.sleep.is_some() && !self.media.active {
+            self.sleep = None;
+            return;
+        }
+        if self.sleep_left() == Some(0.0) {
+            self.sleep = None;
+            self.sleep_fired = true;
+            self.push_status(StatusData::Sleep);
+        }
+    }
+
+    /// Did the sleep timer run out since the last call? (then the music has to be paused)
+    pub fn take_sleep_fired(&mut self) -> bool {
+        std::mem::take(&mut self.sleep_fired)
+    }
 
     // ---------- the file shelf ----------
 
@@ -1104,12 +1194,16 @@ impl Ui {
             let name = p.rsplit(['\\', '/']).find(|s| !s.is_empty()).unwrap_or(&p).to_string();
             let dir = std::path::Path::new(&p).is_dir();
             let ext = if dir { String::new() } else { name.rsplit_once('.').filter(|(a, _)| !a.is_empty()).map(|(_, e)| e.to_lowercase()).unwrap_or_default() };
+            if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp") && !self.shelf_thumbs.contains_key(&p) {
+                self.thumb_wanted.push(p.clone());
+            }
             self.shelf.push(ShelfItem { path: p, name, ext, dir });
             added += 1;
         }
         while self.shelf.len() > SHELF_MAX {
             self.shelf.remove(0);
         }
+        self.forget_thumbs();
         if added > 0 {
             self.shelf_dirty = true;
             self.shelf_hold = 3.0;
@@ -1121,6 +1215,7 @@ impl Ui {
     pub fn shelf_remove(&mut self, i: usize) {
         if i < self.shelf.len() {
             self.shelf.remove(i);
+            self.forget_thumbs();
             self.shelf_dirty = true;
             self.retarget();
         }
@@ -1129,8 +1224,31 @@ impl Ui {
     pub fn shelf_clear(&mut self) {
         if !self.shelf.is_empty() {
             self.shelf.clear();
+            self.forget_thumbs();
             self.shelf_dirty = true;
             self.retarget();
+        }
+    }
+
+    /// Thumbnails of what is not on the shelf any more are dropped.
+    fn forget_thumbs(&mut self) {
+        let keep: Vec<&str> = self.shelf.iter().map(|i| i.path.as_str()).collect();
+        self.shelf_thumbs.retain(|k, _| keep.contains(&k.as_str()));
+        self.thumb_wanted.retain(|k| keep.contains(&k.as_str()));
+    }
+
+    /// The image files that still need a small picture (the window makes them and hands them back with `set_shelf_thumb`).
+    pub fn take_thumb_requests(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.thumb_wanted)
+    }
+
+    /// The small picture of a file on the shelf (any size; it is shown as a square).
+    pub fn set_shelf_thumb(&mut self, path: &str, art: ArtData) {
+        if !self.shelf.iter().any(|i| i.path == path) {
+            return;
+        }
+        if let Some(pm) = premultiplied(art) {
+            self.shelf_thumbs.insert(path.to_string(), pm);
         }
     }
 
@@ -1142,6 +1260,7 @@ impl Ui {
     pub fn shelf_prune(&mut self) -> bool {
         let before = self.shelf.len();
         self.shelf.retain(|i| std::path::Path::new(&i.path).exists());
+        self.forget_thumbs();
         let gone = self.shelf.len() != before;
         if gone {
             self.shelf_dirty = true;
@@ -1217,7 +1336,7 @@ impl Ui {
         if n == 0 {
             122.0
         } else {
-            SHELF_Y + ((n + 3) / 4) as f32 * SHELF_DY + 6.0
+            SHELF_Y + ((n + 3) / 4) as f32 * SHELF_DY + 16.0
         }
     }
 
@@ -1242,23 +1361,50 @@ impl Ui {
     }
 
     pub fn clear_log(&mut self) {
-        if self.log.is_empty() || self.clear_anim.is_some() {
+        let loose = self.log.iter().filter(|e| !e.pinned).count();
+        if loose == 0 || self.clear_anim.is_some() {
             return;
         }
-        // seen on screen: the rows swipe out one after another; otherwise the list is simply emptied
+        // seen on screen: the rows swipe out one after another; otherwise the list is simply emptied (pinned ones stay)
         if self.open && self.mode() == Mode::Open && !self.media.active {
-            self.clear_anim = Some((self.t, self.log.len()));
+            self.clear_anim = Some((self.t, loose));
             self.sound(Sound::Skip);
         } else {
-            self.log.clear();
+            self.log.retain(|e| e.pinned);
             self.retarget();
         }
+    }
+
+    /// Pin a message of the home list to the top (or take the pin off). At most three.
+    pub fn toggle_pin(&mut self, i: usize) {
+        let pinned = self.log.iter().filter(|e| e.pinned).count();
+        let Some(e) = self.log.get_mut(i) else { return };
+        if e.pinned {
+            e.pinned = false;
+        } else if pinned < PIN_MAX {
+            e.pinned = true;
+        } else {
+            return;
+        }
+        // (pinned ones first, otherwise in the same order)
+        self.log.sort_by_key(|e| !e.pinned);
+        self.sound(Sound::Skip);
+        self.retarget();
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.log.iter().filter(|e| e.pinned).count()
     }
 
     /// How far a row has gone (0 there .. 1 gone) while the list is being cleared: the first row leaves first, each a little after the one before.
     fn clear_progress(&self, row: usize) -> f32 {
         match self.clear_anim {
-            Some((start, _)) => clamp01((self.t - start - row as f32 * 0.09) / 0.38),
+            // (a pinned row stays; the others leave one after the other, the first loose one first)
+            Some(_) if self.log.get(row).map(|e| e.pinned).unwrap_or(false) => 0.0,
+            Some((start, _)) => {
+                let k = row.saturating_sub(self.log.iter().take_while(|e| e.pinned).count());
+                clamp01((self.t - start - k as f32 * 0.09) / 0.38)
+            }
             None => 0.0,
         }
     }
@@ -1410,7 +1556,8 @@ impl Ui {
 
     /// A system change (Wi-Fi, battery ...): the slim status pill.
     pub fn push_status(&mut self, st: StatusData) {
-        if !self.cfg.status_pills {
+        // (the end of the sleep timer is asked for by the user: it is shown whatever the pills' setting)
+        if !self.cfg.status_pills && !matches!(st, StatusData::Sleep) {
             return;
         }
         let (is_dl, dl_done) = match &st {
@@ -1484,7 +1631,7 @@ impl Ui {
                 Some(_) => return,
                 None => {}
             }
-        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone") {
+        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone") && !matches!(st, StatusData::Sleep) {
             // (the microphone's pill has no sound of its own)
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));
@@ -1570,8 +1717,17 @@ impl Ui {
             self.recent.remove(0);
         }
         // the list in the home view keeps everything (also what Do Not Disturb kept quiet)
-        self.log.insert(0, LogEntry { n: n.clone(), at: Instant::now() });
-        self.log.truncate(8);
+        // (new ones come right under the pinned ones; only unpinned ones are ever pushed off the end)
+        let at = self.log.iter().take_while(|e| e.pinned).count();
+        self.log.insert(at, LogEntry { n: n.clone(), at: Instant::now(), pinned: false });
+        while self.log.len() > 8 {
+            match self.log.iter().rposition(|e| !e.pinned) {
+                Some(i) => {
+                    self.log.remove(i);
+                }
+                None => break,
+            }
+        }
         if self.dnd && self.cfg.dnd_quiet && !self.test_note {
             return;
         }
@@ -1892,6 +2048,7 @@ impl Ui {
     pub fn tick(&mut self, dt: f32) -> Need {
         self.t += dt * self.speed;
         self.t_real += dt;
+        self.sleep_tick();
         // the player opening: a clock for the things that come in one after the other
         let open_now = self.mode() == Mode::Open;
         if open_now && !self.was_open {
@@ -1926,8 +2083,11 @@ impl Ui {
             let total = 0.34 + 0.09 * count.min(3).saturating_sub(1) as f32;
             if self.t - start >= total {
                 // the rows that were there are gone (a message that came meanwhile stays)
-                let keep = self.log.len().saturating_sub(count);
-                self.log.truncate(keep);
+                for _ in 0..count {
+                    if let Some(i) = self.log.iter().rposition(|e| !e.pinned) {
+                        self.log.remove(i);
+                    }
+                }
                 self.clear_anim = None;
                 self.empty_since = self.t;
                 self.retarget();
@@ -2065,7 +2225,7 @@ impl Ui {
         let hov_btn = hov.as_ref().and_then(|h| self.btn_index(h));
         let on_track = self.drag_frac.is_some() || cur.map(|(cx, cy)| self.on_track(cx, cy)).unwrap_or(false);
         let down_btn = self.down.as_ref().and_then(|h| self.btn_index(h));
-        for i in 0..5 {
+        for i in 0..6 {
             self.btn_hover[i].go(if hov_btn == Some(i) { 1.0 } else { 0.0 }, now, 0.15, 0.0, EASE);
             self.btn_press[i].go(if down_btn == Some(i) { 1.0 } else { 0.0 }, now, 0.12, 0.0, EASE);
         }
@@ -2142,6 +2302,9 @@ impl Ui {
         }
         if self.media.active && matches!(self.mode(), Mode::Play | Mode::Open) && (self.media.playing || self.open) && !self.is_hidden() {
             return Need::Slow;
+        }
+        if self.sleep.is_some() && !self.is_hidden() {
+            return Need::Idle; // (the minutes change once a minute, but it must not be forgotten)
         }
         if self.face_visible() {
             return if self.face_turning() && self.t_real - self.face_turn_since < 0.8 {
@@ -2483,6 +2646,10 @@ impl Ui {
                 if ry >= 50.0 {
                     let i = ((ry - 50.0) / 44.0) as usize;
                     if i < self.log.len().min(3) {
+                        // (the pin, at the right end of the row)
+                        if rx > r.2 - 44.0 && ((ry - 50.0) % 44.0) < 42.0 {
+                            return Hit::HomePin(i);
+                        }
                         return Hit::HomeRow(i);
                     }
                 }
@@ -2513,6 +2680,9 @@ impl Ui {
                     }
                 }
                 return Hit::Pill;
+            }
+            if self.media.active && near((38.0, l.play.1), 22.0) {
+                return Hit::SleepToggle;
             }
             if self.cfg.lyrics_button && near(l.lyr_btn, 24.0) {
                 return Hit::LyricsToggle;
@@ -2558,6 +2728,7 @@ impl Ui {
             Hit::PlayPause => Some(1),
             Hit::Next => Some(2),
             Hit::LyricsToggle => Some(if self.lyr_k.x > 0.5 { 4 } else { 3 }),
+            Hit::SleepToggle => Some(5),
             _ => None,
         }
     }
@@ -2639,7 +2810,7 @@ impl Ui {
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear | Hit::ShelfBack | Hit::ShelfTray)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear | Hit::ShelfBack | Hit::ShelfTray)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
@@ -2925,6 +3096,14 @@ impl Ui {
             let (eh, ebw, egap, eright) = (lerp(12.0, 18.0, t), lerp(2.2, 3.0, t), lerp(2.0, 2.5, t), lerp(13.0, 14.0, t));
             let ewidth = 4.0 * ebw + 3.0 * egap;
             self.eq(x0 + w - eright - ewidth, y0 + h / 2.0 + eh / 2.0, ebw, egap, eh, 4, a_mini, playing);
+            // the sleep timer runs: a moon and the minutes left, beside the equalizer (not over a line of lyrics)
+            if self.sleep.is_some() && a_mini > 0.01 && h < 48.0 && !(self.lyric_line_active() && !self.line_text.is_empty()) {
+                let label = self.sleep_label();
+                let lw = self.fonts.measure(Weight::Semibold, &label, 11.0 * s) / s;
+                let right = x0 + w - eright - ewidth - 9.0;
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &label, (right - lw) * s, (y0 + h / 2.0 + 4.0) * s, 11.0 * s, [125, 122, 255], a_mini);
+                crate::sysicons::draw(&mut self.pm, "dnd", (right - lw - 9.0) * s, (y0 + h / 2.0) * s, 12.0 * s, [125, 122, 255], a_mini, true, 1.0);
+            }
             let a_wide = smooth((p_open - 0.5) / 0.5) * clamp01((0.5 - self.lyr_k.x) / 0.5);
             self.eq(x0 + w - 26.0 - 39.0, y0 + 24.0 + 26.0, 3.0, 3.0, 26.0, 7, a_wide, playing);
 
@@ -3188,6 +3367,14 @@ impl Ui {
                     }
                 }
             }
+            StatusData::Sleep => {
+                let col = [125, 122, 255];
+                crate::sysicons::draw(&mut self.pm, "dnd", (x0 + 31.0) * s, cy * s, 22.0 * s, col, a, true, pop);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, "Sleep timer", (x0 + 52.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
+                let t = "Music stopped";
+                let tw = self.fonts.measure(Weight::Semibold, t, 14.5 * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w - 22.0) * s - tw, (cy + 5.2) * s, 14.5 * s, [142, 142, 147], a);
+            }
             StatusData::Volume { level, muted } => {
                 let ic = gfx::icons();
                 let (ix, iy) = ((x0 + 31.0) * s, cy * s);
@@ -3301,6 +3488,9 @@ impl Ui {
             if it.dir {
                 gfx::fill_rrect(&mut self.pm, px * s, (py + 3.0) * s, 14.0 * s, 8.0 * s, [3.0 * s; 4], col, a * 0.8);
                 gfx::fill_rrect(&mut self.pm, (px - 2.0) * s, (py + 8.0) * s, (pw + 4.0) * s, (ph - 10.0) * s, [6.0 * s; 4], col, a);
+            } else if let Some(th) = self.shelf_thumbs.get(&it.path) {
+                // an image: its own small picture, in place of the page
+                gfx::draw_art(&mut self.pm, th, (cx + SHELF_CW / 2.0 - 21.0) * s, (cy + 7.0) * s, 42.0 * s, 8.0 * s, a);
             } else {
                 gfx::fill_rrect(&mut self.pm, px * s, py * s, pw * s, ph * s, [6.0 * s; 4], col, a);
                 let label: String = it.ext.chars().take(4).collect::<String>().to_uppercase();
@@ -3359,7 +3549,11 @@ impl Ui {
         // while the list leaves, the word "Clear" fades with it
         let clear_a = a * (1.0 - self.clear_progress(0));
         self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if clear_hover { WHITE } else { GRAY }, clear_a);
-        let hov_row = self.cursor.and_then(|(cx, cy)| if let Hit::HomeRow(i) = self.hit(cx, cy) { Some(i) } else { None });
+        let hov_row = self.cursor.and_then(|(cx, cy)| match self.hit(cx, cy) {
+            Hit::HomeRow(i) | Hit::HomePin(i) => Some(i),
+            _ => None,
+        });
+        let hov_pin = self.cursor.and_then(|(cx, cy)| if let Hit::HomePin(i) = self.hit(cx, cy) { Some(i) } else { None });
         for i in 0..rows {
             // a row being cleared swipes to the right, faster and faster, and fades; the island's edge cuts it off
             let gone = self.clear_progress(i);
@@ -3371,16 +3565,25 @@ impl Ui {
             if hov_row == Some(i) && self.clear_anim.is_none() {
                 gfx::fill_rrect(&mut self.pm, (x0 + 10.0) * s, top * s, (w - 20.0) * s, 42.0 * s, [14.0 * s; 4], self.surf[0], a);
             }
-            let (name, title, body, icon, at) = {
+            let (name, title, body, icon, at, pinned) = {
                 let e = &self.log[i];
-                (if e.n.app.is_empty() { e.n.title.clone() } else { e.n.app.clone() }, e.n.title.clone(), e.n.body.clone(), e.n.icon.clone(), e.at)
+                (if e.n.app.is_empty() { e.n.title.clone() } else { e.n.app.clone() }, e.n.title.clone(), e.n.body.clone(), e.n.icon.clone(), e.at, e.pinned)
             };
             self.draw_icon(icon.as_deref(), &name, x0 + 20.0, top + 7.0, 28.0, 8.0, a);
             let secs = at.elapsed().as_secs();
             let ago = if secs < 45 { "now".to_string() } else if secs < 3600 { format!("{}m", (secs / 60).max(1)) } else if secs < 86400 { format!("{}h", secs / 3600) } else { format!("{}d", secs / 86400) };
             let aw = self.fonts.measure(Weight::Regular, &ago, 12.0 * s);
-            self.fonts.draw(&mut self.pm, Weight::Regular, &ago, (x0 + w - 22.0) * s - aw, (top + 18.0) * s, 12.0 * s, [99, 99, 102], a);
-            let max_w = (w - 20.0 - 58.0 - 18.0) - aw / s - 10.0;
+            self.fonts.draw(&mut self.pm, Weight::Regular, &ago, (x0 + w - 22.0 - 20.0) * s - aw, (top + 18.0) * s, 12.0 * s, [99, 99, 102], a);
+            // the pin: orange when it is pinned, a grey outline of it while the mouse is on the row
+            if pinned || hov_row == Some(i) {
+                let col = if pinned { [255, 149, 0] } else if hov_pin == Some(i) { WHITE } else { [99, 99, 102] };
+                let pa = a * if pinned || hov_pin == Some(i) { 1.0 } else { 0.8 };
+                let (px, py) = (x0 + w - 26.0, top + 22.0);
+                gfx::fill_rrect(&mut self.pm, (px - 4.0) * s, (py - 7.0) * s, 8.0 * s, 3.0 * s, [1.2 * s; 4], col, pa);
+                gfx::fill_rrect(&mut self.pm, (px - 2.8) * s, (py - 4.5) * s, 5.6 * s, 6.0 * s, [1.8 * s; 4], col, pa);
+                gfx::fill_rrect(&mut self.pm, (px - 0.6) * s, (py + 1.0) * s, 1.2 * s, 5.5 * s, [0.6 * s; 4], col, pa);
+            }
+            let max_w = (w - 20.0 - 58.0 - 18.0 - 20.0) - aw / s - 10.0;
             let t = self.fonts.fit(Weight::Semibold, &title, 13.5 * s, max_w * s);
             let b = self.fonts.fit(Weight::Regular, &body, 12.0 * s, max_w * s);
             self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x0 + 58.0) * s, (top + 18.0) * s, 13.5 * s, WHITE, a);
@@ -3521,6 +3724,19 @@ impl Ui {
             let (lx, ly) = ((x0 + lay.lyr_btn.0) * s, cy * s);
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_bubble, lx, ly, 22.0 * sc * s, 1.7, WHITE, ac * 0.9);
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, lx, ly, 22.0 * sc * s, 1.7, WHITE, ac * 0.9);
+        }
+        // the sleep timer: a moon on the left end of the controls (a press: 15, 30, 60 minutes, off); the minutes left under it
+        {
+            let sc = btn_bg(self, 5, x0 + 38.0, 44.0);
+            let on = self.sleep.is_some();
+            let col = if on { [125, 122, 255] } else { [255, 255, 255] };
+            let iy = if on { cy - 5.0 } else { cy };
+            crate::sysicons::draw(&mut self.pm, "dnd", (x0 + 38.0) * s, iy * s, 19.0 * sc * s, col, ac * if on { 1.0 } else { 0.9 }, true, 1.0);
+            if on {
+                let t = self.sleep_label();
+                let tw = self.fonts.measure(Weight::Semibold, &t, 10.5 * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x0 + 38.0) * s - tw / 2.0, (cy + 15.0) * s, 10.5 * s, col, ac);
+            }
         }
 
         // the volume of the music: a speaker, and a slider like the progress bar

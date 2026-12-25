@@ -34,6 +34,26 @@ pub fn save(text: &str) {
     }
 }
 
+/// A small square picture of an image file (None when it is too big, or cannot be read). The shelf only looks; nothing is changed.
+pub fn thumbnail(path: &str) -> Option<crate::ui::ArtData> {
+    // (a very big file is not worth the wait or the memory)
+    if std::fs::metadata(path).ok()?.len() > 40 * 1024 * 1024 {
+        return None;
+    }
+    let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(300 * 1024 * 1024);
+    limits.max_image_width = Some(16_000);
+    limits.max_image_height = Some(16_000);
+    reader.limits(limits);
+    let img = reader.decode().ok()?;
+    let (w, h) = (img.width(), img.height());
+    let side = w.min(h);
+    let sq = img.crop_imm((w - side) / 2, (h - side) / 2, side, side);
+    let small = image::imageops::resize(&sq.to_rgba8(), 96, 96, image::imageops::FilterType::Triangle);
+    Some(crate::ui::ArtData { w: 96, h: 96, rgba: small.into_raw() })
+}
+
 /// Open a file or folder the way a double click would.
 pub fn open_path(path: &str) {
     let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
