@@ -62,6 +62,15 @@ pub fn open_path(path: &str) {
     }
 }
 
+/// Show a file in its folder (Explorer opens with the file selected).
+pub fn reveal_path(path: &str) {
+    let args = format!("/select,\"{}\"", path.replace('/', "\\"));
+    let wide: Vec<u16> = args.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        ShellExecuteW(None, w!("open"), w!("explorer.exe"), PCWSTR(wide.as_ptr()), None, SW_SHOWNORMAL);
+    }
+}
+
 /// The paths a drag carries (when it carries files).
 fn paths_of(data: &IDataObject) -> Vec<String> {
     let fmt = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };

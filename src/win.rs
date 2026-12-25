@@ -25,7 +25,7 @@ use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProc
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_SINGLETHREADED};
 use windows::Win32::UI::HiDpi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, ReleaseCapture, SetCapture, TrackMouseEvent, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, TME_LEAVE, TRACKMOUSEEVENT, VK_MENU};
+use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetKeyState, VK_CONTROL, ReleaseCapture, SetCapture, TrackMouseEvent, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, TME_LEAVE, TRACKMOUSEEVENT, VK_MENU};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, ShellExecuteW, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -645,7 +645,12 @@ impl App {
         match up {
             Hit::ShelfItem(i) => {
                 if let Some(p) = self.ui.shelf_items().get(i).map(|it| it.path.clone()) {
-                    crate::shelf_win::open_path(&p);
+                    // (Ctrl and a click: show the file in its folder instead of opening it)
+                    if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
+                        crate::shelf_win::reveal_path(&p);
+                    } else {
+                        crate::shelf_win::open_path(&p);
+                    }
                 }
             }
             Hit::ShelfRemove(i) => {
