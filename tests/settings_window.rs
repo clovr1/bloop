@@ -74,6 +74,8 @@ fn every_setting_can_be_found_and_pressed() {
         (2, Id::HideText),
         (2, Id::DndQuiet),
         (3, Id::MaxOpt(1)),
+        (3, Id::ClickOpen),
+        (3, Id::OpenDelay),
         (3, Id::FsHide),
         (3, Id::GameCalm),
         (4, Id::Sounds),

@@ -110,6 +110,10 @@ pub struct Settings {
     pub call_quiet: bool,
     /// cards and the list show only which program wrote, not what the message says (for a shared screen)
     pub hide_text: bool,
+    /// the island opens only when it is clicked (not by hovering)
+    pub click_open: bool,
+    /// how long the mouse rests on the island before it opens (milliseconds)
+    pub open_delay_ms: u32,
     /// the equalizer bars follow the sound that is playing (otherwise they dance by themselves)
     pub real_eq: bool,
 }
@@ -151,6 +155,8 @@ impl Default for Settings {
             caps_pill: true,
             call_quiet: false,
             hide_text: false,
+            click_open: false,
+            open_delay_ms: 60,
             real_eq: true,
         }
     }
@@ -230,6 +236,8 @@ impl Settings {
                 "caps_pill" => s.caps_pill = parse_bool(v).unwrap_or(s.caps_pill),
                 "call_quiet" => s.call_quiet = parse_bool(v).unwrap_or(s.call_quiet),
                 "hide_text" => s.hide_text = parse_bool(v).unwrap_or(s.hide_text),
+                "click_open" => s.click_open = parse_bool(v).unwrap_or(s.click_open),
+                "open_delay_ms" => s.open_delay_ms = v.trim().parse::<u32>().map(|d| d.clamp(30, 800)).unwrap_or(60),
                 "real_eq" => s.real_eq = parse_bool(v).unwrap_or(s.real_eq),
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
                 "hide_windows_popups" => s.hide_windows_popups = parse_bool(v).unwrap_or(s.hide_windows_popups),
@@ -293,7 +301,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -332,7 +340,9 @@ impl Settings {
             b(self.shelf),
             b(self.caps_pill),
             b(self.call_quiet),
-            b(self.hide_text)
+            b(self.hide_text),
+            b(self.click_open),
+            self.open_delay_ms
         )
     }
 }

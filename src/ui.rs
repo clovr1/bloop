@@ -507,6 +507,8 @@ pub struct Ui {
     clock: String,
     /// the home view was closed by a click: stays closed until the mouse has left
     open_block: bool,
+    /// a click opened the island ("click to open" mode) and the mouse has not left it yet
+    click_open: bool,
     /// a click on the card unfolded its long message
     card_expanded: bool,
     /// the volume of the music app, 0..1 (read from Windows), and a drag in progress
@@ -752,6 +754,7 @@ impl Ui {
             privacy_k: Tween::new(0.0),
             clock: String::new(),
             open_block: false,
+            click_open: false,
             card_expanded: false,
             vol: 0.5,
             vol_drag: None,
@@ -2309,7 +2312,8 @@ impl Ui {
         if over_pill && self.card.is_none() {
             self.hover_acc += dt;
             self.leave_acc = 0.0;
-            if self.hover_acc >= 0.06 && !self.open_block {
+            let wait = if self.cfg.click_open { f32::INFINITY } else { self.cfg.open_delay_ms as f32 / 1000.0 };
+            if (self.hover_acc >= wait || self.click_open) && !self.open_block {
                 self.open = true;
             }
         } else {
@@ -2317,6 +2321,7 @@ impl Ui {
             self.hover_acc = 0.0;
             if self.leave_acc >= 0.30 {
                 self.open = false;
+                self.click_open = false;
             }
         }
         // the file shelf: files over the island, or just dropped, keep it open on the shelf
@@ -2400,7 +2405,7 @@ impl Ui {
             return Need::Fast;
         }
         let over = self.cursor.is_some();
-        let delay = (over && !self.open && !self.open_block) || (!over && self.open);
+        let delay = (over && !self.open && !self.open_block && !self.cfg.click_open) || (!over && self.open);
         if springs || delay {
             return Need::Fast;
         }
@@ -2946,6 +2951,12 @@ impl Ui {
         };
         if res == Hit::TimeToggle {
             self.time_total = !self.time_total;
+        }
+        // ("click to open": a click on the closed island opens it, and does nothing else)
+        if self.cfg.click_open && !self.open && self.mode() != Mode::Open && self.card.is_none() && matches!(res, Hit::Pill | Hit::OpenSource) {
+            self.click_open = true;
+            self.open_block = false;
+            return Hit::None;
         }
         res
     }
