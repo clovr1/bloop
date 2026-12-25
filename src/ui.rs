@@ -1621,6 +1621,12 @@ impl Ui {
     pub fn push_status(&mut self, st: StatusData) {
         // (the end of the sleep timer is asked for by the user: it is shown whatever the pills' setting)
         if !self.cfg.status_pills && !matches!(st, StatusData::Sleep) {
+            // (Caps Lock has a switch of its own)
+            if !matches!(&st, StatusData::Sys { key, .. } if key == "capslock") {
+                return;
+            }
+        }
+        if !self.cfg.caps_pill && matches!(&st, StatusData::Sys { key, .. } if key == "capslock") {
             return;
         }
         let (is_dl, dl_done) = match &st {
@@ -1694,8 +1700,8 @@ impl Ui {
                 Some(_) => return,
                 None => {}
             }
-        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone") && !matches!(st, StatusData::Sleep) {
-            // (the microphone's pill has no sound of its own)
+        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock") && !matches!(st, StatusData::Sleep) {
+            // (the microphone's and Caps Lock's pills have no sound of their own)
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));
         }

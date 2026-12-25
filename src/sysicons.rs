@@ -18,6 +18,7 @@ pub fn info(key: &str) -> (&'static str, [u8; 3]) {
         "energy" => ("Energy Saver", [255, 214, 10]),
         "clipboard" => ("Copied", [100, 210, 255]),
         "microphone" => ("Microphone", [255, 159, 10]),
+        "capslock" => ("Caps Lock", [255, 214, 10]),
         "camera" => ("Camera", [48, 209, 88]),
         _ => ("", [10, 132, 255]),
     }
@@ -43,6 +44,8 @@ struct Shapes {
     clip_board: Path,
     clip_tab: Path,
     clip_check: Path,
+    caps_arrow: Path,
+    caps_bar: Path,
     dl_arrow: Path,
     dl_tray: Path,
     check: Path,
@@ -92,6 +95,8 @@ fn shapes() -> &'static Shapes {
             clip_board: rrect(5.0, 4.6, 14.0, 17.2, [2.6; 4]).unwrap(),
             clip_tab: rrect(8.4, 2.4, 7.2, 4.2, [1.7; 4]).unwrap(),
             clip_check: p("M8.8 14.2l2.3 2.4 4.3-5"),
+            caps_arrow: p("M12 3.4L4.2 12.2h4.6v4.6h6.4v-4.6h4.6z"),
+            caps_bar: p("M8.8 20.4h6.4"),
             dl_arrow: p("M12 4v10.5M7.4 10.2l4.6 4.6 4.6-4.6"),
             dl_tray: p("M5 19.5h14"),
             check: p("M5.5 12.8l4.2 4.2 8.8-9.5"),
@@ -183,6 +188,15 @@ pub fn draw(pm: &mut Pixmap, key: &str, cx: f32, cy: f32, size: f32, rgb: [u8; 3
             stroke(pm, &sh.mic_arc, 1.9);
             stroke(pm, &sh.mic_stem, 1.9);
             slash(pm);
+        }
+        "capslock" => {
+            // an arrow that points up, on a short bar (on: the arrow is filled)
+            if on {
+                fill(pm, &sh.caps_arrow);
+            } else {
+                stroke(pm, &sh.caps_arrow, 1.9);
+            }
+            stroke(pm, &sh.caps_bar, 2.2);
         }
         "camera" => {
             fill(pm, &sh.cam_body);

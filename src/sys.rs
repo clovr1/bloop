@@ -56,6 +56,7 @@ fn watch_volume(hwnd: isize, shared: Arc<Shared>) {
     }
     let mut last: Option<(i32, bool)> = None;
     let mut mic_last: Option<bool> = None;
+    let mut caps_last: Option<bool> = None;
     let mut round = 0u32;
     loop {
         round = round.wrapping_add(1);
@@ -73,6 +74,17 @@ fn watch_volume(hwnd: isize, shared: Arc<Shared>) {
                 mic_last = Some(muted);
             }
         }
+        // Caps Lock (the light on the keyboard): a pill when it changes, not for the state it already had when Bloop started
+        let caps = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(windows::Win32::UI::Input::KeyboardAndMouse::VK_CAPITAL.0 as i32) } & 1 != 0;
+        if matches!(caps_last, Some(prev) if prev != caps) {
+            if let Ok(mut g) = shared.sys.lock() {
+                g.push(SysMsg::Toggle("capslock".into(), caps));
+            }
+            unsafe {
+                let _ = PostMessageW(HWND(hwnd as *mut _), WM_SYS, WPARAM(0), LPARAM(0));
+            }
+        }
+        caps_last = Some(caps);
         if let Some((v, muted)) = crate::volume::master() {
             let cur = ((v * 100.0).round() as i32, muted);
             if let Some(prev) = last {
