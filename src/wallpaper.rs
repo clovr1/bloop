@@ -38,21 +38,53 @@ pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
         let pp = PixmapPaint { opacity: (op * a).clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
         pm.draw_pixmap(0, 0, small.as_ref(), &pp, ts, None);
     }
-    // A white cover would make the island a pale grey and a grey one a muddy one: the picture is brought to a depth that white words and
-    // buttons read well on (the brightest it gets is a mid-dark tone), and its colours are made fuller. The picture is tiny, so this is cheap.
+    // Blur it all: the cover is only a few pixels, and its edges would show as blocks once the picture is stretched over the island.
+    let (iw, ih) = (pm.width() as usize, pm.height() as usize);
+    for _ in 0..2 {
+        box_blur(pm.data_mut(), iw, ih, 5);
+    }
+    // A white cover would make the island a pale grey and a grey one a muddy one, and a bright red one a loud red: the picture is brought to
+    // a depth that white words and buttons read well on. Grey and white parts go nearly black (a grey island looks like dirty plastic), the
+    // coloured parts keep their colour, a little deeper. The picture is tiny, so this is cheap.
     for px in pm.data_mut().chunks_exact_mut(4) {
-        let (r, g, b) = (px[0] as f32, px[1] as f32, px[2] as f32);
+        let (r, g, b) = (px[0] as f32 * 0.78, px[1] as f32 * 0.78, px[2] as f32 * 0.78);
         let lum = 0.3 * r + 0.59 * g + 0.11 * b;
-        // (grey and white parts go nearly black: a grey island looks like dirty plastic; the coloured parts keep their colour)
         let mx = r.max(g).max(b).max(1.0);
         let sat = ((mx - r.min(g).min(b)) / mx).clamp(0.0, 1.0);
-        let cap = 40.0 + 56.0 * (sat * 2.0).min(1.0);
+        let cap = 30.0 + 44.0 * (sat * 3.0).min(1.0);
         let k = if lum > cap { cap / lum } else { 1.0 };
+        // (a little more colour, so that the blur does not wash the cover out)
         let l = lum * k;
-        let full = 1.55; // more colour
         for (i, c) in [r, g, b].into_iter().enumerate() {
-            let v = l + (c * k - l) * full;
-            px[i] = v.clamp(0.0, 255.0) as u8;
+            px[i] = (l + (c * k - l) * 1.3).clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+/// A box blur of the colour channels of an RGBA picture, `r` pixels each way (the edges repeat).
+fn box_blur(data: &mut [u8], w: usize, h: usize, r: usize) {
+    let n = (2 * r + 1) as u32;
+    let mut tmp = data.to_vec();
+    // along the rows
+    for y in 0..h {
+        for c in 0..3 {
+            let at = |x: isize| data[(y * w + x.clamp(0, w as isize - 1) as usize) * 4 + c] as u32;
+            let mut sum: u32 = (-(r as isize)..=r as isize).map(at).sum();
+            for x in 0..w {
+                tmp[(y * w + x) * 4 + c] = (sum / n) as u8;
+                sum = sum + at(x as isize + r as isize + 1) - at(x as isize - r as isize);
+            }
+        }
+    }
+    // down the columns
+    for x in 0..w {
+        for c in 0..3 {
+            let at = |y: isize| tmp[(y.clamp(0, h as isize - 1) as usize * w + x) * 4 + c] as u32;
+            let mut sum: u32 = (-(r as isize)..=r as isize).map(at).sum();
+            for y in 0..h {
+                data[(y * w + x) * 4 + c] = (sum / n) as u8;
+                sum = sum + at(y as isize + r as isize + 1) - at(y as isize - r as isize);
+            }
         }
     }
 }

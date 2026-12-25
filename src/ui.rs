@@ -905,10 +905,32 @@ impl Ui {
         self.accent = art.as_ref().map(accent_of).unwrap_or([255, 255, 255]);
         self.art = art.and_then(make_icon);
         self.art_small = self.art.as_ref().and_then(|i| {
-            let mut sm = Pixmap::new(16, 16)?;
-            let k = 16.0 / i.pm.width().max(1) as f32;
-            let pp = PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..PixmapPaint::default() };
-            sm.draw_pixmap(0, 0, i.pm.as_ref(), &pp, Transform::from_scale(k, 16.0 / i.pm.height().max(1) as f32), None);
+            // (each of the 8x8 cells is the average of the part of the cover under it: a plain scaling down would only sample a few pixels)
+            let mut sm = Pixmap::new(8, 8)?;
+            let (w, h) = (i.pm.width() as usize, i.pm.height() as usize);
+            let src = i.pm.data();
+            let out = sm.data_mut();
+            for cy in 0..8usize {
+                for cx in 0..8usize {
+                    let (x0, x1) = (cx * w / 8, ((cx + 1) * w / 8).max(cx * w / 8 + 1).min(w));
+                    let (y0, y1) = (cy * h / 8, ((cy + 1) * h / 8).max(cy * h / 8 + 1).min(h));
+                    let (mut sum, mut n) = ([0u32; 3], 0u32);
+                    for y in y0..y1 {
+                        for x in x0..x1 {
+                            let p = (y * w + x) * 4;
+                            for c in 0..3 {
+                                sum[c] += src[p + c] as u32;
+                            }
+                            n += 1;
+                        }
+                    }
+                    let o = (cy * 8 + cx) * 4;
+                    for c in 0..3 {
+                        out[o + c] = (sum[c] / n.max(1)) as u8;
+                    }
+                    out[o + 3] = 255;
+                }
+            }
             Some(sm)
         });
         self.art_since = self.t;
