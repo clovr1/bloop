@@ -3250,7 +3250,7 @@ impl Ui {
             return;
         }
         let s = self.scale;
-        let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01((0.5 - self.lyr_k.x) / 0.5);
+        let a = smooth((w - 330.0) / 40.0) * smooth((h - 112.0) / 50.0) * clamp01((0.5 - self.lyr_k.x) / 0.5);
         if a <= 0.01 {
             return;
         }
