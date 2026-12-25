@@ -1377,12 +1377,20 @@ impl Ui {
         if n == 0 {
             122.0
         } else {
-            SHELF_Y + ((n + 3) / 4) as f32 * SHELF_DY + 16.0
+            SHELF_Y + ((n + 3) / 4) as f32 * SHELF_DY + 26.0
         }
     }
 
 
-    fn shelf_hit(&self, rx: f32, ry: f32, w: f32) -> Hit {
+    /// On an island that is taller than the shelf needs (it keeps the size of the player), the files stand in the middle of the room
+    /// between the header and the pager.
+    fn shelf_dy(&self, h: f32) -> f32 {
+        let rows = ((self.shelf.len() + 3) / 4) as f32;
+        let grid = (rows - 1.0).max(0.0) * SHELF_DY + SHELF_CH;
+        (((h - 26.0 - 46.0) - grid) / 2.0 - (SHELF_Y - 46.0)).max(0.0)
+    }
+
+    fn shelf_hit(&self, rx: f32, ry: f32, w: f32, h: f32) -> Hit {
         // (the grid is 380 wide: on a wider island it stands in the middle)
         let rx = rx - ((w - 380.0) / 2.0).max(0.0);
         if ry < 46.0 {
@@ -1391,6 +1399,7 @@ impl Ui {
             }
             return Hit::Pill;
         }
+        let ry = ry - self.shelf_dy(h);
         for i in 0..self.shelf.len().min(SHELF_MAX) {
             let (cx, cy) = (SHELF_X + (i % 4) as f32 * SHELF_DX, SHELF_Y + (i / 4) as f32 * SHELF_DY);
             if rx >= cx && rx < cx + SHELF_CW && ry >= cy && ry < cy + SHELF_CH {
@@ -2696,7 +2705,7 @@ impl Ui {
         }
         if self.mode() == Mode::Open && self.page_k.x > 0.5 {
             if self.w.x > 340.0 {
-                return self.shelf_hit(x - r.0, y - r.1 - self.pad.x, r.2);
+                return self.shelf_hit(x - r.0, y - r.1 - self.pad.x, r.2, r.3 - self.pad.x);
             }
             return Hit::Pill;
         }
@@ -3067,7 +3076,8 @@ impl Ui {
             self.draw_status(x0, y0, w, h, a, &st);
             return;
         }
-        if self.mode() == Mode::Open && self.page_k.x > 0.002 {
+        let closing_shelf = self.shelf_view && self.mode() != Mode::Open && self.open_k.x > 0.02 && self.card.is_none();
+        if (self.mode() == Mode::Open && self.page_k.x > 0.002) || closing_shelf {
             self.draw_paged(x0, ytop, w, h_full, y0, h);
         } else {
             self.draw_content(x0, ytop, w, h_full, y0, h);
@@ -3197,24 +3207,18 @@ impl Ui {
 
     /// The island's two pages slide: the main page (player or home view) goes out to the left while the shelf comes in from the right.
     fn draw_paged(&mut self, x0: f32, ytop: f32, w: f32, h_full: f32, y0: f32, h: f32) {
-        let s = self.scale;
         let pos = self.page_k.x.max(0.0);
         let pk = clamp01(pos);
+        // (while the island closes on the shelf, the shelf fades with it)
+        let gone = if self.mode() == Mode::Open { 1.0 } else { clamp01(self.open_k.x * 1.5) };
         if pk < 0.999 {
-            // (the main page is drawn on a picture of its own, and put on the island shifted; a little dimmer while it is away from the middle,
-            // and by a fraction of a pixel, like the shelf, so the words do not stutter)
-            if let Some(mut tmp) = Pixmap::new(self.pm.width(), self.pm.height()) {
-                std::mem::swap(&mut self.pm, &mut tmp);
-                self.draw_content(x0, ytop, w, h_full, y0, h);
-                std::mem::swap(&mut self.pm, &mut tmp);
-                let paint = PixmapPaint { opacity: clamp01(1.0 - pk * 0.5), quality: tiny_skia::FilterQuality::Bilinear, ..PixmapPaint::default() };
-                self.pm.draw_pixmap(0, 0, tmp.as_ref(), &paint, Transform::from_translate(-(pk * w * s), 0.0), None);
-            }
+            // (the first page is drawn where it is now, shifted to the left: the island's edge cuts it off; no picture of its own, which was slow)
+            self.draw_content(x0 - pk * w, ytop, w, h_full, y0, h);
         }
         // the shelf stands to the right of the first page; it shows while it is near
         let d = (1.0 - pos).abs();
         if d < 1.0 {
-            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01(1.0 - d * 0.5);
+            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01(1.0 - d * 0.5) * gone;
             self.draw_shelf(x0 + (1.0 - pos) * w, y0, w, h, a);
         }
     }
@@ -3549,8 +3553,8 @@ impl Ui {
     fn draw_shelf(&mut self, x0: f32, y0: f32, w: f32, h: f32, a: f32) {
         let s = self.scale;
         const GRAY: [u8; 3] = [142, 142, 147];
-        let _ = h;
         let hover = self.cursor.map(|(cx, cy)| self.hit(cx, cy));
+        let dy = self.shelf_dy(h);
         // header
         self.fonts.draw(&mut self.pm, Weight::Semibold, "Shelf", (x0 + 22.0) * s, (y0 + 32.0) * s, 15.0 * s, WHITE, a);
         let sw = self.fonts.measure(Weight::Semibold, "Shelf", 15.0 * s) / s;
@@ -3569,17 +3573,19 @@ impl Ui {
         if self.shelf.is_empty() {
             let t = if self.shelf_dragging { "Drop them here" } else { "Nothing on the shelf" };
             let tw = self.fonts.measure(Weight::Semibold, t, 15.0 * s);
-            self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + 72.0) * s, 15.0 * s, WHITE, a);
+            // (in the middle of the room between the header and the pager)
+            let mid = 46.0 + (h - 26.0 - 46.0) / 2.0;
+            self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + mid - 3.0) * s, 15.0 * s, WHITE, a);
             let u = if self.shelf_dragging { "They stay here until you drag them out" } else { "Drag files onto the island to keep them here" };
             let uw = self.fonts.measure(Weight::Regular, u, 12.5 * s);
-            self.fonts.draw(&mut self.pm, Weight::Regular, u, (x0 + w / 2.0) * s - uw / 2.0, (y0 + 93.0) * s, 12.5 * s, GRAY, a);
+            self.fonts.draw(&mut self.pm, Weight::Regular, u, (x0 + w / 2.0) * s - uw / 2.0, (y0 + mid + 18.0) * s, 12.5 * s, GRAY, a);
         }
         let hov_i = match hover {
             Some(Hit::ShelfItem(i)) | Some(Hit::ShelfRemove(i)) => Some(i),
             _ => None,
         };
         for i in 0..self.shelf.len().min(SHELF_MAX) {
-            let (cx, cy) = (x0 + (w - 380.0).max(0.0) / 2.0 + SHELF_X + (i % 4) as f32 * SHELF_DX, y0 + SHELF_Y + (i / 4) as f32 * SHELF_DY);
+            let (cx, cy) = (x0 + (w - 380.0).max(0.0) / 2.0 + SHELF_X + (i % 4) as f32 * SHELF_DX, y0 + dy + SHELF_Y + (i / 4) as f32 * SHELF_DY);
             let it = self.shelf[i].clone();
             let hot = hov_i == Some(i);
             gfx::fill_rrect(&mut self.pm, cx * s, cy * s, SHELF_CW * s, SHELF_CH * s, [14.0 * s; 4], self.surf[if hot { 1 } else { 0 }], a);
@@ -3676,9 +3682,9 @@ impl Ui {
             let aw = self.fonts.measure(Weight::Regular, &ago, 12.0 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, &ago, (x0 + w - 22.0 - 20.0) * s - aw, (top + 18.0) * s, 12.0 * s, [99, 99, 102], a);
             // the pin: orange when it is pinned, a grey outline of it while the mouse is on the row
-            if pinned || hov_row == Some(i) {
-                let col = if pinned { [255, 149, 0] } else if hov_pin == Some(i) { WHITE } else { [99, 99, 102] };
-                let pa = a * if pinned || hov_pin == Some(i) { 1.0 } else { 0.8 };
+            {
+                let col = if pinned { [255, 149, 0] } else if hov_pin == Some(i) { WHITE } else { [125, 125, 130] };
+                let pa = a;
                 let (px, py) = (x0 + w - 26.0, top + 22.0);
                 gfx::fill_rrect(&mut self.pm, (px - 4.0) * s, (py - 7.0) * s, 8.0 * s, 3.0 * s, [1.2 * s; 4], col, pa);
                 gfx::fill_rrect(&mut self.pm, (px - 2.8) * s, (py - 4.5) * s, 5.6 * s, 6.0 * s, [1.8 * s; 4], col, pa);

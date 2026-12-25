@@ -293,3 +293,35 @@ fn pressing_the_shelf_button_keeps_the_island_under_the_mouse() {
         assert!(!ui.shelf_showing());
     }
 }
+
+#[test]
+fn on_a_tall_island_the_files_and_the_empty_text_stand_in_the_middle() {
+    let mut ui = Ui::new(1.0);
+    ui.set_settings(&Settings::default());
+    ui.set_media(MediaInfo { active: true, title: "Song".into(), artist: "Artist".into(), playing: true, pos: 5.0, dur: 200.0 });
+    secs(&mut ui, 1.5);
+    ui.set_cursor(Some((235.0, 28.0)));
+    secs(&mut ui, 1.5);
+    ui.shelf_add(vec!["C:\\a\\Report.pdf".into()]);
+    ui.shelf_open_now();
+    secs(&mut ui, 1.5);
+    let (x, y, w, h) = ui.rect_px();
+    // the first file: scan down the column of its first cell to see where it starts and ends
+    let col = x + 18.0 + 40.0;
+    let mut top = None;
+    let mut bottom = 0.0;
+    let mut yy = y + 40.0;
+    while yy < y + h {
+        if matches!(ui.hit(col, yy), Hit::ShelfItem(0) | Hit::ShelfRemove(0)) {
+            top.get_or_insert(yy);
+            bottom = yy;
+        }
+        yy += 1.0;
+    }
+    let (top, bottom) = (top.expect("the file can be hit") - y, bottom - y);
+    // (header 46 at the top, the pager about 26 at the bottom: the file stands in between, not stuck under the header)
+    let room_top = top - 46.0;
+    let room_bottom = (h - 26.0) - bottom;
+    assert!((room_top - room_bottom).abs() < 6.0, "centred: {room_top} above, {room_bottom} below (island {w} x {h})");
+    shot(&mut ui, "shelf_centred");
+}
