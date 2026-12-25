@@ -244,6 +244,8 @@ pub struct ShelfItem {
     /// its extension in lower case ("" for none and for folders)
     pub ext: String,
     pub dir: bool,
+    /// when it was put on the shelf (the island's clock): it comes in then
+    pub born: f32,
 }
 
 /// How many the shelf holds, and where its places are (from the island's top left).
@@ -431,6 +433,10 @@ pub struct Ui {
     shelf_dragging: bool,
     shelf_view: bool,
     shelf_hold: f32,
+    /// the shelf page came into view at this time (its things come in one after the other), until when it is moving, and was it shown
+    shelf_since: f32,
+    shelf_anim_end: f32,
+    shelf_prev: bool,
     /// the sleep timer: when it began and how long it is; and that it has just run out
     sleep: Option<(Instant, f32)>,
     sleep_fired: bool,
@@ -691,6 +697,9 @@ impl Ui {
             shelf_dragging: false,
             shelf_view: false,
             shelf_hold: 0.0,
+            shelf_since: -10.0,
+            shelf_anim_end: 0.0,
+            shelf_prev: false,
             sleep: None,
             sleep_fired: false,
             shelf_thumbs: HashMap::new(),
@@ -1202,7 +1211,7 @@ impl Ui {
             if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp") && !self.shelf_thumbs.contains_key(&p) {
                 self.thumb_wanted.push(p.clone());
             }
-            self.shelf.push(ShelfItem { path: p, name, ext, dir });
+            self.shelf.push(ShelfItem { path: p, name, ext, dir, born: self.t });
             added += 1;
         }
         while self.shelf.len() > SHELF_MAX {
@@ -1212,6 +1221,7 @@ impl Ui {
         if added > 0 {
             self.shelf_dirty = true;
             self.shelf_hold = 3.0;
+            self.shelf_anim_end = self.t + 1.0;
             self.retarget();
         }
         added
@@ -1375,7 +1385,7 @@ impl Ui {
     fn shelf_h(&self) -> f32 {
         let n = self.shelf.len();
         if n == 0 {
-            122.0
+            140.0
         } else {
             SHELF_Y + ((n + 3) / 4) as f32 * SHELF_DY + 26.0
         }
@@ -2281,6 +2291,11 @@ impl Ui {
         } else if !self.open && self.open_k.x < 0.02 {
             self.shelf_view = false;
         }
+        if self.shelf_view && !self.shelf_prev {
+            self.shelf_since = self.t;
+            self.shelf_anim_end = self.t + 1.4;
+        }
+        self.shelf_prev = self.shelf_view;
         // (no sound for hovering: opening and closing the island is silent)
         self.open_prev = self.open;
         self.update_lyric_line();
@@ -2353,7 +2368,7 @@ impl Ui {
         if self.clear_anim.is_some() {
             return Need::Fast;
         }
-        if (self.was_open && self.open_clock < 1.0) || self.t - self.song_t < 0.9 || self.t - self.play_t < 0.5 {
+        if (self.shelf_view && self.t < self.shelf_anim_end) || (self.was_open && self.open_clock < 1.0) || self.t - self.song_t < 0.9 || self.t - self.play_t < 0.5 {
             return Need::Fast;
         }
         // a game is in front: nothing moves of its own accord (a message still gets its time)
@@ -3576,10 +3591,13 @@ impl Ui {
             let tw = self.fonts.measure(Weight::Semibold, t, 15.0 * s);
             // (in the middle of the room between the header and the pager)
             let mid = 46.0 + (h - 26.0 - 46.0) / 2.0;
-            self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + mid - 3.0) * s, 15.0 * s, WHITE, a);
+            // (it comes in a moment after the page: it rises a little and fades in)
+            let k = clamp01((self.t - self.shelf_since - 0.12) / 0.4);
+            let (a, mid) = (a * clamp01(k * 1.8), mid + (1.0 - k).powi(3) * 8.0);
+            self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w / 2.0) * s - tw / 2.0, (y0 + mid - 7.0) * s, 15.0 * s, WHITE, a);
             let u = if self.shelf_dragging { "They stay here until you drag them out" } else { "Drag files onto the island to keep them here" };
             let uw = self.fonts.measure(Weight::Regular, u, 12.5 * s);
-            self.fonts.draw(&mut self.pm, Weight::Regular, u, (x0 + w / 2.0) * s - uw / 2.0, (y0 + mid + 18.0) * s, 12.5 * s, GRAY, a);
+            self.fonts.draw(&mut self.pm, Weight::Regular, u, (x0 + w / 2.0) * s - uw / 2.0, (y0 + mid + 13.0) * s, 12.5 * s, GRAY, a);
         }
         let hov_i = match hover {
             Some(Hit::ShelfItem(i)) | Some(Hit::ShelfRemove(i)) => Some(i),
@@ -3588,6 +3606,10 @@ impl Ui {
         for i in 0..self.shelf.len().min(SHELF_MAX) {
             let (cx, cy) = (x0 + (w - 380.0).max(0.0) / 2.0 + SHELF_X + (i % 4) as f32 * SHELF_DX, y0 + dy + SHELF_Y + (i / 4) as f32 * SHELF_DY);
             let it = self.shelf[i].clone();
+            // (each thing rises into its place and fades in, one after the other; one that is put there now comes in alone)
+            let start = (self.shelf_since + 0.12 + 0.05 * i as f32).max(it.born);
+            let u = clamp01((self.t - start) / 0.4);
+            let (a, cy) = (a * clamp01(u * 1.8), cy + (1.0 - u).powi(3) * 10.0);
             let hot = hov_i == Some(i);
             gfx::fill_rrect(&mut self.pm, cx * s, cy * s, SHELF_CW * s, SHELF_CH * s, [14.0 * s; 4], self.surf[if hot { 1 } else { 0 }], a);
             // the page: its colour says what kind of file it is, the letters say which

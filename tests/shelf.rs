@@ -325,3 +325,18 @@ fn on_a_tall_island_the_files_and_the_empty_text_stand_in_the_middle() {
     assert!((room_top - room_bottom).abs() < 6.0, "centred: {room_top} above, {room_bottom} below (island {w} x {h})");
     shot(&mut ui, "shelf_centred");
 }
+
+#[test]
+fn the_shelf_comes_in_with_a_little_animation() {
+    let mut ui = calm(&Settings::default());
+    ui.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
+    secs(&mut ui, 1.5);
+    ui.shelf_add(vec!["C:\\a\\Report.pdf".into(), "C:\\a\\notes.txt".into()]);
+    ui.shelf_open_now();
+    secs(&mut ui, 0.2);
+    let early = ui.render().clone();
+    assert_ne!(ui.need(), island::ui::Need::Rest, "it is moving, so the window keeps drawing");
+    secs(&mut ui, 1.5);
+    let late = ui.render().clone();
+    assert_ne!(early.data(), late.data(), "the files are still on their way at 0.2 s");
+}

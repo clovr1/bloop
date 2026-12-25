@@ -57,6 +57,8 @@ pub enum Id {
     CoverLight,
     /// the file shelf on or off
     Shelf,
+    /// a note (it only reads)
+    Tip(u8),
     CheckUpd,
     CheckNow,
     Reset,
@@ -120,6 +122,7 @@ pub enum Act {
 /// The groups of a page: a heading and what is under it. (A page without groups is one card.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
+        0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
@@ -145,6 +148,8 @@ enum Row {
     Looks(u8),
     /// id, title, description, button text, style (0 normal / 1 primary / 2 danger)
     Button(Id, String, String, String, u8),
+    /// a note: title, text
+    Note(&'static str, &'static str),
 }
 
 fn row_id(r: &Row) -> Id {
@@ -153,6 +158,7 @@ fn row_id(r: &Row) -> Id {
         Row::Radio(..) => Id::MaxOpt(0),
         Row::LyrAnims(_) => Id::LyrAnim(0),
         Row::Looks(_) => Id::Look(0),
+        Row::Note(..) => Id::Tip(0),
     }
 }
 
@@ -633,6 +639,9 @@ impl Panel {
                 Row::Toggle(Id::Autostart, "Start with Windows", "Open the island automatically when you sign in (applied when you press Save)", self.autostart),
                 Row::Button(Id::Reset, "Reset all settings".into(), "Put every setting back to how it was at the start (press Save to apply)".into(), "Reset".into(), 0),
                 Row::Button(Id::Quit, "Quit Bloop".into(), "Close the island completely".into(), "Quit".into(), 2),
+                Row::Note("Two pages", "Open the island and use the arrows under it, the two dots or the mouse wheel to go between the player (or your messages) and the file shelf."),
+                Row::Note("Sleep timer", "While music plays, tap the moon next to the controls: the music stops after 15, 30 or 60 minutes."),
+                Row::Note("Pin a message", "With no music playing, the island lists your messages. The pin at the end of a row keeps that message at the top until you take the pin off."),
             ],
             1 => vec![
                 Row::Toggle(Id::Pill, "Small pill while music plays", "Show the cover and equalizer at the top while a song plays", s.show_music_pill),
@@ -661,7 +670,7 @@ impl Panel {
             .chain(self.app_rows())
             .collect(),
             3 => vec![
-                Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Become a slim notch", "Hide (move the mouse to the top edge to bring it back)", "Do nothing"]),
+                Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Become a slim notch", "Hide (move the mouse to the top edge to bring it back)", "Stay as it is, on top of the window"]),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
                 Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
                 Row::Toggle(Id::Shelf, "File shelf", "Drag files onto the island to keep them there, and drag them out again later into a folder, a mail or a chat. Nothing is copied: the shelf only remembers where they are", s.shelf),
@@ -1482,6 +1491,10 @@ impl Panel {
                 let n = self.wrap_lines(Self::LOOKS_TIP, w - 36.0, 11.5).len() as f32;
                 14.0 + 18.0 + n * 15.0 + 10.0 + 2.0 * Self::LOOK_H + 8.0 + 16.0
             }
+            Row::Note(_, d) => {
+                let n = self.wrap_lines(d, w - 36.0, 11.5).len() as f32;
+                14.0 + 18.0 + n * 15.0 + 12.0
+            }
             Row::Button(_, _, d, label, _) => {
                 let n = self.wrap_lines(d, w - 36.0 - 130.0, 11.5).len() as f32;
                 let _ = label;
@@ -1637,6 +1650,13 @@ impl Panel {
                 let kx = sx + 13.0 + 18.0 * t;
                 rr(vp, s, kx - 10.0 + 0.0, sy + 3.0, 20.0, 20.0, 10.0, [255, 255, 255], a);
                 self.add_hot(*id, x + off.0, y + off.1, w, h, clip);
+            }
+            Row::Note(title, text) => {
+                self.text_a(vp, Weight::Semibold, title, x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
+                let lines = self.wrap_lines(text, w - 36.0, 11.5);
+                for (i, l) in lines.iter().enumerate() {
+                    self.text_a(vp, Weight::Regular, l, x + 18.0, y + 14.0 + 18.0 + 8.0 + i as f32 * 15.0, 11.5, DIM, a);
+                }
             }
             Row::Slider(id, title, desc, v, lo, hi, text) => {
                 self.text_a(vp, Weight::Semibold, title, x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
