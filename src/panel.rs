@@ -94,6 +94,7 @@ pub enum Id {
     HideText,
     ClickOpen,
     PauseOnCall,
+    PosX,
     OpenDelay,
     RealEq,
     LyrAnim(u8),
@@ -131,7 +132,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
-        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
+        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
@@ -685,6 +686,7 @@ impl Panel {
                 Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Shrink to a thin bar at the top", "Hide (move the mouse to the top edge to bring it back)", "Stay as it is, on top of the window"]),
                 Row::Toggle(Id::ClickOpen, "Open only when I click", "The island does not open by itself when the mouse passes over it: click it to open it (it closes when the mouse leaves)", s.click_open),
                 Row::Slider(Id::OpenDelay, "Wait before it opens", "How long the mouse rests on the island before it opens (not used when it opens by click)", s.open_delay_ms as f32, 30.0, 800.0, format!("{} ms", s.open_delay_ms)),
+                Row::Slider(Id::PosX, "Place on the screen", "Where the island sits along the top edge (the middle is the default). Move the slider to see it on the real screen after you press Save", s.pos_x as f32, 0.0, 100.0, match s.pos_x { 50 => "Middle".to_string(), v if v < 50 => format!("{}% left", (50 - v) * 2), v => format!("{}% right", (v - 50) * 2) }),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
                 Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
                 Row::Toggle(Id::Shelf, "File shelf", "Drag files onto the island to keep them there, and drag them out again later into a folder, a mail or a chat (Ctrl and a click shows a file in its folder). Nothing is copied: the shelf only remembers where they are", s.shelf),
@@ -1943,7 +1945,7 @@ impl Panel {
                 self.down = None;
                 None
             }
-            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay)) => {
+            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX)) => {
                 // pressing a slider jumps to that place, and the value then follows the mouse
                 self.drag = Some(i);
                 self.drag_v0 = self.slider_value(i);
@@ -2179,6 +2181,7 @@ impl Panel {
             Id::Volume => (0.0, 100.0),
             Id::CoverLight => (40.0, 180.0),
             Id::OpenDelay => (30.0, 800.0),
+            Id::PosX => (0.0, 100.0),
             _ => (50.0, 200.0),
         }
     }
@@ -2190,6 +2193,7 @@ impl Panel {
             Id::Volume => self.s.volume,
             Id::CoverLight => self.s.cover_light,
             Id::OpenDelay => self.s.open_delay_ms,
+            Id::PosX => self.s.pos_x,
             _ => self.s.speed_pct,
         }) as f32
     }
@@ -2206,6 +2210,7 @@ impl Panel {
             Id::Volume => &mut self.s.volume,
             Id::CoverLight => &mut self.s.cover_light,
             Id::OpenDelay => &mut self.s.open_delay_ms,
+            Id::PosX => &mut self.s.pos_x,
             _ => &mut self.s.speed_pct,
         };
         if *slot == v {

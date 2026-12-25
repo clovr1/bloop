@@ -744,6 +744,8 @@ impl App {
         self.ui.set_settings(&s);
         if size_changed {
             self.resize();
+        } else {
+            self.center();
         }
         self.check_env();
         self.present();
@@ -913,7 +915,7 @@ impl App {
     fn center(&self) {
         unsafe {
             let sw = GetSystemMetrics(SM_CXSCREEN);
-            let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, (sw - self.pw) / 2, 0, self.pw, self.ph, SWP_NOACTIVATE);
+            let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, ((sw - self.pw).max(0) as i64 * self.settings.pos_x as i64 / 100) as i32, 0, self.pw, self.ph, SWP_NOACTIVATE);
         }
     }
 }
@@ -1503,7 +1505,7 @@ pub fn run() {
             class,
             w!("Bloop"),
             WS_POPUP,
-            (sw - pw) / 2,
+            ((sw - pw).max(0) as i64 * settings.pos_x as i64 / 100) as i32,
             0,
             pw,
             ph,

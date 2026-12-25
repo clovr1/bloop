@@ -114,6 +114,8 @@ pub struct Settings {
     pub click_open: bool,
     /// the music pauses when a program starts using the microphone (a call)
     pub pause_on_call: bool,
+    /// where the island sits along the top edge: 0 far left .. 50 centre .. 100 far right
+    pub pos_x: u32,
     /// how long the mouse rests on the island before it opens (milliseconds)
     pub open_delay_ms: u32,
     /// the equalizer bars follow the sound that is playing (otherwise they dance by themselves)
@@ -159,6 +161,7 @@ impl Default for Settings {
             hide_text: false,
             click_open: false,
             pause_on_call: false,
+            pos_x: 50,
             open_delay_ms: 60,
             real_eq: true,
         }
@@ -241,6 +244,7 @@ impl Settings {
                 "hide_text" => s.hide_text = parse_bool(v).unwrap_or(s.hide_text),
                 "click_open" => s.click_open = parse_bool(v).unwrap_or(s.click_open),
                 "pause_on_call" => s.pause_on_call = parse_bool(v).unwrap_or(s.pause_on_call),
+                "pos_x" => s.pos_x = v.trim().parse::<u32>().map(|d| d.min(100)).unwrap_or(50),
                 "open_delay_ms" => s.open_delay_ms = v.trim().parse::<u32>().map(|d| d.clamp(30, 800)).unwrap_or(60),
                 "real_eq" => s.real_eq = parse_bool(v).unwrap_or(s.real_eq),
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
@@ -284,6 +288,8 @@ impl Settings {
         self.scale_pct = self.scale_pct.clamp(80, 140);
         self.speed_pct = self.speed_pct.clamp(50, 200);
         self.cover_light = self.cover_light.clamp(40, 180);
+        self.pos_x = self.pos_x.min(100);
+        self.open_delay_ms = self.open_delay_ms.clamp(30, 800);
         // (a look this build does not know falls back to black)
         if self.theme as usize >= LOOKS.len() {
             self.theme = 0;
@@ -305,7 +311,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -347,7 +353,8 @@ impl Settings {
             b(self.hide_text),
             b(self.click_open),
             self.open_delay_ms,
-            b(self.pause_on_call)
+            b(self.pause_on_call),
+            self.pos_x
         )
     }
 }
