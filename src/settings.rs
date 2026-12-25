@@ -106,6 +106,8 @@ pub struct Settings {
     pub shelf: bool,
     /// a slim pill when Caps Lock is turned on or off
     pub caps_pill: bool,
+    /// while a program uses the microphone or the camera (a call), notifications are only listed in the home view
+    pub call_quiet: bool,
     /// the equalizer bars follow the sound that is playing (otherwise they dance by themselves)
     pub real_eq: bool,
 }
@@ -145,6 +147,7 @@ impl Default for Settings {
             volume_pill: true,
             shelf: true,
             caps_pill: true,
+            call_quiet: false,
             real_eq: true,
         }
     }
@@ -222,6 +225,7 @@ impl Settings {
                 "volume_pill" => s.volume_pill = parse_bool(v).unwrap_or(s.volume_pill),
                 "shelf" => s.shelf = parse_bool(v).unwrap_or(s.shelf),
                 "caps_pill" => s.caps_pill = parse_bool(v).unwrap_or(s.caps_pill),
+                "call_quiet" => s.call_quiet = parse_bool(v).unwrap_or(s.call_quiet),
                 "real_eq" => s.real_eq = parse_bool(v).unwrap_or(s.real_eq),
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
                 "hide_windows_popups" => s.hide_windows_popups = parse_bool(v).unwrap_or(s.hide_windows_popups),
@@ -285,7 +289,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -322,7 +326,8 @@ impl Settings {
             rules_text(&self.app_rules),
             self.cover_light,
             b(self.shelf),
-            b(self.caps_pill)
+            b(self.caps_pill),
+            b(self.call_quiet)
         )
     }
 }

@@ -728,7 +728,7 @@ impl App {
             crate::sound::set_enabled(s.sounds);
         }
         self.settings = s.clone();
-        crate::watch::PRIVACY_ON.store(s.privacy_dots, Ordering::Relaxed);
+        crate::watch::PRIVACY_ON.store(s.privacy_dots || s.call_quiet, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(s.download_pill, Ordering::Relaxed);
         save_settings(&s);
         self.ui.set_settings(&s);
@@ -1533,7 +1533,7 @@ pub fn run() {
         SelectObject(mem_dc, bmp);
 
         let shared = Arc::new(Shared::default());
-        crate::watch::PRIVACY_ON.store(settings.privacy_dots, Ordering::Relaxed);
+        crate::watch::PRIVACY_ON.store(settings.privacy_dots || settings.call_quiet, Ordering::Relaxed);
         crate::watch::DOWNLOAD_ON.store(settings.download_pill, Ordering::Relaxed);
         APP.with(|a| {
             *a.borrow_mut() = Some(App { hwnd, in_game: false, window_hidden: false, ui, mem_dc, bits: bits as *mut u8, pw, ph, shared: shared.clone(), tracking: false, timer: Need::Rest, last: Instant::now(), bmp, dpi_scale, settings, update_ready: None, clock: String::new(), ticks: 0 });

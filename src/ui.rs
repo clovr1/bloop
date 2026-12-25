@@ -1103,6 +1103,12 @@ impl Ui {
         }
     }
 
+    /// Notifications are only listed (no card, no bubble): Do Not Disturb is on and respected, or a call is going on (a program uses the
+    /// microphone or the camera) and the island is told to be quiet then.
+    fn quiet_now(&self) -> bool {
+        (self.dnd && self.cfg.dnd_quiet) || (self.cfg.call_quiet && (self.privacy.0.is_some() || self.privacy.1.is_some()))
+    }
+
     /// Is Windows' Do Not Disturb on, and does the island respect it?
     pub fn dnd_state(&self) -> (bool, bool) {
         (self.dnd, self.cfg.dnd_quiet)
@@ -1458,6 +1464,11 @@ impl Ui {
         self.retarget();
     }
 
+    /// How many messages are in the home list.
+    pub fn log_len(&self) -> usize {
+        self.log.len()
+    }
+
     pub fn pinned_count(&self) -> usize {
         self.log.iter().filter(|e| e.pinned).count()
     }
@@ -1578,6 +1589,14 @@ impl Ui {
             self.privacy_shown = (mic.is_some(), cam.is_some());
         }
         self.privacy_retarget();
+        if self.cfg.call_quiet && (mic.is_some() || cam.is_some()) && old_mic.is_none() && old_cam.is_none() {
+            // a call began: what is up goes away (it stays in the list)
+            self.bubble = None;
+            self.queue.retain(|n| n.status.is_some());
+            if self.card.as_ref().map(|c| c.n.status.is_none()).unwrap_or(false) {
+                self.end_card();
+            }
+        }
         if !first {
             if let (None, Some(app)) = (&old_mic, &mic) {
                 self.push_status(StatusData::Privacy { kind: "microphone".into(), app: app.clone() });
@@ -1801,7 +1820,7 @@ impl Ui {
                 None => break,
             }
         }
-        if self.dnd && self.cfg.dnd_quiet && !self.test_note {
+        if self.quiet_now() && !self.test_note {
             return;
         }
         // the rule for this program: muted ones are only listed in the home view; "long" ones stay twice as long
