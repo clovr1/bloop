@@ -157,6 +157,24 @@ fn lyric_offsets_path() -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from(base).join("DynamicIsland").join("lyric_timing.txt"))
 }
 
+fn seen_apps_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("APPDATA")?;
+    Some(std::path::PathBuf::from(base).join("DynamicIsland").join("seen_apps.txt"))
+}
+
+fn load_seen_apps() -> String {
+    seen_apps_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
+}
+
+fn save_seen_apps(text: &str) {
+    if let Some(p) = seen_apps_path() {
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(p, text);
+    }
+}
+
 fn load_lyric_offsets() -> String {
     lyric_offsets_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
 }
@@ -497,6 +515,9 @@ impl App {
                 self.ui.push_status(StatusData::Sys { key: key.to_string(), on });
             } else {
                 self.ui.push_notification(n);
+                if let Some(text) = self.ui.take_seen_apps() {
+                    save_seen_apps(&text);
+                }
             }
         }
         self.present();
@@ -661,6 +682,7 @@ impl App {
                 SysMsg::Device { name, kind, connected } => self.ui.push_status(StatusData::Device { name, kind, connected }),
                 SysMsg::Privacy { mic, cam, first } => self.ui.set_privacy(mic, cam, first),
                 SysMsg::Download { name, bytes, done } => self.ui.push_status(StatusData::Download { name, bytes, done }),
+                SysMsg::Volume { level, muted } => self.ui.push_status(StatusData::Volume { level, muted }),
                 SysMsg::Dnd { on, first } => {
                     self.ui.set_dnd(on);
                     if !first {
@@ -1034,7 +1056,8 @@ fn show_tray_menu(hwnd: HWND) {
 fn open_settings() {
     if let Some(s) = with_app(|a| a.settings.clone()) {
         let icon = app_icon(32).or_else(make_tray_icon);
-        settings_win::open(&s, autostart_enabled(), icon);
+        let apps = with_app(|a| a.ui.seen_apps()).unwrap_or_default();
+        settings_win::open(&s, autostart_enabled(), icon, apps);
     }
 }
 
@@ -1321,6 +1344,7 @@ pub fn run() {
         let mut ui = Ui::new(scale);
         ui.set_settings(&settings);
         ui.set_lyric_offsets(&load_lyric_offsets());
+        ui.set_seen_apps(&load_seen_apps());
         let (pw, ph) = ui.size_px();
         let (pw, ph) = (pw as i32, ph as i32);
         let sw = GetSystemMetrics(SM_CXSCREEN);

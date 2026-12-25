@@ -77,6 +77,17 @@ pub fn get(app: &str) -> Option<f32> {
     }
 }
 
+/// The main volume of the speakers (0..1) and whether they are muted.
+pub fn master() -> Option<(f32, bool)> {
+    let dev = device()?;
+    unsafe {
+        let m = dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()?;
+        let v = m.GetMasterVolumeLevelScalar().ok()?;
+        let muted = m.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+        Some((v, muted))
+    }
+}
+
 /// Set the volume of the music app (0..1); without a session of its own, the main volume.
 pub fn set(app: &str, v: f32) {
     let v = v.clamp(0.0, 1.0);

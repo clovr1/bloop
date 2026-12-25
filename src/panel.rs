@@ -82,8 +82,11 @@ pub enum Id {
     Sounds,
     Volume,
     PlayerVolume,
+    VolumePill,
     RealEq,
     LyrAnim(u8),
+    /// the rule of the n-th program in the list of the Alerts page (see `apps`)
+    AppRule(u8),
     /// one of the island's looks (an index into `LOOKS`)
     Look(u8),
     /// the logo in the top bar
@@ -114,7 +117,7 @@ pub enum Act {
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
-        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
+        2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0)]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
@@ -137,7 +140,7 @@ enum Row {
     /// the island's looks (moving gradients): chosen
     Looks(u8),
     /// id, title, description, button text, style (0 normal / 1 primary / 2 danger)
-    Button(Id, &'static str, String, String, u8),
+    Button(Id, String, String, String, u8),
 }
 
 fn row_id(r: &Row) -> Id {
@@ -261,6 +264,8 @@ pub struct Panel {
     demo_until: Option<(u8, f32)>,
     demo_open_until: Option<f32>,
     demo_lyrics: bool,
+    /// programs that have sent notifications (newest first), for the list of rules
+    known_apps: Vec<String>,
     demo_island: bool,
     preview_pct: u32,
     preview_sc: f32,
@@ -351,6 +356,7 @@ impl Panel {
             demo_until: None,
             demo_open_until: None,
             demo_lyrics: false,
+            known_apps: Vec::new(),
             demo_island: true,
             preview_pct: 100,
             preview_sc: 0.0,
@@ -508,6 +514,7 @@ impl Panel {
             Id::Notif if s.notifications => self.demo_notification(),
             Id::Bubble | Id::HidePopups | Id::DndQuiet | Id::CardSecs => self.demo_notification(),
             Id::StatusPills if s.status_pills => self.preview.push_status(StatusData::Sys { key: "wifi".into(), on: true }),
+            Id::VolumePill if s.volume_pill => self.preview.push_status(StatusData::Volume { level: 35 + (self.status_n as i32 * 15) % 60, muted: false }),
             Id::DevicePills if s.device_pills => self.preview.push_status(StatusData::Device { name: "AirPods Pro".into(), kind: crate::deviceicons::Kind::Earbuds, connected: true }),
             Id::PrivacyDots if s.privacy_dots => self.preview.push_status(StatusData::Privacy { kind: "microphone".into(), app: "Chrome".into() }),
             Id::DownloadPill if s.download_pill => self.preview.push_status(StatusData::Download { name: "Bloop.exe".into(), bytes: 2_400_000, done: false }),
@@ -541,6 +548,41 @@ impl Panel {
         }
     }
 
+
+    /// The programs of the list of rules: the ones that have sent a notification and the ones with a rule, by name.
+    fn apps(&self) -> Vec<String> {
+        let mut v: Vec<String> = Vec::new();
+        for n in self.known_apps.iter().chain(self.s.app_rules.iter().map(|(n, _)| n)) {
+            if !v.iter().any(|o| o.eq_ignore_ascii_case(n)) {
+                v.push(n.clone());
+            }
+        }
+        v.sort_by_key(|n| n.to_lowercase());
+        v.truncate(40);
+        v
+    }
+
+    /// The programs that have sent a notification (newest first): they can be given a rule on the Alerts page.
+    pub fn set_known_apps(&mut self, apps: Vec<String>) {
+        self.known_apps = apps;
+    }
+
+    fn app_rows(&self) -> Vec<Row> {
+        use crate::settings::AppRule;
+        let mut rows = Vec::new();
+        for (i, app) in self.apps().iter().enumerate() {
+            let (desc, label, style) = match self.s.rule_for(app) {
+                AppRule::Normal => ("Its notifications show as usual. Press to change.", "Normal", 0),
+                AppRule::Mute => ("Never shown as a card or bubble: only listed in the home view.", "Muted", 2),
+                AppRule::Long => ("Its cards stay twice as long.", "Longer", 1),
+            };
+            rows.push(Row::Button(Id::AppRule(i as u8), app.clone(), desc.to_string(), label.to_string(), style));
+        }
+        if rows.is_empty() {
+            rows.push(Row::Button(Id::AppRule(255), "Programs".into(), "Programs that send you notifications appear here, and you can mute one or let its cards stay longer.".into(), "-".into(), 0));
+        }
+        rows
+    }
 
     fn demo_open(&mut self, secs: f32, lyrics: bool) {
         self.demo_island = true;
@@ -585,8 +627,8 @@ impl Panel {
         match self.page {
             0 => vec![
                 Row::Toggle(Id::Autostart, "Start with Windows", "Open the island automatically when you sign in (applied when you press Save)", self.autostart),
-                Row::Button(Id::Reset, "Reset all settings", "Put every setting back to how it was at the start (press Save to apply)".into(), "Reset".into(), 0),
-                Row::Button(Id::Quit, "Quit Bloop", "Close the island completely".into(), "Quit".into(), 2),
+                Row::Button(Id::Reset, "Reset all settings".into(), "Put every setting back to how it was at the start (press Save to apply)".into(), "Reset".into(), 0),
+                Row::Button(Id::Quit, "Quit Bloop".into(), "Close the island completely".into(), "Quit".into(), 2),
             ],
             1 => vec![
                 Row::Toggle(Id::Pill, "Small pill while music plays", "Show the cover and equalizer at the top while a song plays", s.show_music_pill),
@@ -606,10 +648,14 @@ impl Panel {
                 Row::Toggle(Id::PrivacyDots, "Microphone and camera dot", "A small dot beside the island (orange: microphone, green: camera) while a program uses them, and a pill when one starts", s.privacy_dots),
                 Row::Toggle(Id::DownloadPill, "Download pill", "A pill with the file's name and size while a browser downloads something into your Downloads folder", s.download_pill),
                 Row::Toggle(Id::CopiedPill, "Copied pill", "A small pill when you copy text, a picture or files (it never shows what was copied)", s.copied_pill),
+                Row::Toggle(Id::VolumePill, "Volume pill", "A slim pill with the volume when you change it (volume keys, the mixer). The player has its own slider", s.volume_pill),
                 Row::Toggle(Id::DndQuiet, "Respect Do Not Disturb", "While it is on, notifications are only listed in the island's home view", s.dnd_quiet),
                 Row::Slider(Id::CardSecs, "How long a card stays", "Seconds before it goes away", s.card_secs as f32, 2.0, 20.0, format!("{} s", s.card_secs)),
-                Row::Button(Id::Test, "Test", "Show a test notification now".into(), "Show".into(), 0),
-            ],
+                Row::Button(Id::Test, "Test".into(), "Show a test notification now".into(), "Show".into(), 0),
+            ]
+            .into_iter()
+            .chain(self.app_rows())
+            .collect(),
             3 => vec![
                 Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Become a slim notch", "Hide (move the mouse to the top edge to bring it back)", "Do nothing"]),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
@@ -633,11 +679,11 @@ impl Panel {
                 };
                 let mut rows = vec![
                     Row::Toggle(Id::CheckUpd, "Check automatically", "Every 6 hours, from GitHub", s.check_updates),
-                    Row::Button(Id::CheckNow, "Bloop", format!("Version {} - {}", crate::version::VERSION, self.status), label, style),
+                    Row::Button(Id::CheckNow, "Bloop".into(), format!("Version {} - {}", crate::version::VERSION, self.status), label, style),
                 ];
                 // only for whoever builds Bloop: a file named developer.txt in %APPDATA%\DynamicIsland turns this on
                 if self.dev {
-                    rows.push(Row::Button(Id::InstallFile, "Install from a file", "Pick a newer Bloop.exe on this PC (to try a build before it is published)".into(), "Choose file...".into(), 0));
+                    rows.push(Row::Button(Id::InstallFile, "Install from a file".into(), "Pick a newer Bloop.exe on this PC (to try a build before it is published)".into(), "Choose file...".into(), 0));
                 }
                 rows
             }
@@ -1347,7 +1393,7 @@ impl Panel {
             self.hints.push((Id::Save, "Apply your changes for real.".to_string()));
             self.hints.push((Id::Discard, "Throw your changes away and go back to what is saved.".to_string()));
         }
-        let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_) | Id::Look(_)))).map(|x| x.1.clone()));
+        let hint = self.hover.and_then(|h| self.hints.iter().find(|x| same_kind(x.0, h) && (x.0 == h || !matches!(h, Id::LyrAnim(_) | Id::MaxOpt(_) | Id::Look(_) | Id::AppRule(_)))).map(|x| x.1.clone()));
         // (what is said: what the mouse is over, or else the state of the settings)
         let free = x - 20.0 - M;
         let (text, col, lead): (String, [u8; 3], u8) = if let Some(h) = hint {
@@ -1682,7 +1728,16 @@ impl Panel {
                 }
             }
             Row::Button(id, title, desc, label, style) => {
-                self.text_a(vp, Weight::Semibold, title, x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
+                // (a long program name is cut before the button)
+                let mut title = title.clone();
+                while title.chars().count() > 4 && self.text_w(Weight::Semibold, &title, 13.5) > w - 36.0 - 120.0 {
+                    title.pop();
+                    if self.text_w(Weight::Semibold, &title, 13.5) <= w - 36.0 - 120.0 {
+                        title = format!("{}...", title.trim_end());
+                        break;
+                    }
+                }
+                self.text_a(vp, Weight::Semibold, &title, x + 18.0, y + 14.0 + 9.0, 13.5, INK, a);
                 let lines = self.wrap_lines(desc, w - 36.0 - 130.0, 11.5);
                 for (i, l) in lines.iter().enumerate() {
                     self.text_a(vp, Weight::Regular, l, x + 18.0, y + 14.0 + 18.0 + 8.0 + i as f32 * 15.0, 11.5, DIM, a);
@@ -1918,8 +1973,15 @@ impl Panel {
             Id::HidePopups => s.hide_windows_popups = !s.hide_windows_popups,
             Id::Sounds => s.sounds = !s.sounds,
             Id::PlayerVolume => s.player_volume = !s.player_volume,
+            Id::VolumePill => s.volume_pill = !s.volume_pill,
             Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,
+            Id::AppRule(i) => {
+                let apps = self.apps();
+                let Some(app) = apps.get(i as usize) else { return None };
+                let next = s.rule_for(app).next();
+                s.set_rule(app, next);
+            }
             Id::LyrAnim(n) => {
                 if s.lyrics_anim == n {
                     return None;

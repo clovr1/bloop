@@ -22,6 +22,31 @@ pub const LOOKS: [(&str, [[u8; 3]; 3]); 6] = [
     ("Cover", [[130, 64, 40], [110, 34, 90], [60, 44, 120]]),
 ];
 
+/// What a program's notifications get.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum AppRule {
+    Normal,
+    /// never shown as a card or bubble (they are still listed in the island's home view)
+    Mute,
+    /// a card stays twice as long
+    Long,
+}
+
+impl AppRule {
+    pub fn next(self) -> AppRule {
+        match self {
+            AppRule::Normal => AppRule::Mute,
+            AppRule::Mute => AppRule::Long,
+            AppRule::Long => AppRule::Normal,
+        }
+    }
+}
+
+/// A program's name as it is kept in the rules: no separators, not too long.
+fn clean_app(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control() && *c != ';' && *c != '=').take(60).collect::<String>().trim().to_string()
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Settings {
     pub show_music_pill: bool,
@@ -71,6 +96,10 @@ pub struct Settings {
     pub volume: u32,
     /// a volume slider for the music in the open player
     pub player_volume: bool,
+    /// rules for single programs' notifications (name, rule); the programs that are not listed are Normal
+    pub app_rules: Vec<(String, AppRule)>,
+    /// a slim pill with the volume when it is changed (volume keys, the mixer)
+    pub volume_pill: bool,
     /// the equalizer bars follow the sound that is playing (otherwise they dance by themselves)
     pub real_eq: bool,
 }
@@ -105,6 +134,8 @@ impl Default for Settings {
             sounds: true,
             volume: 30,
             player_volume: true,
+            app_rules: Vec::new(),
+            volume_pill: true,
             real_eq: true,
         }
     }
@@ -116,6 +147,28 @@ fn parse_bool(v: &str) -> Option<bool> {
         "0" | "false" | "no" | "off" => Some(false),
         _ => None,
     }
+}
+
+fn parse_rules(v: &str) -> Vec<(String, AppRule)> {
+    let mut out: Vec<(String, AppRule)> = Vec::new();
+    for part in v.split(';').take(60) {
+        if let Some((n, r)) = part.rsplit_once('=') {
+            let rule = match r.trim() {
+                "mute" => AppRule::Mute,
+                "long" => AppRule::Long,
+                _ => continue,
+            };
+            let n = clean_app(n);
+            if !n.is_empty() && !out.iter().any(|(o, _)| o.eq_ignore_ascii_case(&n)) {
+                out.push((n, rule));
+            }
+        }
+    }
+    out
+}
+
+fn rules_text(rules: &[(String, AppRule)]) -> String {
+    rules.iter().map(|(n, r)| format!("{}={}", n, if *r == AppRule::Mute { "mute" } else { "long" })).collect::<Vec<_>>().join(";")
 }
 
 impl Settings {
@@ -155,6 +208,8 @@ impl Settings {
                 "status_pills" => s.status_pills = parse_bool(v).unwrap_or(s.status_pills),
                 "sounds" => s.sounds = parse_bool(v).unwrap_or(s.sounds),
                 "player_volume" => s.player_volume = parse_bool(v).unwrap_or(s.player_volume),
+                "app_rules" => s.app_rules = parse_rules(v),
+                "volume_pill" => s.volume_pill = parse_bool(v).unwrap_or(s.volume_pill),
                 "real_eq" => s.real_eq = parse_bool(v).unwrap_or(s.real_eq),
                 "volume" => s.volume = v.trim().parse().unwrap_or(30),
                 "hide_windows_popups" => s.hide_windows_popups = parse_bool(v).unwrap_or(s.hide_windows_popups),
@@ -174,7 +229,25 @@ impl Settings {
         s
     }
 
+    /// The rule for a program (by its name, capitals do not matter).
+    pub fn rule_for(&self, app: &str) -> AppRule {
+        self.app_rules.iter().find(|(n, _)| n.eq_ignore_ascii_case(app)).map(|(_, r)| *r).unwrap_or(AppRule::Normal)
+    }
+
+    /// Set a program's rule (Normal removes it).
+    pub fn set_rule(&mut self, app: &str, rule: AppRule) {
+        let app = clean_app(app);
+        if app.is_empty() {
+            return;
+        }
+        self.app_rules.retain(|(n, _)| !n.eq_ignore_ascii_case(&app));
+        if rule != AppRule::Normal {
+            self.app_rules.push((app, rule));
+        }
+    }
+
     pub fn clamp(&mut self) {
+        self.app_rules.truncate(60);
         self.card_secs = self.card_secs.clamp(2, 20);
         self.scale_pct = self.scale_pct.clamp(80, 140);
         self.speed_pct = self.speed_pct.clamp(50, 200);
@@ -199,7 +272,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -231,7 +304,9 @@ impl Settings {
             b(self.privacy_dots),
             b(self.download_pill),
             b(self.pause_in_games),
-            b(self.real_eq)
+            b(self.real_eq),
+            b(self.volume_pill),
+            rules_text(&self.app_rules)
         )
     }
 }

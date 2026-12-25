@@ -202,7 +202,7 @@ impl Win {
     }
 }
 
-pub fn open(current: &Settings, autostart: bool, icon: Option<HICON>) {
+pub fn open(current: &Settings, autostart: bool, icon: Option<HICON>, known_apps: Vec<String>) {
     if let Some(h) = handle() {
         unsafe {
             let _ = ShowWindow(h, SW_SHOW);
@@ -242,6 +242,7 @@ pub fn open(current: &Settings, autostart: bool, icon: Option<HICON>) {
         let _ = GetClientRect(hwnd, &mut cr);
         let (pw, ph) = ((cr.right - cr.left).max(2), (cr.bottom - cr.top).max(2));
         let mut panel = Panel::new(scale, current.clone(), autostart, (pw as u32, ph as u32));
+        panel.set_known_apps(known_apps);
         let (st, ready) = STATUS.with(|s| s.borrow().clone());
         if !st.is_empty() {
             panel.set_status(&st, ready);

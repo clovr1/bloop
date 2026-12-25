@@ -31,16 +31,45 @@ pub enum SysMsg {
     Privacy { mic: Option<String>, cam: Option<String>, first: bool },
     /// a file is being downloaded into the Downloads folder
     Download { name: String, bytes: u64, done: bool },
+    /// the main volume changed (0..100) or was muted / unmuted
+    Volume { level: i32, muted: bool },
 }
 
 pub fn start(hwnd: isize, shared: Arc<Shared>) {
     let (h2, s2) = (hwnd, shared.clone());
+    let (h3, s3) = (hwnd, shared.clone());
+    let _ = std::thread::Builder::new().name("volume-pill".into()).spawn(move || watch_volume(h3, s3));
     let _ = std::thread::Builder::new().name("system".into()).spawn(move || run(hwnd, shared));
     let _ = std::thread::Builder::new().name("bluetooth".into()).spawn(move || {
         if let Err(e) = watch_devices(h2, s2) {
             crate::win::log(&format!("bluetooth devices: could not watch ({e})"));
         }
     });
+}
+
+/// Watch the main volume (volume keys, the mixer, the tray slider): every change is one message. The first reading is only remembered.
+fn watch_volume(hwnd: isize, shared: Arc<Shared>) {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+    }
+    let mut last: Option<(i32, bool)> = None;
+    loop {
+        if let Some((v, muted)) = crate::volume::master() {
+            let cur = ((v * 100.0).round() as i32, muted);
+            if let Some(prev) = last {
+                if prev != cur {
+                    if let Ok(mut g) = shared.sys.lock() {
+                        g.push(SysMsg::Volume { level: cur.0, muted: cur.1 });
+                    }
+                    unsafe {
+                        let _ = PostMessageW(HWND(hwnd as *mut _), WM_SYS, WPARAM(0), LPARAM(0));
+                    }
+                }
+            }
+            last = Some(cur);
+        }
+        std::thread::sleep(Duration::from_millis(120));
+    }
 }
 
 /// Tell the window that a Bluetooth device connected / disconnected.

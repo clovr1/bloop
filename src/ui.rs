@@ -138,6 +138,7 @@ pub fn status_sound_code(st: &StatusData) -> u8 {
         StatusData::Battery { low: true, .. } => 18,
         StatusData::Battery { charging: true, .. } => 16,
         StatusData::Battery { .. } => 17,
+        StatusData::Volume { .. } => 0, // (no sound: it would play at every step)
     }
 }
 
@@ -156,6 +157,8 @@ pub enum StatusData {
     Privacy { kind: String, app: String },
     /// a file is being downloaded (`done`: it is finished); the total size is not known, so there is no percentage
     Download { name: String, bytes: u64, done: bool },
+    /// the main volume changed (0..100), or it was muted
+    Volume { level: i32, muted: bool },
 }
 
 #[derive(Clone)]
@@ -167,6 +170,8 @@ struct Notif {
     icon: Option<std::rc::Rc<Icon>>,
     count: u32,
     status: Option<StatusData>,
+    /// a program whose cards stay twice as long
+    long: bool,
 }
 
 /// One line of the notification list in the home view.
@@ -371,6 +376,9 @@ pub struct Ui {
     lyr_manual_until: f32,
     /// how much this song's words are moved (seconds, + = earlier), by the song's name, as set with the small buttons of the lyrics view
     lyr_song_off: HashMap<String, f32>,
+    /// the programs that have sent a notification (for the list of rules in Settings), and whether it changed since it was last kept
+    seen_apps: Vec<String>,
+    seen_dirty: bool,
     /// the bar heights of the sound that plays (from the sound card), and when they last came
     eq_live: Option<[f32; 7]>,
     eq_live_at: f32,
@@ -616,6 +624,8 @@ impl Ui {
             was_open: false,
             lyr_manual_until: 0.0,
             lyr_song_off: HashMap::new(),
+            seen_apps: Vec::new(),
+            seen_dirty: false,
             eq_live: None,
             eq_live_at: -100.0,
             lyr_nudge_at: -100.0,
@@ -1260,9 +1270,27 @@ impl Ui {
             }
             self.sys_last.push((key.clone(), *on, Instant::now()));
         }
-        let code = status_sound_code(&st);
-        self.sound(Sound::Status(code));
-        let n = Notif { app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), icon: None, count: 1, status: Some(st) };
+        let is_volume = matches!(st, StatusData::Volume { .. });
+        if is_volume {
+            // the player's own slider shows the volume while it is open; a message that is up is not pushed away by it
+            if !self.cfg.volume_pill || (self.mode() == Mode::Open && self.media.active) {
+                return;
+            }
+            match self.card.as_mut() {
+                Some(c) if matches!(c.n.status, Some(StatusData::Volume { .. })) => {
+                    // (the pill that is up changes in place and stays a moment longer)
+                    c.n.status = Some(st);
+                    c.left = 1.8;
+                    return;
+                }
+                Some(_) => return,
+                None => {}
+            }
+        } else {
+            let code = status_sound_code(&st);
+            self.sound(Sound::Status(code));
+        }
+        let n = Notif { app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), icon: None, count: 1, status: Some(st), long: false };
         self.queue.retain(|q| q.status.is_none());
         match &mut self.card {
             Some(c) if c.n.status.is_some() => {
@@ -1275,16 +1303,46 @@ impl Ui {
             Some(_) => self.queue.push_back(n),
             None => {
                 self.bubble = None;
-                self.card = Some(Card { n, left: 3.5, age: 0.0, from_bubble: false, away: 0.0 });
+                self.card = Some(Card { n, left: if is_volume { 1.8 } else { 3.5 }, age: 0.0, from_bubble: false, away: 0.0 });
                 self.status_since = self.t;
             }
         }
         self.retarget();
     }
 
+    /// The programs that have sent a notification (newest first), one name per line when kept in a file.
+    pub fn seen_apps(&self) -> Vec<String> {
+        self.seen_apps.clone()
+    }
+
+    pub fn set_seen_apps(&mut self, text: &str) {
+        self.seen_apps = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).take(40).collect();
+    }
+
+    pub fn take_seen_apps(&mut self) -> Option<String> {
+        if !self.seen_dirty {
+            return None;
+        }
+        self.seen_dirty = false;
+        Some(self.seen_apps.iter().map(|a| format!("{a}\n")).collect())
+    }
+
+    fn note_app(&mut self, app: &str) {
+        let app = app.trim();
+        if app.is_empty() || app.eq_ignore_ascii_case("bloop") || app.len() > 60 || self.seen_apps.iter().any(|a| a.eq_ignore_ascii_case(app)) {
+            return;
+        }
+        self.seen_apps.insert(0, app.to_string());
+        self.seen_apps.truncate(40);
+        self.seen_dirty = true;
+    }
+
     pub fn push_notification(&mut self, d: NotifData) {
         if !self.cfg.notifications {
             return;
+        }
+        if !self.test_note {
+            self.note_app(&d.app);
         }
         // a download's pill gives way at once to a message
         if let Some(c) = self.card.as_mut() {
@@ -1293,7 +1351,9 @@ impl Ui {
             }
         }
         let icon = d.icon.and_then(make_icon).map(std::rc::Rc::new);
-        let mut n = Notif { app: d.app, aumid: d.aumid, title: d.title, body: d.body, icon, count: 1, status: None };
+        let mut n = Notif { app: d.app, aumid: d.aumid, title: d.title, body: d.body, icon, count: 1, status: None, long: false };
+        let rule = if self.test_note { crate::settings::AppRule::Normal } else { self.cfg.rule_for(&n.app) };
+        n.long = rule == crate::settings::AppRule::Long;
         // the very same notification again (a browser re-sends "You have unseen notifications" over and over): nothing new to show
         let same = |o: &Notif| o.app == n.app && o.title == n.title && o.body == n.body;
         // (the test button may be pressed again and again: each press shows a card)
@@ -1316,8 +1376,12 @@ impl Ui {
         if self.dnd && self.cfg.dnd_quiet && !self.test_note {
             return;
         }
+        // the rule for this program: muted ones are only listed in the home view; "long" ones stay twice as long
+        if rule == crate::settings::AppRule::Mute {
+            return;
+        }
         // while music plays in the small pill: a small bubble beside it (it stays as long as a card does). Otherwise: a card.
-        let bubble_secs = self.cfg.card_secs.max(2) as f32;
+        let bubble_secs = self.cfg.card_secs.max(2) as f32 * if n.long { 2.0 } else { 1.0 };
         if self.mode() == Mode::Play && !self.concealed() && self.cfg.use_bubble {
             match &mut self.bubble {
                 Some(b) if b.n.app == n.app => {
@@ -1337,7 +1401,7 @@ impl Ui {
             let count = c.n.count + 1;
             c.n = n;
             c.n.count = count;
-            c.left = self.cfg.card_secs as f32;
+            c.left = self.cfg.card_secs as f32 * if c.n.long { 2.0 } else { 1.0 };
             self.card_expanded = false;
             self.card_lines.clear();
         } else if let Some(last) = { self.bubble = None; self.queue.back_mut() }.filter(|q| q.app == n.app) {
@@ -1731,7 +1795,7 @@ impl Ui {
         } else if self.gap > 0.0 {
             self.gap -= dt;
         } else if let Some(n) = self.queue.pop_front() {
-            let secs = if n.status.is_some() { 3.5 } else { self.cfg.card_secs as f32 };
+            let secs = if n.status.is_some() { 3.5 } else { self.cfg.card_secs as f32 * if n.long { 2.0 } else { 1.0 } };
             if n.status.is_some() {
                 self.status_since = self.t;
             }
@@ -1745,7 +1809,8 @@ impl Ui {
             } else if b.hover > 0.15 {
                 // hover the small bubble: it grows into the card
                 let b = self.bubble.take().unwrap();
-                self.card = Some(Card { n: b.n, left: self.cfg.card_secs as f32 + 2.0, age: 0.0, from_bubble: true, away: 0.0 });
+                let left = (self.cfg.card_secs as f32 + 2.0) * if b.n.long { 2.0 } else { 1.0 };
+                self.card = Some(Card { n: b.n, left, age: 0.0, from_bubble: true, away: 0.0 });
             }
         }
 
@@ -2795,6 +2860,25 @@ impl Ui {
                             gfx::fill_rrect(&mut self.pm, l * s, by * s, (r - l) * s, bh * s, [bh / 2.0 * s; 4], [10, 132, 255], a);
                         }
                     }
+                }
+            }
+            StatusData::Volume { level, muted } => {
+                let ic = gfx::icons();
+                let (ix, iy) = ((x0 + 31.0) * s, cy * s);
+                let on = !*muted && *level > 0;
+                gfx::fill_icon(&mut self.pm, &ic.speaker, ix, iy, 20.0 * s, false, if on { WHITE } else { GRAY }, a);
+                if on {
+                    gfx::stroke_icon(&mut self.pm, &ic.waves, ix, iy, 20.0 * s, 1.7, WHITE, a * if *level > 50 { 1.0 } else { 0.55 });
+                }
+                let label = if *muted { "Muted".to_string() } else { format!("{}%", level) };
+                let lw = self.fonts.measure(Weight::Semibold, &label, 14.5 * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &label, (x0 + w - 22.0) * s - lw, (cy + 5.2) * s, 14.5 * s, GRAY, a);
+                // the bar between the icon and the number
+                let (bx, bw, bh) = (x0 + 56.0, w - 56.0 - 22.0 - 52.0, 7.0);
+                gfx::fill_rrect(&mut self.pm, bx * s, (cy - bh / 2.0) * s, bw * s, bh * s, [bh / 2.0 * s; 4], self.surf[1], a);
+                let fw = if *muted { 0.0 } else { (bw * (*level as f32 / 100.0).clamp(0.0, 1.0)).max(bh * 0.5) };
+                if fw > 0.0 {
+                    gfx::fill_rrect(&mut self.pm, bx * s, (cy - bh / 2.0) * s, fw * s, bh * s, [bh / 2.0 * s; 4], WHITE, a);
                 }
             }
             StatusData::Battery { label, level, charging, low } => {
