@@ -291,6 +291,8 @@ pub enum Hit {
     HomePin(usize),
     /// the moon in the open player: the sleep timer (off, 15, 30, 60 minutes)
     SleepToggle,
+    /// the time at the right end of the progress bar: click for the time that is left, or the length of the song
+    TimeToggle,
     /// the pager at the bottom of the open island: a dot (that page), and the round arrows (one page back / on)
     Page(usize),
     PagePrev,
@@ -511,6 +513,7 @@ pub struct Ui {
     vol: f32,
     vol_drag: Option<f32>,
     vol_req: Option<f32>,
+    time_total: bool,
     sounds: Vec<Sound>,
     open_prev: bool,
     ghost: Option<Ghost>,
@@ -753,6 +756,7 @@ impl Ui {
             vol: 0.5,
             vol_drag: None,
             vol_req: None,
+            time_total: false,
             sounds: Vec::new(),
             open_prev: false,
             ghost: None,
@@ -2793,6 +2797,9 @@ impl Ui {
                 return Hit::Next;
             }
             if let Some((tx, ty, tw)) = l.track {
+                if (ry - ty).abs() <= 10.0 && rx >= tx + tw + 8.0 && rx <= l.ow - 14.0 {
+                    return Hit::TimeToggle;
+                }
                 if (ry - ty).abs() <= 11.0 && rx >= tx - 6.0 && rx <= tx + tw + 6.0 {
                     return Hit::Seek(clamp01((rx - tx) / tw));
                 }
@@ -2898,15 +2905,24 @@ impl Ui {
             return Hit::Seek(f);
         }
         let up = self.hit(px, py);
-        match down {
+        let res = match down {
             Some(d) if d == up => up,
             _ => Hit::None,
+        };
+        if res == Hit::TimeToggle {
+            self.time_total = !self.time_total;
         }
+        res
+    }
+
+    /// Does the time at the right of the progress bar show the length of the song (and not what is left)?
+    pub fn shows_total_time(&self) -> bool {
+        self.time_total
     }
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::TimeToggle | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
@@ -3830,7 +3846,7 @@ impl Ui {
             }
             gfx::fill_rrect(&mut self.pm, (bx + fw - th / 2.0 - kn / 2.0) * s, (by - kn / 2.0) * s, kn * s, kn * s, [kn / 2.0 * s; 4], WHITE, ar);
             let cur = fmt_time(self.position());
-            let rem = format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0)));
+            let rem = if self.time_total { fmt_time(self.media.dur) } else { format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0))) };
             let rw = self.fonts.measure(Weight::Regular, &rem, 12.0 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, &cur, (x0 + 26.0) * s, (by + 4.3) * s, 12.0 * s, GRAY, ar);
             self.fonts.draw(&mut self.pm, Weight::Regular, &rem, (x0 + lay.ow - 26.0) * s - rw, (by + 4.3) * s, 12.0 * s, GRAY, ar);
