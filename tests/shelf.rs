@@ -109,9 +109,9 @@ fn clicks_and_presses() {
     assert!(ui.shelf_items().is_empty());
     // the left dot leads back to the first page
     let (x, y) = (r.0 + r.2 / 2.0 - 7.0, r.1 + r.3 - 9.0);
-    assert_eq!(ui.hit(x, y), Hit::ShelfBack);
+    assert_eq!(ui.hit(x, y), Hit::Page(0));
     ui.mouse_down(x, y);
-    assert_eq!(ui.mouse_up(x, y), Hit::ShelfBack);
+    assert_eq!(ui.mouse_up(x, y), Hit::Page(0));
     ui.shelf_back();
     assert!(!ui.shelf_showing());
 }
@@ -127,9 +127,9 @@ fn the_pages_slide_and_two_dots_and_the_wheel_lead_to_the_shelf() {
     let r = ui.rect_px();
     // the right dot goes to the shelf
     let (x, y) = (r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0);
-    assert_eq!(ui.hit(x, y), Hit::ShelfTray);
+    assert_eq!(ui.hit(x, y), Hit::Page(1));
     ui.mouse_down(x, y);
-    assert_eq!(ui.mouse_up(x, y), Hit::ShelfTray);
+    assert_eq!(ui.mouse_up(x, y), Hit::Page(1));
     ui.shelf_open_now();
     // half way the pages are in the middle of a slide: something of each
     secs(&mut ui, 0.1);
@@ -156,7 +156,7 @@ fn the_pages_slide_and_two_dots_and_the_wheel_lead_to_the_shelf() {
     assert_eq!(ui.mode(), Mode::Open);
     shot(&mut ui, "page_player");
     let r = ui.rect_px();
-    assert_eq!(ui.hit(r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0), Hit::ShelfTray);
+    assert_eq!(ui.hit(r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0), Hit::Page(1));
     ui.wheel(-1.0);
     secs(&mut ui, 0.12);
     shot(&mut ui, "page_player_sliding");
@@ -194,9 +194,9 @@ fn the_dots_are_there_before_anything_is_on_the_shelf() {
     assert_eq!(ui.mode(), Mode::Open);
     let r = ui.rect_px();
     let right = (r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0);
-    assert_eq!(ui.hit(right.0, right.1), Hit::ShelfTray);
+    assert_eq!(ui.hit(right.0, right.1), Hit::Page(1));
     ui.mouse_down(right.0, right.1);
-    assert_eq!(ui.mouse_up(right.0, right.1), Hit::ShelfTray);
+    assert_eq!(ui.mouse_up(right.0, right.1), Hit::Page(1));
     ui.shelf_open_now();
     secs(&mut ui, 1.0);
     assert!(ui.shelf_showing());
@@ -209,7 +209,7 @@ fn the_dots_are_there_before_anything_is_on_the_shelf() {
     off.set_cursor(Some((W as f32 / 2.0, TOP + 20.0)));
     secs(&mut off, 1.2);
     let r = off.rect_px();
-    assert_ne!(off.hit(r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0), Hit::ShelfTray);
+    assert_ne!(off.hit(r.0 + r.2 / 2.0 + 7.0, r.1 + r.3 - 9.0), Hit::Page(1));
     off.wheel(-1.0);
     secs(&mut off, 1.0);
     assert!(!off.shelf_showing());
@@ -259,13 +259,13 @@ fn pressing_the_shelf_button_keeps_the_island_under_the_mouse() {
         secs(&mut ui, 1.5);
         assert_eq!(ui.mode(), Mode::Open);
         let (x, y, w, h) = ui.rect_px();
-        // the words "Shelf >" in the bottom right corner
-        let (bx, by) = (x + w - 60.0, y + h - 10.0);
+        // the round arrow at the right of the two dots
+        let (bx, by) = (x + w / 2.0 + 31.0, y + h - 12.0);
         shot(&mut ui, "page_button_main");
-        assert_eq!(ui.hit(bx, by), Hit::ShelfTray);
+        assert_eq!(ui.hit(bx, by), Hit::PageNext);
         ui.set_cursor(Some((bx, by)));
         ui.mouse_down(bx, by);
-        assert_eq!(ui.mouse_up(bx, by), Hit::ShelfTray);
+        assert_eq!(ui.mouse_up(bx, by), Hit::PageNext);
         ui.shelf_open_now();
         // the mouse stays where it was pressed, as it does for a user
         for _ in 0..180 {
@@ -278,12 +278,12 @@ fn pressing_the_shelf_button_keeps_the_island_under_the_mouse() {
         assert!(bx > x2 && bx < x2 + w2 && by > y2 && by < y2 + h2, "the mouse is still on the island: {bx},{by} in {x2},{y2},{w2},{h2}");
         assert!(h2 >= h - 0.5 && w2 >= w - 0.5, "it did not shrink: {w}x{h} -> {w2}x{h2}");
         shot(&mut ui, "page_button_shelf");
-        // "< Back" at the left
-        let (lx, ly) = (x2 + 60.0, y2 + h2 - 10.0);
-        assert_eq!(ui.hit(lx, ly), Hit::ShelfBack);
+        // the arrow at the left leads back
+        let (lx, ly) = (x2 + w2 / 2.0 - 31.0, y2 + h2 - 12.0);
+        assert_eq!(ui.hit(lx, ly), Hit::PagePrev);
         ui.set_cursor(Some((lx, ly)));
         ui.mouse_down(lx, ly);
-        assert_eq!(ui.mouse_up(lx, ly), Hit::ShelfBack);
+        assert_eq!(ui.mouse_up(lx, ly), Hit::PagePrev);
         ui.shelf_back();
         for _ in 0..120 {
             ui.set_cursor(Some((lx, ly)));

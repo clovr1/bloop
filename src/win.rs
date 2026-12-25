@@ -643,12 +643,15 @@ impl App {
                 self.ui.shelf_clear();
                 self.save_shelf();
             }
-            Hit::ShelfBack => self.ui.shelf_back(),
-            Hit::ShelfTray => {
+            Hit::Page(_) | Hit::PagePrev | Hit::PageNext => {
                 // (a file that is gone is forgotten when the shelf opens)
                 self.ui.shelf_prune();
                 self.save_shelf();
-                self.ui.shelf_open_now();
+                match hit {
+                    Hit::Page(i) => self.ui.go_page(i),
+                    Hit::PagePrev => self.ui.page_step(-1),
+                    _ => self.ui.page_step(1),
+                }
             }
             // a long message unfolds on the first click; the next click (or a short message) opens the app
             Hit::Card(_) if self.ui.card_click() => {}

@@ -256,11 +256,10 @@ const SHELF_CW: f32 = 80.0;
 const SHELF_CH: f32 = 76.0;
 /// the two dots that tell the pages apart: how far from the middle, how far above the bottom edge
 const PAGE_DOT_DX: f32 = 7.0;
-const PAGE_DOT_UP: f32 = 9.0;
-/// the words in the bottom corners that turn the page: height of their hit area, width, and the distance of their text from the side
-const PAGE_BTN_H: f32 = 20.0;
-const PAGE_BTN_W: f32 = 66.0;
-const PAGE_BTN_EDGE: f32 = 30.0;
+const PAGE_DOT_UP: f32 = 12.0;
+/// the round arrows beside the dots: their radius, and the room the pager takes at the bottom of a page
+const PAGE_ARROW_R: f32 = 10.0;
+const PAGER_ROOM: f32 = 10.0;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Hit {
@@ -290,12 +289,14 @@ pub enum Hit {
     HomePin(usize),
     /// the moon in the open player: the sleep timer (off, 15, 30, 60 minutes)
     SleepToggle,
-    /// the shelf: a file (click to open it, drag to take it out), its small x, "Clear", "Back", and the button that leads to it
+    /// the pager at the bottom of the open island: a dot (that page), and the round arrows (one page back / on)
+    Page(usize),
+    PagePrev,
+    PageNext,
+    /// the shelf: a file (click to open it, drag to take it out), its small x and "Clear"
     ShelfItem(usize),
     ShelfRemove(usize),
     ShelfClear,
-    ShelfBack,
-    ShelfTray,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1320,6 +1321,42 @@ impl Ui {
         self.retarget();
     }
 
+    // ---------- the pages of the open island: the first one and the shelf ----------
+
+    /// How many pages there are (the first; and the shelf if it is on).
+    pub fn page_count(&self) -> usize {
+        1 + self.cfg.shelf as usize
+    }
+
+    /// The number of the page that is (being) shown.
+    pub fn page_target(&self) -> usize {
+        self.shelf_view as usize
+    }
+
+    pub fn page_is_shelf(&self, i: usize) -> bool {
+        i == 1 && self.cfg.shelf
+    }
+
+    /// Go to page `i` (the arrows, the dots and the wheel).
+    pub fn go_page(&mut self, i: usize) {
+        if i >= self.page_count() {
+            return;
+        }
+        if self.page_is_shelf(i) {
+            self.shelf_open_now();
+        } else {
+            self.shelf_back();
+        }
+    }
+
+    /// One page on (`1`) or back (`-1`).
+    pub fn page_step(&mut self, d: i32) {
+        let to = self.page_target() as i32 + d;
+        if to >= 0 {
+            self.go_page(to as usize);
+        }
+    }
+
     /// The shelf's file the mouse went down on (to drag it out, or None).
     pub fn pressed_shelf_item(&self) -> Option<usize> {
         match self.down {
@@ -1505,7 +1542,8 @@ impl Ui {
 
     fn home_h(&self) -> f32 {
         let n = self.log.len().min(3);
-        if n > 0 { 66.0 + 44.0 * n as f32 } else { 112.0 }
+        let room = if self.page_count() > 1 { PAGER_ROOM } else { 0.0 };
+        room + if n > 0 { 66.0 + 44.0 * n as f32 } else { 112.0 }
     }
 
     /// Who is using the microphone / camera now (a program's name), or nobody. A use that has just started gets a pill; while it lasts, a
@@ -1838,7 +1876,9 @@ impl Ui {
 
     fn open_height(&self) -> f32 {
         let v = if self.has_vol() { 38.0 } else { 0.0 };
-        v + self.open_height_base()
+        // (room for the pager under the controls; not under the lyrics)
+        let room = if self.lyrics_on { 0.0 } else { PAGER_ROOM };
+        v + room + self.open_height_base()
     }
 
     fn open_height_base(&self) -> f32 {
@@ -1900,9 +1940,9 @@ impl Ui {
         self.lyr_k.go(if self.lyr_view() { 1.0 } else { 0.0 }, self.t, 0.4, 0.0, EASE);
         // the pages slide only while the island is open
         if self.mode() == Mode::Open {
-            self.page_k.go(if self.shelf_view { 1.0 } else { 0.0 }, self.t, 0.38, 0.0, EASE);
+            self.page_k.go(self.page_target() as f32, self.t, 0.38, 0.0, EASE);
         } else {
-            self.page_k.jump(if self.shelf_view { 1.0 } else { 0.0 });
+            self.page_k.jump(self.page_target() as f32);
         }
         if self.mode() == Mode::Open {
             self.open_k.jump(1.0);
@@ -2633,25 +2673,24 @@ impl Ui {
         if self.mode() == Mode::Play {
             return Hit::OpenSource;
         }
-        // (the two dots at the bottom lead to the pages)
-        if self.mode() == Mode::Open && self.cfg.shelf && self.w.x > 340.0 && self.lyr_k.x < 0.5 {
+        // (the pager at the bottom: round arrows and one dot for each page)
+        if self.mode() == Mode::Open && self.page_count() > 1 && self.w.x > 340.0 && self.lyr_k.x < 0.5 {
             let (rx, ry) = (x - r.0, y - r.1 - self.pad.x);
-            // the words in the bottom corners: "Shelf >" on the first page, "< Back" on the shelf
-            if ry > r.3 - self.pad.x - PAGE_BTN_H {
-                if self.page_k.x < 0.5 && rx > r.2 - PAGE_BTN_W - PAGE_BTN_EDGE {
-                    return Hit::ShelfTray;
-                }
-                if self.page_k.x >= 0.5 && rx < PAGE_BTN_W + PAGE_BTN_EDGE {
-                    return Hit::ShelfBack;
-                }
-            }
             let cy = r.3 - self.pad.x - PAGE_DOT_UP;
-            if (ry - cy).abs() <= 9.0 {
-                if (rx - (r.2 / 2.0 - PAGE_DOT_DX)).abs() <= 9.0 {
-                    return Hit::ShelfBack;
+            if (ry - cy).abs() <= PAGE_ARROW_R + 3.0 {
+                let n = self.page_count();
+                let (mid, t) = (r.2 / 2.0, self.page_target());
+                let off = Self::pager_arrow_off(n);
+                if t > 0 && (rx - (mid - off)).abs() <= PAGE_ARROW_R + 4.0 {
+                    return Hit::PagePrev;
                 }
-                if (rx - (r.2 / 2.0 + PAGE_DOT_DX)).abs() <= 9.0 {
-                    return Hit::ShelfTray;
+                if t + 1 < n && (rx - (mid + off)).abs() <= PAGE_ARROW_R + 4.0 {
+                    return Hit::PageNext;
+                }
+                for i in 0..n {
+                    if (rx - (mid + (i as f32 - (n as f32 - 1.0) / 2.0) * 2.0 * PAGE_DOT_DX)).abs() <= PAGE_DOT_DX {
+                        return Hit::Page(i);
+                    }
                 }
             }
         }
@@ -2837,7 +2876,7 @@ impl Ui {
 
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear | Hit::ShelfBack | Hit::ShelfTray)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
@@ -2855,12 +2894,8 @@ impl Ui {
     /// Mouse wheel over the lyrics: scroll by hand (the lyrics stop following the song for a few seconds).
     pub fn wheel(&mut self, notches: f32) {
         // (the open island has two pages: the wheel turns from one to the other; the lyrics keep the wheel for scrolling)
-        if self.mode() == Mode::Open && self.cfg.shelf && !self.lyr_view() && notches != 0.0 {
-            if notches < 0.0 && !self.shelf_view {
-                self.shelf_open_now();
-            } else if notches > 0.0 && self.shelf_view {
-                self.shelf_back();
-            }
+        if self.mode() == Mode::Open && self.page_count() > 1 && !self.lyr_view() && notches != 0.0 {
+            self.page_step(if notches < 0.0 { 1 } else { -1 });
             return;
         }
         if !self.lyr_view() || self.lyr_status != LyrStatus::Ready || !self.lyr_synced {
@@ -3163,26 +3198,30 @@ impl Ui {
     /// The island's two pages slide: the main page (player or home view) goes out to the left while the shelf comes in from the right.
     fn draw_paged(&mut self, x0: f32, ytop: f32, w: f32, h_full: f32, y0: f32, h: f32) {
         let s = self.scale;
-        let pk = clamp01(self.page_k.x);
+        let pos = self.page_k.x.max(0.0);
+        let pk = clamp01(pos);
         if pk < 0.999 {
-            // (the main page is drawn on a picture of its own, and put on the island shifted and fading)
+            // (the main page is drawn on a picture of its own, and put on the island shifted; a little dimmer while it is away from the middle,
+            // and by a fraction of a pixel, like the shelf, so the words do not stutter)
             if let Some(mut tmp) = Pixmap::new(self.pm.width(), self.pm.height()) {
                 std::mem::swap(&mut self.pm, &mut tmp);
                 self.draw_content(x0, ytop, w, h_full, y0, h);
                 std::mem::swap(&mut self.pm, &mut tmp);
-                let paint = PixmapPaint { opacity: clamp01(1.0 - pk * 1.15), ..PixmapPaint::default() };
-                self.pm.draw_pixmap((-(pk * w * s)).round() as i32, 0, tmp.as_ref(), &paint, Transform::identity(), None);
+                let paint = PixmapPaint { opacity: clamp01(1.0 - pk * 0.5), quality: tiny_skia::FilterQuality::Bilinear, ..PixmapPaint::default() };
+                self.pm.draw_pixmap(0, 0, tmp.as_ref(), &paint, Transform::from_translate(-(pk * w * s), 0.0), None);
             }
         }
-        if pk > 0.001 {
-            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01(pk * 1.15 - 0.15);
-            self.draw_shelf(x0 + (1.0 - pk) * w, y0, w, h, a);
+        // the shelf stands to the right of the first page; it shows while it is near
+        let d = (1.0 - pos).abs();
+        if d < 1.0 {
+            let a = smooth((w - 330.0) / 40.0) * smooth((h - 60.0) / 36.0) * clamp01(1.0 - d * 0.5);
+            self.draw_shelf(x0 + (1.0 - pos) * w, y0, w, h, a);
         }
     }
 
     /// Two small dots at the bottom of the open island: which page it is on (a press on one goes there).
     fn draw_page_dots(&mut self, x0: f32, y0: f32, w: f32, h: f32) {
-        if self.mode() != Mode::Open || !self.cfg.shelf || w < 340.0 {
+        if self.mode() != Mode::Open || self.page_count() < 2 || w < 340.0 {
             return;
         }
         let s = self.scale;
@@ -3190,30 +3229,53 @@ impl Ui {
         if a <= 0.01 {
             return;
         }
-        let pk = clamp01(self.page_k.x);
+        let pos = self.page_k.x.max(0.0);
+        let n = self.page_count();
         let cy = y0 + h - PAGE_DOT_UP;
         let hover = self.cursor.map(|(cx, cy)| self.hit(cx, cy));
-        for (i, dx) in [-PAGE_DOT_DX, PAGE_DOT_DX].into_iter().enumerate() {
-            let on = if i == 0 { 1.0 - pk } else { pk };
-            let hot = matches!((i, &hover), (0, Some(Hit::ShelfBack)) | (1, Some(Hit::ShelfTray)));
+        let mid = x0 + w / 2.0;
+        for i in 0..n {
+            let on = clamp01(1.0 - (pos - i as f32).abs());
+            let hot = matches!(&hover, Some(Hit::Page(j)) if *j == i);
             let r = 2.6 + 0.6 * on + if hot { 0.8 } else { 0.0 };
             let al = a * (0.38 + 0.62 * on);
-            gfx::fill_rrect(&mut self.pm, (x0 + w / 2.0 + dx - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], WHITE, al);
+            let dx = (i as f32 - (n as f32 - 1.0) / 2.0) * 2.0 * PAGE_DOT_DX;
+            gfx::fill_rrect(&mut self.pm, (mid + dx - r) * s, (cy - r) * s, 2.0 * r * s, 2.0 * r * s, [r * s; 4], WHITE, al);
         }
-        // and the words: "Shelf >" at the right of the first page, "< Back" at the left of the shelf
-        let base = (cy + 4.2) * s;
-        for (text, left, k) in [("Shelf \u{203a}", false, 1.0 - pk), ("\u{2039} Back", true, pk)] {
-            let al = a * clamp01(k * 1.4 - 0.4);
+        // the round arrows (one page back at the left, one on at the right); they fade away on the first and the last page
+        let off = Self::pager_arrow_off(n);
+        for (dir, k) in [(-1.0f32, clamp01(pos * 2.0)), (1.0, clamp01((n as f32 - 1.0 - pos) * 2.0))] {
+            let al = a * k;
             if al <= 0.01 {
                 continue;
             }
-            let hot = matches!((left, &hover), (true, Some(Hit::ShelfBack)) | (false, Some(Hit::ShelfTray)));
-            let tw = self.fonts.measure(Weight::Semibold, text, 12.0 * s);
-            let tx = if left { (x0 + PAGE_BTN_EDGE) * s } else { (x0 + w - PAGE_BTN_EDGE) * s - tw };
-            self.fonts.draw(&mut self.pm, Weight::Semibold, text, tx, base, 12.0 * s, if hot { WHITE } else { [142, 142, 147] }, al);
+            let hot = matches!((dir < 0.0, &hover), (true, Some(Hit::PagePrev)) | (false, Some(Hit::PageNext)));
+            let cx = mid + dir * off;
+            gfx::fill_rrect(&mut self.pm, (cx - PAGE_ARROW_R) * s, (cy - PAGE_ARROW_R) * s, 2.0 * PAGE_ARROW_R * s, 2.0 * PAGE_ARROW_R * s, [PAGE_ARROW_R * s; 4], self.surf[if hot { 1 } else { 0 }], al);
+            self.draw_chevron(cx + dir * 0.6, cy, dir, 7.5, if hot { WHITE } else { [174, 174, 178] }, al);
         }
     }
 
+    /// How far the round arrows stand from the middle (the dots are between them).
+    fn pager_arrow_off(n: usize) -> f32 {
+        (n as f32 - 1.0) * PAGE_DOT_DX + PAGE_ARROW_R + 14.0
+    }
+
+    /// A small arrow head, pointing right (`dir` 1) or left (-1).
+    fn draw_chevron(&mut self, cx: f32, cy: f32, dir: f32, size: f32, rgb: [u8; 3], a: f32) {
+        let s = self.scale;
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to((cx - dir * size * 0.28) * s, (cy - size * 0.5) * s);
+        pb.line_to((cx + dir * size * 0.28) * s, cy * s);
+        pb.line_to((cx - dir * size * 0.28) * s, (cy + size * 0.5) * s);
+        if let Some(path) = pb.finish() {
+            let mut p = tiny_skia::Paint::default();
+            p.set_color_rgba8(rgb[0], rgb[1], rgb[2], (a.clamp(0.0, 1.0) * 255.0) as u8);
+            p.anti_alias = true;
+            let st = tiny_skia::Stroke { width: 1.9 * s, line_cap: tiny_skia::LineCap::Round, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
+            self.pm.stroke_path(&path, &p, &st, Transform::identity(), None);
+        }
+    }
 
     /// A small battery and its percentage, ending at `right` (pixels), on the baseline `base`.
     fn draw_battery_chip(&mut self, right: f32, base: f32, level: i32, a: f32) {
@@ -3777,6 +3839,7 @@ impl Ui {
                 self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x0 + 38.0) * s - tw / 2.0, (cy + 15.0) * s, 10.5 * s, col, ac);
             }
         }
+
 
         // the volume of the music: a speaker, and a slider like the progress bar
         if let Some((vx, vy, vw)) = lay.vol {
