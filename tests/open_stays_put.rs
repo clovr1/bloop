@@ -54,3 +54,28 @@ fn a_player_opened_under_a_maximized_window_stays_attached_when_it_is_restored()
     let (_, y1, w1, _) = ui.rect_px();
     assert!((w1 - w0).abs() < 0.5 && y1 < 1.0, "unchanged ({w1}, {y1})");
 }
+
+/// A player hanging from the top edge has a strip above its content; the glow in the cover's colour must cover it too, or it shows as a line.
+#[test]
+fn the_top_strip_of_a_hanging_player_has_no_edge() {
+    use island::ui::ArtData;
+    let mut ui = Ui::new(1.0);
+    let mut s = Settings::default();
+    s.theme = 5;
+    ui.set_settings(&s);
+    let rgba: Vec<u8> = (0..64 * 64 * 4).map(|i| if i % 4 == 3 { 255 } else if i % 4 == 0 { 210 } else { 20 }).collect();
+    ui.set_art(Some(ArtData { w: 64, h: 64, rgba }));
+    ui.set_env(Env { maximized: true, ..Env::default() });
+    ui.set_media(MediaInfo { active: true, title: "A".into(), artist: "B".into(), playing: true, pos: 5.0, dur: 200.0 });
+    run(&mut ui, 3.0);
+    ui.set_cursor(Some((235.0, 5.0)));
+    run(&mut ui, 3.0);
+    assert_eq!(ui.mode(), Mode::Open);
+    let pm = ui.render().clone();
+    let at = |y: u32| pm.pixel(150, y).unwrap();
+    for y in 2..22 {
+        let (a, b) = (at(y), at(y + 1));
+        let d = (a.red() as i32 - b.red() as i32).abs();
+        assert!(d <= 3, "an edge at row {y}: {} -> {}", a.red(), b.red());
+    }
+}

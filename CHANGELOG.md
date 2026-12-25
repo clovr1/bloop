@@ -52,6 +52,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - The moving gradient of the island's looks is painted about 40% cheaper, and the settings window no longer redraws everything 30 times a second just because the island on its stage moves (only the stage); its opening is a plain fade with the cards sliding in, not a scaling of the whole window (which cost ~60 ms a frame).
 - The look *Cover* now shows the cover itself, blurred and turning slowly (two copies at different sizes), not only three colours taken from it.
 - Lyrics whose timing runs on past the end of the song that plays (a longer album version uploaded with the wrong length) are no longer used as synced lyrics: they would be late all song. "Show" in Notifications works every time you press it, and the small bubble stays as long as a card does (it was 7 seconds).
+- The look *Cover* moves more visibly again (about twice as much as in its last version, with a test), and the strip above a player that hangs from the top edge no longer shows as a darker line.
 - The look *Cover* is blurred smoothly (it showed blocky shapes with a bright red cover) and keeps bright colours deeper.
 - The look *Cover* keeps white and grey covers dark (they made the island a muddy grey) and gives coloured covers fuller colour.
 - An open player keeps the shape it was opened in (floating or hanging from the top edge) when another window is maximized or restored; it follows the window again when it closes.

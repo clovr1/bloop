@@ -28,10 +28,10 @@ pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
     let (w, h) = (pm.width() as f32, pm.height() as f32);
     let cs = small.width() as f32;
     // (the picture is stretched over a wide island afterwards, so a "circle" here is an ellipse there: sizes are in texture pixels)
-    let layers = [(1.5f32, 0.12f32, 0.17f32, 0.23f32, 0.0f32, 0.92f32), (2.3, -0.09, 0.13, 0.19, 2.4, 0.55)];
+    let layers = [(1.5f32, 0.26f32, 0.31f32, 0.41f32, 0.0f32, 0.95f32), (2.2, -0.2, 0.23, 0.33, 2.4, 0.65)];
     for (side_k, spin, fx, fy, ph, op) in layers {
         let side = h * side_k;
-        let (cx, cy) = (w * (0.5 + 0.3 * (t * fx + ph).sin()), h * (0.5 + 0.28 * (t * fy + ph * 1.3).cos()));
+        let (cx, cy) = (w * (0.5 + 0.38 * (t * fx + ph).sin()), h * (0.5 + 0.34 * (t * fy + ph * 1.3).cos()));
         let k = side / cs;
         let ang = (t * spin + ph).to_degrees();
         let ts = Transform::from_translate(cx, cy).pre_rotate(ang).pre_scale(k, k).pre_translate(-cs / 2.0, -cs / 2.0);
@@ -41,7 +41,7 @@ pub fn render_cover(pm: &mut Pixmap, small: &Pixmap, a: f32, t: f32) {
     // Blur it all: the cover is only a few pixels, and its edges would show as blocks once the picture is stretched over the island.
     let (iw, ih) = (pm.width() as usize, pm.height() as usize);
     for _ in 0..2 {
-        box_blur(pm.data_mut(), iw, ih, 5);
+        box_blur(pm.data_mut(), iw, ih, 2);
     }
     // A white cover would make the island a pale grey and a grey one a muddy one, and a bright red one a loud red: the picture is brought to
     // a depth that white words and buttons read well on. Grey and white parts go nearly black (a grey island looks like dirty plastic), the
@@ -133,5 +133,44 @@ mod tests {
         // the picture is not the same everywhere
         let (x, y) = (a.pixel(2, 2).unwrap(), a.pixel(TEX_W - 3, TEX_H - 3).unwrap());
         assert_ne!((x.red(), x.green(), x.blue()), (y.red(), y.green(), y.blue()));
+    }
+
+    /// A picture of the island's look "Cover" must visibly move: within a few seconds a good part of it has another colour.
+    fn cover8() -> Pixmap {
+        let mut c = Pixmap::new(8, 8).unwrap();
+        for y in 0..8usize {
+            for x in 0..8usize {
+                let o = (y * 8 + x) * 4;
+                let d = c.data_mut();
+                // a red cover with a dark figure, and a warm patch low on the left
+                let (r, g, b) = if (3..5).contains(&x) && (2..7).contains(&y) { (40, 6, 6) } else if x < 3 && y > 4 { (230, 120, 20) } else { (200, 20, 20) };
+                d[o] = r;
+                d[o + 1] = g;
+                d[o + 2] = b;
+                d[o + 3] = 255;
+            }
+        }
+        c
+    }
+
+    #[test]
+    fn the_cover_look_moves_visibly() {
+        let pal = [[66.0, 5.0, 5.0], [50.0, 20.0, 5.0], [40.0, 5.0, 20.0]];
+        let cover = cover8();
+        let draw = |t: f32| {
+            let mut pm = Pixmap::new(TEX_W, TEX_H).unwrap();
+            render(&mut pm, &pal, t);
+            render_cover(&mut pm, &cover, 1.0, t);
+            pm
+        };
+        let (a, b) = (draw(10.0), draw(13.0));
+        let n = (TEX_W * TEX_H) as f32;
+        let diff: f32 = a.data().chunks_exact(4).zip(b.data().chunks_exact(4)).map(|(p, q)| (0..3).map(|c| (p[c] as f32 - q[c] as f32).abs()).sum::<f32>() / 3.0).sum::<f32>() / n;
+        // (and the picture is not flat: the colours of the cover are in it)
+        let lums: Vec<f32> = a.data().chunks_exact(4).map(|p| p[0] as f32 * 0.3 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11).collect();
+        let (lo, hi) = lums.iter().fold((f32::MAX, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+        println!("movement in 3 s: {diff:.1} levels, spread of brightness {:.0}..{:.0}", lo, hi);
+        assert!(diff > 9.0, "the picture hardly moves: {diff}");
+        assert!(hi - lo > 25.0, "the picture is nearly flat: {lo}..{hi}");
     }
 }

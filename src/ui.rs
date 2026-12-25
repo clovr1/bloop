@@ -2554,7 +2554,8 @@ impl Ui {
                 lerp(lerp(16.0, 28.0, ts), lerp(64.0, 42.0, k), p_open),
                 lerp(lerp(5.0, 9.0, ts), lerp(16.0, 11.0, k), p_open),
             );
-            // the open player glows softly in the colour of the cover, from behind it, and the glow drifts a little
+            // the open player glows softly in the colour of the cover, from behind it, and the glow drifts a little (over the whole body, also
+            // the strip at the top that a player hanging from the screen's edge has above its content: else that strip shows as a darker line)
             if p_open > 0.02 && self.accent != [255, 255, 255] {
                 let g = p_open * (1.0 - self.lyr_k.x) * self.content.x;
                 let drift = (self.t * 0.7).sin();
@@ -2564,7 +2565,7 @@ impl Ui {
                 if let Some(sh) = tiny_skia::RadialGradient::new(tiny_skia::Point::from_xy(gx, gy), tiny_skia::Point::from_xy(gx, gy), 230.0 * s, stops, tiny_skia::SpreadMode::Pad, Transform::identity()) {
                     let mut paint = tiny_skia::Paint::default();
                     paint.shader = sh;
-                    if let Some(r) = tiny_skia::Rect::from_xywh((x0 * s).floor(), (y0 * s).floor(), (w * s).ceil(), (h * s).ceil()) {
+                    if let Some(r) = tiny_skia::Rect::from_xywh((x0 * s).floor(), ((y0 - self.pad.x) * s).floor(), (w * s).ceil(), ((h + self.pad.x) * s).ceil()) {
                         self.pm.fill_rect(r, &paint, Transform::identity(), None);
                     }
                 }
