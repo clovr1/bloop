@@ -1138,6 +1138,20 @@ fn on_settings_action(a: Action) {
         Action::Test => {
             with_app(|a| a.test_notification());
         }
+        Action::Timer(focus, brk) => {
+            with_app(|a| {
+                a.ui.start_timer(focus as f32 * 60.0, if brk > 0 { "Focus" } else { "Timer" }, if brk > 0 { Some((brk as f32 * 60.0, "Break")) } else { None });
+                a.present();
+                a.kick();
+            });
+        }
+        Action::TimerStop => {
+            with_app(|a| {
+                a.ui.stop_timer();
+                a.present();
+                a.kick();
+            });
+        }
         Action::Quit => unsafe {
             let h = MAIN_HWND.load(Ordering::Relaxed);
             let _ = DestroyWindow(HWND(h as *mut _));

@@ -60,6 +60,9 @@ pub enum Action {
     Test,
     Quit,
     InstallFile,
+    /// start a timer (focus minutes, break minutes) / stop it
+    Timer(u32, u32),
+    TimerStop,
 }
 
 /// Where the window reports its changes to (set once by the main window).
@@ -281,6 +284,8 @@ fn handle_act(act: Act) {
         Act::Test => emit(Action::Test),
         Act::Quit => emit(Action::Quit),
         Act::InstallFile => emit(Action::InstallFile),
+        Act::Timer(f, b) => emit(Action::Timer(f, b)),
+        Act::TimerStop => emit(Action::TimerStop),
     }
 }
 
