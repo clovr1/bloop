@@ -2813,6 +2813,12 @@ impl Ui {
         Hit::Pill
     }
 
+    /// A click with the middle button (the wheel) here: play or pause the music, without opening the player. Only over the island
+    /// itself, while a song is on, and not while a card or the shelf is up.
+    pub fn wants_middle_toggle(&self, px: f32, py: f32) -> bool {
+        self.media.active && self.card.is_none() && !self.shelf_view && self.hit(px, py) != Hit::None
+    }
+
     pub fn is_playing(&self) -> bool {
         self.media.playing
     }

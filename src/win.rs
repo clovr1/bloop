@@ -622,6 +622,14 @@ impl App {
         }
     }
 
+    /// Play or pause the music (the button, or a click with the middle button).
+    fn toggle_play(&mut self) {
+        media::command(&self.shared, Cmd::Toggle);
+        self.ui.toggle_playing_locally();
+        let now_playing = self.ui.is_playing();
+        self.ui.play_sound(if now_playing { crate::ui::Sound::Play } else { crate::ui::Sound::Pause });
+    }
+
     /// The mouse went up: the click happens now (if it is still on what it went down on).
     fn on_up(&mut self, x: f32, y: f32) {
         unsafe {
@@ -682,12 +690,7 @@ impl App {
             }
 
             Hit::LyricLine(t) => media::command(&self.shared, Cmd::Seek(t as f64)),
-            Hit::PlayPause => {
-                media::command(&self.shared, Cmd::Toggle);
-                self.ui.toggle_playing_locally();
-                let now_playing = self.ui.is_playing();
-                self.ui.play_sound(if now_playing { crate::ui::Sound::Play } else { crate::ui::Sound::Pause });
-            }
+            Hit::PlayPause => self.toggle_play(),
             Hit::Prev => {
                 media::command(&self.shared, Cmd::Prev);
                 self.ui.play_sound(crate::ui::Sound::Skip);
@@ -1310,6 +1313,17 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_LBUTTONUP => {
                 let (x, y) = xy(lp);
                 with_app(|a| a.on_up(x, y));
+                return LRESULT(0);
+            }
+            WM_MBUTTONUP => {
+                let (x, y) = xy(lp);
+                with_app(|a| {
+                    if a.ui.wants_middle_toggle(x, y) {
+                        a.toggle_play();
+                        a.present();
+                        a.kick();
+                    }
+                });
                 return LRESULT(0);
             }
             WM_MOUSEWHEEL => {

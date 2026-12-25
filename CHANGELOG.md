@@ -61,6 +61,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Mouse wheel over the player's volume slider changes the volume (5 % a notch). Elsewhere the wheel still turns the page.
 - A "Fully Charged" pill when a plugged-in laptop reaches 100 % (once; again only after it went below 95 % or was unplugged). It follows the status pills switch.
 - Click the time at the right end of the progress bar to switch it between the time that is left (-2:01) and the length of the song (3:20).
+- A click with the middle button (the wheel) on the island plays or pauses the music, without opening the player.
 - A sleep timer: a moon at the left end of the player's controls. A press sets 15, then 30, then 60 minutes, then off; the minutes left show under the moon and, with the player closed, beside the equalizer in the pill. When it runs out the music is paused and a pill says "Sleep timer - Music stopped" (also with the status pills off). A timer is forgotten when the music goes away, and when Bloop restarts.
 - Pinned messages: in the home list a small pin at the right end of a row keeps that message at the top (three at most). "Clear" leaves pinned ones, and a click opens the app without taking the message off the list. (The list itself is not kept when Bloop restarts.)
 - The shelf shows a small picture for image files (png, jpg, gif, webp, bmp; bigger than 40 MB are skipped), made in the background.
