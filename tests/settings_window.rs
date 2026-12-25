@@ -57,6 +57,7 @@ fn every_setting_can_be_found_and_pressed() {
         (1, Id::Lyrics),
         (1, Id::LyrAnim(1)),
         (1, Id::PlayerVolume),
+        (1, Id::RealEq),
         (1, Id::Eq),
         (2, Id::Notif),
         (2, Id::Bubble),

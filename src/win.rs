@@ -305,6 +305,11 @@ impl App {
             self.ui.set_look(None);
         }
         let was_quiet = matches!(self.timer, Need::Idle | Need::Doze);
+        // the equalizer follows the sound that plays (the listening thread works only while it is wanted)
+        let want_eq = self.settings.real_eq && self.ui.is_playing();
+        self.shared.eq_wanted.store(want_eq, Ordering::Relaxed);
+        let live = if want_eq { self.shared.eq.lock().ok().and_then(|g| *g).and_then(|(l, at)| (at.elapsed().as_millis() < 500).then_some(l)) } else { None };
+        self.ui.set_eq_levels(live);
         let need = self.ui.tick(dt);
         // while only the face is awake the island is looked at often but drawn only when something moves
         if !(was_quiet && matches!(need, Need::Idle | Need::Doze)) {
@@ -1374,6 +1379,7 @@ pub fn run() {
         media::start(hwnd.0 as isize, shared.clone());
         notify::start(hwnd.0 as isize, shared.clone());
         crate::watch::start(hwnd.0 as isize, shared.clone());
+        crate::loopback::start(shared.clone());
         sys::start(hwnd.0 as isize, shared);
         let _ = windows::Win32::System::DataExchange::AddClipboardFormatListener(hwnd);
         SetTimer(hwnd, TIMER_ENV, 1000, None);

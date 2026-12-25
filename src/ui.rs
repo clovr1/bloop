@@ -371,6 +371,9 @@ pub struct Ui {
     lyr_manual_until: f32,
     /// how much this song's words are moved (seconds, + = earlier), by the song's name, as set with the small buttons of the lyrics view
     lyr_song_off: HashMap<String, f32>,
+    /// the bar heights of the sound that plays (from the sound card), and when they last came
+    eq_live: Option<[f32; 7]>,
+    eq_live_at: f32,
     lyr_nudge_at: f32,
     lyr_offsets_dirty: bool,
     // ----- touch feedback (all of it as in the Electron version) -----
@@ -613,6 +616,8 @@ impl Ui {
             was_open: false,
             lyr_manual_until: 0.0,
             lyr_song_off: HashMap::new(),
+            eq_live: None,
+            eq_live_at: -100.0,
             lyr_nudge_at: -100.0,
             lyr_offsets_dirty: false,
             press_pill: Tween::new(0.0),
@@ -1058,6 +1063,14 @@ impl Ui {
     /// Is the volume slider part of the open player?
     fn has_vol(&self) -> bool {
         self.cfg.player_volume && !self.lyrics_on
+    }
+
+    /// The bar heights of the sound that is playing now (None: not known: the bars dance by themselves).
+    pub fn set_eq_levels(&mut self, levels: Option<[f32; 7]>) {
+        self.eq_live = levels;
+        if levels.is_some() {
+            self.eq_live_at = self.t_real;
+        }
     }
 
     /// The volume Windows reports (ignored while the slider is being dragged).
@@ -2879,10 +2892,19 @@ impl Ui {
             return;
         }
         let s = self.scale;
+        let live = if self.cfg.real_eq && self.t_real - self.eq_live_at < 0.6 { self.eq_live } else { None };
         for i in 0..n {
             let speed = [5.2, 7.4, 4.1, 6.3, 5.7, 8.1, 4.6][i % 7];
             let phase = [0.0, 1.7, 0.6, 2.4, 3.1, 0.9, 2.0][i % 7];
-            let level = if playing { 0.22 + 0.78 * (0.5 + 0.5 * (self.t_real * speed + phase).sin()) } else { 0.22 };
+            let level = match live {
+                // the sound itself: seven bands; the small equalizer has four bars, each the louder of two bands
+                Some(l) if playing => {
+                    let v = if n >= 7 { l[i % 7] } else { [l[0].max(l[1]), l[2].max(l[3]), l[4].max(l[5]), l[6]][i % 4] };
+                    0.16 + 0.84 * v
+                }
+                _ if playing => 0.22 + 0.78 * (0.5 + 0.5 * (self.t_real * speed + phase).sin()),
+                _ => 0.22,
+            };
             let bh = (height * level).max(2.5);
             // the 7-bar equalizer fades from the accent (first bar) to the second accent (last bar); the small one is a single colour
             let accent = if n >= 7 {

@@ -82,6 +82,7 @@ pub enum Id {
     Sounds,
     Volume,
     PlayerVolume,
+    RealEq,
     LyrAnim(u8),
     /// one of the island's looks (an index into `LOOKS`)
     Look(u8),
@@ -112,7 +113,7 @@ pub enum Act {
 /// The groups of a page: a heading and what is under it. (A page without groups is one card.)
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
-        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq])],
+        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0)]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
@@ -535,6 +536,7 @@ impl Panel {
             Id::LyrAnim(_) if s.lyrics_button => self.demo_lyrics_pill(11.0),
             Id::Lyrics if s.lyrics_button => self.demo_lyrics_pill(8.0),
             Id::PlayerVolume if s.player_volume => self.demo_open(3.0, false),
+            Id::RealEq if s.real_eq => self.demo_open(3.0, false),
             _ => {}
         }
     }
@@ -593,6 +595,7 @@ impl Panel {
                 Row::LyrAnims(s.lyrics_anim),
                 Row::Toggle(Id::PlayerVolume, "Volume slider in the player", "Change the volume of the music right from the open player", s.player_volume),
                 Row::Toggle(Id::Eq, "Equalizer in the cover's colour", "Otherwise the equalizer is white", s.accent_eq),
+                Row::Toggle(Id::RealEq, "Equalizer follows the sound", "The bars move with what you hear. Only levels are measured: nothing is recorded or sent. Otherwise they dance by themselves", s.real_eq),
             ],
             2 => vec![
                 Row::Toggle(Id::Notif, "Show notifications in the island", "Messages from your apps appear at the top of the screen", s.notifications),
@@ -1915,6 +1918,7 @@ impl Panel {
             Id::HidePopups => s.hide_windows_popups = !s.hide_windows_popups,
             Id::Sounds => s.sounds = !s.sounds,
             Id::PlayerVolume => s.player_volume = !s.player_volume,
+            Id::RealEq => s.real_eq = !s.real_eq,
             Id::DndQuiet => s.dnd_quiet = !s.dnd_quiet,
             Id::LyrAnim(n) => {
                 if s.lyrics_anim == n {

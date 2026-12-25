@@ -35,6 +35,10 @@ pub struct Shared {
     pub notifs: Mutex<Vec<crate::ui::NotifData>>,
     /// system changes (Wi-Fi, battery, Do Not Disturb ...) waiting for the window
     pub sys: Mutex<Vec<crate::sys::SysMsg>>,
+    /// the equalizer: the seven bar heights of the sound that plays (see `loopback`) and when they were measured
+    pub eq: Mutex<Option<([f32; 7], std::time::Instant)>>,
+    /// should the sound be listened to (music is playing and the setting is on)
+    pub eq_wanted: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone, Copy)]
