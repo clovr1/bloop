@@ -52,8 +52,6 @@ fn every_setting_can_be_found_and_pressed() {
     // each page's controls are reachable (scrolled into view when needed)
     let ids = [
         (0u8, Id::Autostart),
-        (0, Id::TimerStart(2)),
-        (0, Id::TimerStop),
         (1, Id::Pill),
         (1, Id::PlayerFront),
         (1, Id::Lyrics),

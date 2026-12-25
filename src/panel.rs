@@ -85,9 +85,6 @@ pub enum Id {
     VolumePill,
     RealEq,
     LyrAnim(u8),
-    /// start the n-th timer of `TIMERS`
-    TimerStart(u8),
-    TimerStop,
     /// the rule of the n-th program in the list of the Alerts page (see `apps`)
     AppRule(u8),
     /// one of the island's looks (an index into `LOOKS`)
@@ -114,9 +111,6 @@ pub enum Act {
     Test,
     Quit,
     InstallFile,
-    /// start a timer: minutes of focus, minutes of break after it (0: none)
-    Timer(u32, u32),
-    TimerStop,
 }
 
 /// The groups of a page: a heading and what is under it. (A page without groups is one card.)
@@ -126,18 +120,9 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill]), ("Privacy", &[Id::PrivacyDots, Id::DndQuiet]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Games", &[Id::FsHide, Id::GameCalm])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0)]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
-        0 => &[("Start", &[Id::Autostart, Id::Reset, Id::Quit]), ("Focus timer", &[Id::TimerStart(0), Id::TimerStop])],
         _ => &[],
     }
 }
-
-/// The timers one press starts: (title, what it says, minutes, break minutes).
-const TIMERS: [(&str, &str, u32, u32); 4] = [
-    ("5 minutes", "A short one", 5, 0),
-    ("15 minutes", "A quarter of an hour", 15, 0),
-    ("Pomodoro: 25 + 5 minutes", "25 minutes of focus, then a break of 5 minutes (it starts by itself)", 25, 5),
-    ("50 minutes", "A long stretch of work", 50, 0),
-];
 
 fn same_kind(a: Id, b: Id) -> bool {
     std::mem::discriminant(&a) == std::mem::discriminant(&b)
@@ -644,13 +629,7 @@ impl Panel {
                 Row::Toggle(Id::Autostart, "Start with Windows", "Open the island automatically when you sign in (applied when you press Save)", self.autostart),
                 Row::Button(Id::Reset, "Reset all settings".into(), "Put every setting back to how it was at the start (press Save to apply)".into(), "Reset".into(), 0),
                 Row::Button(Id::Quit, "Quit Bloop".into(), "Close the island completely".into(), "Quit".into(), 2),
-            ]
-            .into_iter()
-            .chain(TIMERS.iter().enumerate().map(|(i, t)| {
-                Row::Button(Id::TimerStart(i as u8), t.0.into(), format!("{}. The time counts down in the pill at the top, and a message tells you when it is over.", t.1), "Start".into(), if t.3 > 0 { 1 } else { 0 })
-            }))
-            .chain(std::iter::once(Row::Button(Id::TimerStop, "Stop the timer".into(), "Stop the one that is running".into(), "Stop".into(), 2)))
-            .collect(),
+            ],
             1 => vec![
                 Row::Toggle(Id::Pill, "Small pill while music plays", "Show the cover and equalizer at the top while a song plays", s.show_music_pill),
                 Row::Toggle(Id::PlayerFront, "Hide it while the music app is in front", "No need for the pill when the player's own window is open", s.hide_when_player_front),
@@ -2105,15 +2084,6 @@ impl Panel {
                 return None;
             }
             Id::Test => return Some(Act::Test),
-            Id::TimerStart(i) => {
-                let (_, _, focus, brk) = TIMERS[(i as usize).min(TIMERS.len() - 1)];
-                self.preview.start_timer(focus as f32 * 60.0, if brk > 0 { "Focus" } else { "Timer" }, if brk > 0 { Some((brk as f32 * 60.0, "Break")) } else { None });
-                return Some(Act::Timer(focus, brk));
-            }
-            Id::TimerStop => {
-                self.preview.stop_timer();
-                return Some(Act::TimerStop);
-            }
             Id::CheckNow => return Some(if self.ready { Act::Install } else { Act::CheckNow }),
             Id::Reset => {
                 // back to the defaults in the draft (applied when "Save" is pressed)

@@ -138,7 +138,7 @@ pub fn status_sound_code(st: &StatusData) -> u8 {
         StatusData::Battery { low: true, .. } => 18,
         StatusData::Battery { charging: true, .. } => 16,
         StatusData::Battery { .. } => 17,
-        StatusData::Volume { .. } | StatusData::Timer { .. } => 0, // (Volume: no sound, it would play at every step; Timer: has its own)
+        StatusData::Volume { .. } => 0, // (no sound: it would play at every step)
     }
 }
 
@@ -159,16 +159,6 @@ pub enum StatusData {
     Download { name: String, bytes: u64, done: bool },
     /// the main volume changed (0..100), or it was muted
     Volume { level: i32, muted: bool },
-    /// the timer ran out: what it was and what comes next ("" for nothing)
-    Timer { title: String, note: String },
-}
-
-/// A running timer: when it began, how long it is, its name, and what follows it (a break after the focus time).
-struct TimerRun {
-    start: Instant,
-    total: f32,
-    label: String,
-    then: Option<(f32, String)>,
 }
 
 #[derive(Clone)]
@@ -389,8 +379,6 @@ pub struct Ui {
     /// the programs that have sent a notification (for the list of rules in Settings), and whether it changed since it was last kept
     seen_apps: Vec<String>,
     seen_dirty: bool,
-    /// the focus timer that counts down in the pill
-    timer: Option<TimerRun>,
     /// the bar heights of the sound that plays (from the sound card), and when they last came
     eq_live: Option<[f32; 7]>,
     eq_live_at: f32,
@@ -638,7 +626,6 @@ impl Ui {
             lyr_song_off: HashMap::new(),
             seen_apps: Vec::new(),
             seen_dirty: false,
-            timer: None,
             eq_live: None,
             eq_live_at: -100.0,
             lyr_nudge_at: -100.0,
@@ -1223,44 +1210,9 @@ impl Ui {
         }
     }
 
-    /// Start a timer of `secs` seconds (what it is called is shown when it ends); `then`: another one that follows at once (a break).
-    pub fn start_timer(&mut self, secs: f32, label: &str, then: Option<(f32, &str)>) {
-        self.timer = Some(TimerRun { start: Instant::now(), total: secs.clamp(1.0, 12.0 * 3600.0), label: label.to_string(), then: then.map(|(s, l)| (s.clamp(1.0, 12.0 * 3600.0), l.to_string())) });
-        self.retarget();
-    }
-
-    pub fn stop_timer(&mut self) {
-        self.timer = None;
-        self.retarget();
-    }
-
-    /// Seconds left of the running timer.
-    pub fn timer_left(&self) -> Option<f32> {
-        self.timer.as_ref().map(|t| (t.total - t.start.elapsed().as_secs_f32()).max(0.0))
-    }
-
-    /// The timer ran out: say so (always, also with the status pills switched off) and go on with what follows.
-    fn timer_tick(&mut self) {
-        if self.timer_left() != Some(0.0) {
-            return;
-        }
-        let Some(t) = self.timer.take() else { return };
-        let mins = |s: f32| format!("{} min", (s / 60.0).round().max(1.0) as i32);
-        let (title, note) = match &t.then {
-            Some((s, l)) => (format!("{} is over", t.label), format!("{}: {}", l, mins(*s))),
-            None => (format!("{} is over", t.label), mins(t.total)),
-        };
-        if let Some((s, l)) = t.then {
-            self.timer = Some(TimerRun { start: Instant::now(), total: s, label: l, then: None });
-        }
-        self.push_status(StatusData::Timer { title, note });
-        self.sound(Sound::Notify);
-    }
-
     /// A system change (Wi-Fi, battery ...): the slim status pill.
     pub fn push_status(&mut self, st: StatusData) {
-        // (the timer's end is asked for by the user: it is shown whatever the pills' setting)
-        if !self.cfg.status_pills && !matches!(st, StatusData::Timer { .. }) {
+        if !self.cfg.status_pills {
             return;
         }
         let (is_dl, dl_done) = match &st {
@@ -1733,7 +1685,6 @@ impl Ui {
     pub fn tick(&mut self, dt: f32) -> Need {
         self.t += dt * self.speed;
         self.t_real += dt;
-        self.timer_tick();
         // the player opening: a clock for the things that come in one after the other
         let open_now = self.mode() == Mode::Open;
         if open_now && !self.was_open {
@@ -1974,9 +1925,6 @@ impl Ui {
         if self.media.active && matches!(self.mode(), Mode::Play | Mode::Open) && (self.media.playing || self.open) && !self.is_hidden() {
             return Need::Slow;
         }
-        if self.timer.is_some() && !self.is_hidden() {
-            return Need::Idle; // (the time changes once a second)
-        }
         if self.face_visible() {
             return if self.face_turning() && self.t_real - self.face_turn_since < 0.8 {
                 Need::Fast
@@ -2030,7 +1978,7 @@ impl Ui {
 
     /// Is the little face on show: nothing playing, no card, the island not tucked away.
     fn face_visible(&self) -> bool {
-        self.cfg.mascot && self.timer.is_none() && !self.env.game && self.mode() == Mode::Idle && self.card.is_none() && self.ghost.is_none() && self.queue.is_empty() && self.bubble.is_none() && !self.is_hidden() && !self.concealed()
+        self.cfg.mascot && !self.env.game && self.mode() == Mode::Idle && self.card.is_none() && self.ghost.is_none() && self.queue.is_empty() && self.bubble.is_none() && !self.is_hidden() && !self.concealed()
     }
 
     /// 0 awake .. 1 asleep: after twenty seconds of nothing happening it nods off.
@@ -2740,30 +2688,9 @@ impl Ui {
                 self.draw_open(x0, y0, w, h, a_open);
             }
         }
-        // a timer is running: the time (instead of the face, in the music pill when no line of lyrics is in it)
-        if self.timer.is_some() && self.card.is_none() && matches!(self.mode(), Mode::Idle | Mode::Play) && !self.concealed() && !(self.mode() == Mode::Play && self.lyric_line_active() && !self.line_text.is_empty()) {
-            self.draw_timer(x0, y0, w, h);
-        } else if self.cfg.mascot && self.mode() == Mode::Idle && self.card.is_none() {
+        // nothing playing and nothing to show: the little face
+        if self.cfg.mascot && self.mode() == Mode::Idle && self.card.is_none() {
             self.draw_face(x0, y0, w, h);
-        }
-    }
-
-    /// The time that is left, with a thin line under it that gets shorter.
-    fn draw_timer(&mut self, x0: f32, y0: f32, w: f32, h: f32) {
-        let s = self.scale;
-        let (Some(left), Some(total)) = (self.timer_left(), self.timer.as_ref().map(|t| t.total)) else { return };
-        let secs = left.ceil() as i32;
-        let text = if secs >= 3600 { format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60) } else { format!("{:02}:{:02}", secs / 60, secs % 60) };
-        let px = if h < 32.0 { 12.5 } else { 15.0 };
-        let tw = self.fonts.measure(Weight::Semibold, &text, px * s);
-        let a = if self.mode() == Mode::Play { smooth((h - 24.0) / 8.0) } else { 1.0 };
-        let cy = y0 + h / 2.0;
-        self.fonts.draw(&mut self.pm, Weight::Semibold, &text, (x0 + w / 2.0) * s - tw / 2.0, (cy + px * 0.36) * s, px * s, WHITE, a);
-        if self.mode() == Mode::Idle {
-            let (bx, bw, by) = (x0 + 24.0, w - 48.0, y0 + h - 8.0);
-            gfx::fill_rrect(&mut self.pm, bx * s, by * s, bw * s, 2.0 * s, [1.0 * s; 4], self.surf[1], a);
-            let f = (left / total).clamp(0.0, 1.0);
-            gfx::fill_rrect(&mut self.pm, bx * s, by * s, (bw * f).max(2.0) * s, 2.0 * s, [1.0 * s; 4], [255, 149, 0], a);
         }
     }
 
@@ -2934,18 +2861,6 @@ impl Ui {
                         }
                     }
                 }
-            }
-            StatusData::Timer { title, note } => {
-                // a clock: a ring and two hands
-                let (cx, cr) = ((x0 + 31.0) * s, 9.5 * s);
-                gfx::fill_rrect(&mut self.pm, cx - cr, cy * s - cr, cr * 2.0, cr * 2.0, [cr; 4], [255, 149, 0], a);
-                gfx::fill_rrect(&mut self.pm, cx - 1.0 * s, cy * s - 6.5 * s, 2.0 * s, 7.5 * s, [1.0 * s; 4], WHITE, a);
-                gfx::fill_rrect(&mut self.pm, cx - 1.0 * s, cy * s - 1.0 * s, 5.5 * s, 2.0 * s, [1.0 * s; 4], WHITE, a);
-                let nw = self.fonts.measure(Weight::Semibold, note, 14.5 * s);
-                self.fonts.draw(&mut self.pm, Weight::Semibold, note, (x0 + w - 22.0) * s - nw, (cy + 5.2) * s, 14.5 * s, GRAY, a);
-                let max_w = (w - 52.0 - 22.0 - nw / s - 10.0).max(40.0);
-                let t = self.fonts.fit(Weight::Semibold, title, 15.0 * s, max_w * s);
-                self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x0 + 52.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
             }
             StatusData::Volume { level, muted } => {
                 let ic = gfx::icons();
