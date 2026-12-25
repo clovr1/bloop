@@ -520,6 +520,7 @@ pub struct Ui {
     vol_drag: Option<f32>,
     vol_req: Option<f32>,
     time_total: bool,
+    seek_req: Option<f64>,
     vol_before_mute: f32,
     sounds: Vec<Sound>,
     open_prev: bool,
@@ -766,6 +767,7 @@ impl Ui {
             vol_drag: None,
             vol_req: None,
             time_total: false,
+            seek_req: None,
             vol_before_mute: 0.5,
             sounds: Vec::new(),
             open_prev: false,
@@ -1529,6 +1531,11 @@ impl Ui {
         if self.vol_drag.is_none() {
             self.vol = v.clamp(0.0, 1.0);
         }
+    }
+
+    /// A place in the song the wheel asked for (seconds), to be given to the music app (once).
+    pub fn take_seek_request(&mut self) -> Option<f64> {
+        self.seek_req.take()
     }
 
     /// A volume the user dragged to, to be given to Windows (once).
@@ -3016,6 +3023,16 @@ impl Ui {
 
     /// Mouse wheel over the lyrics: scroll by hand (the lyrics stop following the song for a few seconds).
     pub fn wheel(&mut self, notches: f32) {
+        // (over the progress bar the wheel winds the song: 5 seconds a notch, up is forward)
+        if notches != 0.0 && self.mode() == Mode::Open && self.media.active && self.media.dur > 1.0 && self.page_k.x < 0.05 && !self.shelf_view && !self.lyr_view() {
+            if let Some((cx, cy)) = self.cursor {
+                if matches!(self.hit(cx, cy), Hit::Seek(_)) {
+                    let to = (self.position() + notches as f64 * 5.0).clamp(0.0, self.media.dur - 0.5);
+                    self.seek_req = Some(to);
+                    return;
+                }
+            }
+        }
         // (over the volume slider of the player the wheel is the volume: 5 % a notch)
         if notches != 0.0 && self.mode() == Mode::Open && self.has_vol() && self.page_k.x < 0.05 && !self.shelf_view {
             if let Some((cx, cy)) = self.cursor {

@@ -75,3 +75,25 @@ fn the_speaker_mutes_and_unmutes() {
     let back = ui.take_volume_request().expect("and back");
     assert!((back - 0.5).abs() < 0.001, "{back}");
 }
+
+#[test]
+fn the_wheel_over_the_progress_bar_winds_the_song() {
+    let mut ui = open();
+    let r = ui.rect_px();
+    let mut spot = None;
+    'f: for y in (r.1 as i32..(r.1 + r.3) as i32).step_by(2) {
+        for x in (r.0 as i32..(r.0 + r.2) as i32).step_by(2) {
+            if matches!(ui.hit(x as f32, y as f32), Hit::Seek(_)) {
+                spot = Some((x as f32, y as f32));
+                break 'f;
+            }
+        }
+    }
+    let (x, y) = spot.expect("a progress bar");
+    ui.set_cursor(Some((x, y)));
+    ui.wheel(2.0);
+    let t = ui.take_seek_request().expect("a place was asked for");
+    assert!((t - (ui.position() + 10.0)).abs() < 1.0, "{t}");
+    ui.wheel(-100.0);
+    assert_eq!(ui.take_seek_request(), Some(0.0));
+}
