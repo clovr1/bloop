@@ -1,4 +1,4 @@
-//! The mouse wheel over the player's volume slider is the volume (5 % a notch); anywhere else it still turns the page.
+//! The player's mouse wheel and speaker: the wheel turns the page (or winds the song over the progress bar); the speaker mutes.
 use island::settings::Settings;
 use island::ui::{Hit, MediaInfo, Mode, Ui, TOP, W};
 
@@ -16,31 +16,6 @@ fn open() -> Ui {
     }
     assert_eq!(ui.mode(), Mode::Open);
     ui
-}
-
-fn find_volume(ui: &Ui) -> (f32, f32) {
-    let r = ui.rect_px();
-    for y in (r.1 as i32..(r.1 + r.3) as i32).step_by(2) {
-        for x in (r.0 as i32..(r.0 + r.2) as i32).step_by(4) {
-            if matches!(ui.hit(x as f32, y as f32), Hit::Volume(_)) {
-                return (x as f32, y as f32);
-            }
-        }
-    }
-    panic!("no volume slider");
-}
-
-#[test]
-fn the_wheel_over_the_slider_changes_the_volume() {
-    let mut ui = open();
-    let (x, y) = find_volume(&ui);
-    ui.set_cursor(Some((x, y)));
-    ui.wheel(2.0);
-    let v = ui.take_volume_request().expect("a volume was asked for");
-    assert!((v - 0.6).abs() < 0.001, "{v}");
-    assert_eq!(ui.page_target(), 0, "the page did not turn");
-    ui.wheel(-20.0);
-    assert_eq!(ui.take_volume_request(), Some(0.0));
 }
 
 #[test]

@@ -293,8 +293,6 @@ pub enum Hit {
     HomePin(usize),
     /// the moon in the open player: the sleep timer (off, 15, 30, 60 minutes)
     SleepToggle,
-    /// the time at the right end of the progress bar: click for the time that is left, or the length of the song
-    TimeToggle,
     /// the speaker icon beside the volume slider: mute / unmute
     Mute,
     /// the pager at the bottom of the open island: a dot (that page), and the round arrows (one page back / on)
@@ -521,7 +519,6 @@ pub struct Ui {
     vol: f32,
     vol_drag: Option<f32>,
     vol_req: Option<f32>,
-    time_total: bool,
     /// the hour of the day (local, 0..23), for quiet hours
     hour: u32,
     seek_req: Option<f64>,
@@ -770,7 +767,6 @@ impl Ui {
             vol: 0.5,
             vol_drag: None,
             vol_req: None,
-            time_total: false,
             hour: 12,
             seek_req: None,
             vol_before_mute: 0.5,
@@ -2902,9 +2898,6 @@ impl Ui {
                 return Hit::Next;
             }
             if let Some((tx, ty, tw)) = l.track {
-                if (ry - ty).abs() <= 10.0 && rx >= tx + tw + 8.0 && rx <= l.ow - 14.0 {
-                    return Hit::TimeToggle;
-                }
                 if (ry - ty).abs() <= 11.0 && rx >= tx - 6.0 && rx <= tx + tw + 6.0 {
                     return Hit::Seek(clamp01((rx - tx) / tw));
                 }
@@ -3023,9 +3016,6 @@ impl Ui {
             Some(d) if d == up => up,
             _ => Hit::None,
         };
-        if res == Hit::TimeToggle {
-            self.time_total = !self.time_total;
-        }
         if res == Hit::Mute {
             // (the speaker: sound off, and back to what it was)
             if self.vol > 0.01 {
@@ -3045,14 +3035,9 @@ impl Ui {
         res
     }
 
-    /// Does the time at the right of the progress bar show the length of the song (and not what is left)?
-    pub fn shows_total_time(&self) -> bool {
-        self.time_total
-    }
-
     /// Should the mouse cursor be a hand here?
     pub fn wants_hand(&self, px: f32, py: f32) -> bool {
-        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::TimeToggle | Hit::Mute | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
+        matches!(self.hit(px, py), Hit::Prev | Hit::PlayPause | Hit::Next | Hit::LyricsToggle | Hit::Seek(_) | Hit::Card(_) | Hit::Bubble | Hit::OpenSource | Hit::LyricLine(_) | Hit::Volume(_) | Hit::HomeRow(_) | Hit::HomeClear | Hit::HomePin(_) | Hit::SleepToggle | Hit::Mute | Hit::Page(_) | Hit::PagePrev | Hit::PageNext | Hit::ShelfItem(_) | Hit::ShelfRemove(_) | Hit::ShelfClear)
     }
 
     /// Ctrl and the mouse wheel over the lyrics: move this song's words earlier (wheel up) or later, a tenth of a second a notch. Kept for the song.
@@ -3075,16 +3060,6 @@ impl Ui {
                 if matches!(self.hit(cx, cy), Hit::Seek(_)) {
                     let to = (self.position() + notches as f64 * 5.0).clamp(0.0, self.media.dur - 0.5);
                     self.seek_req = Some(to);
-                    return;
-                }
-            }
-        }
-        // (over the volume slider of the player the wheel is the volume: 5 % a notch)
-        if notches != 0.0 && self.mode() == Mode::Open && self.has_vol() && self.page_k.x < 0.05 && !self.shelf_view {
-            if let Some((cx, cy)) = self.cursor {
-                if matches!(self.hit(cx, cy), Hit::Volume(_)) {
-                    self.vol = (self.vol + notches * 0.05).clamp(0.0, 1.0);
-                    self.vol_req = Some(self.vol);
                     return;
                 }
             }
@@ -3430,12 +3405,9 @@ impl Ui {
             let on = clamp01(1.0 - (pos - i as f32).abs());
             let hot = matches!(&hover, Some(Hit::Page(j)) if *j == i);
             let (hw, hh) = (lerp(2.6, 6.0, on) + if hot { 0.7 } else { 0.0 }, lerp(2.6, 2.9, on) + if hot { 0.7 } else { 0.0 });
-            let has_files = self.cfg.shelf && i == 1 && !self.shelf.is_empty();
-            let al = a * (if has_files { 0.9 } else { 0.38 } + (1.0 - if has_files { 0.9 } else { 0.38 }) * on);
+            let al = a * (0.38 + 0.62 * on);
             let dx = (i as f32 - (n as f32 - 1.0) / 2.0) * 2.0 * PAGE_DOT_DX;
-            // (the shelf's dot is orange while there are files on the shelf, so one sees it from the player)
-            let col = if has_files { [255, 159, 10] } else { WHITE };
-            gfx::fill_rrect(&mut self.pm, (mid + dx - hw) * s, (cy - hh) * s, 2.0 * hw * s, 2.0 * hh * s, [hh * s; 4], col, al);
+            gfx::fill_rrect(&mut self.pm, (mid + dx - hw) * s, (cy - hh) * s, 2.0 * hw * s, 2.0 * hh * s, [hh * s; 4], WHITE, al);
         }
         // the arrows, one on each side of the dots, always there: the one that cannot be used is only dimmer, so the row does not
         // jump about from page to page. A faint round plate shows under the one the mouse is on.
@@ -3989,7 +3961,7 @@ impl Ui {
             }
             gfx::fill_rrect(&mut self.pm, (bx + fw - th / 2.0 - kn / 2.0) * s, (by - kn / 2.0) * s, kn * s, kn * s, [kn / 2.0 * s; 4], WHITE, ar);
             let cur = fmt_time(self.position());
-            let rem = if self.time_total { fmt_time(self.media.dur) } else { format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0))) };
+            let rem = format!("-{}", fmt_time((self.media.dur - self.position()).max(0.0)));
             let rw = self.fonts.measure(Weight::Regular, &rem, 12.0 * s);
             self.fonts.draw(&mut self.pm, Weight::Regular, &cur, (x0 + 26.0) * s, (by + 4.3) * s, 12.0 * s, GRAY, ar);
             self.fonts.draw(&mut self.pm, Weight::Regular, &rem, (x0 + lay.ow - 26.0) * s - rw, (by + 4.3) * s, 12.0 * s, GRAY, ar);
