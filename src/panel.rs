@@ -41,6 +41,7 @@ pub enum Id {
     Nav(u8),
     Autostart,
     Pill,
+    SongPill,
     PlayerFront,
     Lyrics,
     Eq,
@@ -137,7 +138,7 @@ pub enum Act {
 fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
     match page {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
-        1 => &[("Pill", &[Id::Pill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
+        1 => &[("Pill", &[Id::Pill, Id::SongPill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::CopyCodes, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::NumPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet, Id::QuietHours, Id::QuietFrom, Id::QuietTo]), ("Programs", &[Id::AppRule(0)])],
         3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
@@ -540,6 +541,7 @@ impl Panel {
             Id::BatteryPill if s.battery_pill => self.preview.push_status(StatusData::Battery { label: "Charging".into(), level: 64, charging: true, low: false }),
             Id::StatusPills if s.status_pills => self.preview.push_status(StatusData::Sys { key: "wifi".into(), on: true }),
             Id::CapsPill if s.caps_pill => self.preview.push_status(StatusData::Sys { key: "capslock".into(), on: self.status_n % 2 == 0 }),
+            Id::SongPill if s.song_pill => self.preview.push_status(StatusData::Song { title: "Neon Moon".into(), artist: "Cigarettes After Sex".into() }),
             Id::VolumePill if s.volume_pill => self.preview.push_status(StatusData::Volume { level: 35 + (self.status_n as i32 * 15) % 60, muted: false }),
             Id::DevicePills if s.device_pills => self.preview.push_status(StatusData::Device { name: "AirPods Pro".into(), kind: crate::deviceicons::Kind::Earbuds, connected: true, battery: None }),
             Id::PrivacyDots if s.privacy_dots => self.preview.push_status(StatusData::Privacy { kind: "microphone".into(), app: "Chrome".into() }),
@@ -662,6 +664,7 @@ impl Panel {
             ],
             1 => vec![
                 Row::Toggle(Id::Pill, "Small pill while music plays", "Show the cover and equalizer at the top while a song plays", s.show_music_pill),
+                Row::Toggle(Id::SongPill, "New song pill", "When a new song begins and the player is closed, a pill shows its cover, title and artist for a moment", s.song_pill),
                 Row::Toggle(Id::PlayerFront, "Hide it while the music app is in front", "No need for the pill when the player's own window is open", s.hide_when_player_front),
                 Row::Toggle(Id::Lyrics, "Lyrics button", "Show a lyrics button in the player (lyrics come from lrclib.net)", s.lyrics_button),
                 Row::LyrAnims(s.lyrics_anim),
@@ -2013,6 +2016,7 @@ impl Panel {
                 return Some(Act::Changed(self.s.clone()));
             }
             Id::Pill => s.show_music_pill = !s.show_music_pill,
+            Id::SongPill => s.song_pill = !s.song_pill,
             Id::PlayerFront => s.hide_when_player_front = !s.hide_when_player_front,
             Id::Lyrics => s.lyrics_button = !s.lyrics_button,
             Id::Eq => s.accent_eq = !s.accent_eq,

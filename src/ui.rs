@@ -132,6 +132,7 @@ pub fn status_sound_code(st: &StatusData) -> u8 {
             }
         }
         StatusData::Copied { .. } => 15,
+        StatusData::Song { .. } => 0,
         StatusData::Privacy { .. } => 11,
         StatusData::Download { done: true, .. } => 16,
         StatusData::Download { .. } => 15,
@@ -154,6 +155,8 @@ pub enum StatusData {
     Device { name: String, kind: crate::deviceicons::Kind, connected: bool, battery: Option<i32> },
     /// something was copied: "Text", "Image" or "Files" (never the content)
     Copied { kind: String },
+    /// a new song began while the player was closed: its cover, title and artist, for a moment
+    Song { title: String, artist: String },
     /// a program started using the microphone ("microphone") or the camera ("camera")
     Privacy { kind: String, app: String },
     /// a file is being downloaded (`done`: it is finished); the total size is not known, so there is no percentage
@@ -859,6 +862,7 @@ impl Ui {
     // ---------- input ----------
 
     pub fn set_media(&mut self, mut m: MediaInfo) {
+        let mut song_changed = false;
         // The position the system reports is a little different every time (a player hands it over in whole or half seconds, at moments of its
         // own): taken as it comes, the lyrics would jump a little back and forth, sometimes ahead of the singer and sometimes behind. During the
         // same song, playing on, a new position only pulls ours a third of the way: the small errors average out, a real jump (a seek) is taken at once.
@@ -873,6 +877,7 @@ impl Ui {
             if self.media.title != m.title || self.media.artist != m.artist {
                 self.prev_text = (self.media.title.clone(), self.media.artist.clone());
                 self.song_t = self.t;
+                song_changed = m.playing && !m.title.trim().is_empty();
             }
             if self.media.playing != m.playing {
                 self.play_t = self.t;
@@ -882,6 +887,11 @@ impl Ui {
         self.media_at = Instant::now();
         if !self.media.active {
             self.art = None;
+        }
+        // a new song while the player is closed: a pill with its cover, title and artist, for a moment
+        if song_changed && self.cfg.song_pill && !self.open && self.card.is_none() && self.mode() != Mode::Open && !self.concealed() {
+            let (title, artist) = (self.media.title.trim().to_string(), self.media.artist.trim().to_string());
+            self.push_status(StatusData::Song { title, artist });
         }
         let key = if self.media.active { format!("{}|{}", self.media.title, self.media.artist) } else { String::new() };
         if key != self.lyr_key {
@@ -1713,8 +1723,8 @@ impl Ui {
     pub fn push_status(&mut self, st: StatusData) {
         // (the end of the sleep timer is asked for by the user: it is shown whatever the pills' setting)
         if !self.cfg.status_pills && !matches!(st, StatusData::Sleep) {
-            // (Caps Lock has a switch of its own)
-            if !matches!(&st, StatusData::Sys { key, .. } if key == "capslock" || key == "numlock") {
+            // (Caps Lock, Num Lock and the new-song pill have a switch of their own)
+            if !matches!(&st, StatusData::Sys { key, .. } if key == "capslock" || key == "numlock") && !matches!(st, StatusData::Song { .. }) {
                 return;
             }
         }
@@ -1798,7 +1808,7 @@ impl Ui {
                 Some(_) => return,
                 None => {}
             }
-        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock" || key == "numlock") && !matches!(st, StatusData::Sleep) {
+        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock" || key == "numlock") && !matches!(st, StatusData::Sleep | StatusData::Song { .. }) {
             // (the microphone's and Caps Lock's pills have no sound of their own)
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));
@@ -2034,7 +2044,7 @@ impl Ui {
         let hang = self.attached();
         let home = !self.media.active;
         let status = self.card.as_ref().map(|c| c.n.status.is_some()).unwrap_or(false);
-        let dev = matches!(self.card.as_ref().and_then(|c| c.n.status.as_ref()), Some(StatusData::Device { .. }) | Some(StatusData::Download { .. }));
+        let dev = matches!(self.card.as_ref().and_then(|c| c.n.status.as_ref()), Some(StatusData::Device { .. }) | Some(StatusData::Download { .. }) | Some(StatusData::Song { .. }));
         let (w, h, y, rt, rb) = match self.mode() {
             Mode::Idle => (120.0, 36.0, TOP, 18.0, 18.0),
             Mode::Play if notch => (if self.lyric_line_active() && !self.line_text.is_empty() { self.notch_line_w } else { NOTCH_W }, 28.0, 0.0, 0.0, 17.0),
@@ -3608,6 +3618,22 @@ impl Ui {
                 if let (true, Some(level)) = (*connected, *battery) {
                     self.draw_battery_chip((x0 + w - 22.0) * s, (cy + 15.5) * s, level, a);
                 }
+            }
+            StatusData::Song { title, artist } => {
+                // the cover, and under the title who sings
+                let x = pop.clamp(0.0, 1.0) - 1.0;
+                let grow = 0.7 + 0.3 * (1.0 + 2.70158 * x * x * x + 1.70158 * x * x);
+                let sz = 38.0 * grow;
+                let (ax, ay) = (x0 + 14.0 + (38.0 - sz) / 2.0, cy - sz / 2.0);
+                match &self.art {
+                    Some(art) => gfx::draw_art(&mut self.pm, &art.pm, ax * s, ay * s, sz * s, 9.0 * s, a * pop.clamp(0.0, 1.0).sqrt()),
+                    None => gfx::fill_rrect(&mut self.pm, ax * s, ay * s, sz * s, sz * s, [9.0 * s; 4], self.surf[1], a),
+                }
+                let max_w = (w - 64.0 - 18.0).max(40.0);
+                let t = self.fonts.fit(Weight::Semibold, title, 15.0 * s, max_w * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &t, (x0 + 64.0) * s, (cy - 1.5) * s, 15.0 * s, WHITE, a);
+                let ar = self.fonts.fit(Weight::Regular, artist, 12.5 * s, max_w * s);
+                self.fonts.draw(&mut self.pm, Weight::Regular, &ar, (x0 + 64.0) * s, (cy + 15.5) * s, 12.5 * s, GRAY, a);
             }
             StatusData::Copied { kind } => {
                 let (label, color) = crate::sysicons::info("clipboard");
