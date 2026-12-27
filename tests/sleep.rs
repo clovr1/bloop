@@ -46,7 +46,11 @@ fn the_moon_cycles_through_the_times_and_shows_what_is_left() {
     ui.cycle_sleep();
     assert!(ui.sleep_left().unwrap() > 59.0 * 60.0);
     ui.cycle_sleep();
-    assert!(ui.sleep_left().is_none(), "the fourth press is off");
+    let left = ui.sleep_left().unwrap();
+    assert!(left > 150.0 && left < 205.0, "the end of the song: {left}");
+    shot(&mut ui, "sleep_song");
+    ui.cycle_sleep();
+    assert!(ui.sleep_left().is_none(), "and one more press is off");
     // the pill (player closed) shows the minutes beside the equalizer
     ui.cycle_sleep();
     ui.set_cursor(None);
@@ -84,5 +88,19 @@ fn the_pill_is_shown_with_the_status_pills_off_and_nothing_playing_cancels_it() 
     ui.start_sleep(600.0);
     ui.set_media(MediaInfo { active: false, title: String::new(), artist: String::new(), playing: false, pos: 0.0, dur: 0.0 });
     secs(&mut ui, 0.3);
+    assert!(ui.sleep_left().is_none());
+}
+
+#[test]
+fn until_the_end_of_the_song_it_stops_when_the_next_one_begins() {
+    let mut ui = playing(&Settings::default());
+    for _ in 0..4 {
+        ui.cycle_sleep();
+    }
+    assert!(ui.sleep_left().is_some());
+    ui.take_sleep_fired();
+    ui.set_media(MediaInfo { active: true, title: "Next".into(), artist: "Artist".into(), playing: true, pos: 0.0, dur: 180.0 });
+    secs(&mut ui, 0.5);
+    assert!(ui.take_sleep_fired(), "a new song began: the music is to be stopped");
     assert!(ui.sleep_left().is_none());
 }

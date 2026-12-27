@@ -60,6 +60,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Files on the shelf are drawn as a sheet of paper with a folded corner and a coloured band with the kind of file (TXT, PDF, ZIP ...); folders look like folders.
 - A "New song" pill: when a new song begins while the player is closed, a pill shows its cover, title and artist for a moment, without a sound. Switch: Settings > Music > Pill > "New song pill".
 - Second screen: Settings > Screen > Position > "Screen" chooses which screen the island lives on (the main screen, or the 2nd, 3rd, 4th as Windows lists them; the main screen if there is no such one). "Place on the screen" then works along the top edge of that screen.
+- Sleep timer: one more press of the moon (after 60 minutes) stops the music when the song that plays now ends (the moon says "end"); if the list goes on by itself, it stops as soon as the next song begins.
 - A Caps Lock pill: a slim pill (an arrow on a bar, yellow when on) when Caps Lock is turned on or off, without a sound, with its own switch in Settings > Alerts > Pills. Bloop reads the key's state about 8 times a second; it does not read what you type.
 - The pager under the open island fades in a little later, so it no longer shows over the progress bar while the island is still growing.
 - A "Fully Charged" pill when a plugged-in laptop reaches 100 % (once; again only after it went below 95 % or was unplugged). It follows the status pills switch.

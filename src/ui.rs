@@ -451,6 +451,8 @@ pub struct Ui {
     /// the sleep timer: when it began and how long it is; and that it has just run out
     sleep: Option<(Instant, f32)>,
     sleep_fired: bool,
+    /// the timer is "until this song ends" (the number is the song's `song_t` when it began: a new song means the end has come)
+    sleep_song: Option<f32>,
     /// small pictures of the image files on the shelf (by path), and the ones that still have to be made
     shelf_thumbs: HashMap<String, Pixmap>,
     thumb_wanted: Vec<String>,
@@ -724,6 +726,7 @@ impl Ui {
             shelf_prev: false,
             sleep: None,
             sleep_fired: false,
+            sleep_song: None,
             shelf_thumbs: HashMap::new(),
             thumb_wanted: Vec::new(),
             page_k: Tween::new(0.0),
@@ -1192,19 +1195,38 @@ impl Ui {
     pub fn start_sleep(&mut self, secs: f32) {
         self.sleep = Some((Instant::now(), secs.clamp(1.0, 12.0 * 3600.0)));
         self.sleep_fired = false;
+        self.sleep_song = None;
         self.retarget();
     }
 
     pub fn stop_sleep(&mut self) {
         self.sleep = None;
+        self.sleep_song = None;
     }
 
-    /// The moon button: off -> 15 minutes -> 30 -> 60 -> off.
+    /// Stop the music when the song that plays now has ended (or, if a list goes on by itself, as soon as the next one begins).
+    pub fn start_sleep_song(&mut self) {
+        let left = (self.media.dur - self.position()).max(1.0) as f32;
+        self.start_sleep(left + 0.5);
+        self.sleep_song = Some(self.song_t);
+    }
+
+    /// The moon button: off -> 15 minutes -> 30 -> 60 -> the end of this song -> off.
     pub fn cycle_sleep(&mut self) {
+        if self.sleep_song.is_some() {
+            self.stop_sleep();
+            self.sound(Sound::Skip);
+            return;
+        }
         let next = match self.sleep_total_minutes() {
             None => Some(15.0),
             Some(m) if m < 20.0 => Some(30.0),
             Some(m) if m < 40.0 => Some(60.0),
+            _ if self.media.dur > 5.0 && self.media.active => {
+                self.start_sleep_song();
+                self.sound(Sound::Skip);
+                return;
+            }
             _ => None,
         };
         match next {
@@ -1225,6 +1247,9 @@ impl Ui {
 
     /// "28m" (or "45s" in the last minute): what is left, for the button and the pill.
     fn sleep_label(&self) -> String {
+        if self.sleep_song.is_some() {
+            return "end".to_string();
+        }
         match self.sleep_left() {
             Some(s) if s >= 60.0 => format!("{}m", (s / 60.0).ceil() as i32),
             Some(s) => format!("{}s", s.ceil() as i32),
@@ -1238,8 +1263,11 @@ impl Ui {
             self.sleep = None;
             return;
         }
-        if self.sleep_left() == Some(0.0) {
+        // (the song it was waiting for has ended and another has begun)
+        let song_over = self.sleep_song.map(|t| self.song_t != t).unwrap_or(false);
+        if self.sleep_left() == Some(0.0) || song_over {
             self.sleep = None;
+            self.sleep_song = None;
             self.sleep_fired = true;
             self.push_status(StatusData::Sleep);
         }
@@ -4061,7 +4089,7 @@ impl Ui {
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_bubble, lx, ly, 22.0 * sc * s, 1.7, WHITE, ac * 0.9);
             gfx::stroke_icon(&mut self.pm, &ic.lyrics_lines, lx, ly, 22.0 * sc * s, 1.7, WHITE, ac * 0.9);
         }
-        // the sleep timer: a moon on the left end of the controls (a press: 15, 30, 60 minutes, off); the minutes left under it
+        // the sleep timer: a moon on the left end of the controls (a press: 15, 30, 60 minutes, the end of the song, off); the minutes left under it
         {
             let sc = btn_bg(self, 5, x0 + 38.0, 44.0);
             let on = self.sleep.is_some();
