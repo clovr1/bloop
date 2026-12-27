@@ -271,6 +271,39 @@ pub fn fill_rrect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], 
     }
 }
 
+/// A sheet of paper: rounded corners, and the top right corner folded over. Returns nothing; the fold itself is `fill_fold`.
+pub fn fill_page(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32, fold: f32, rgb: [u8; 3], alpha: f32) {
+    if alpha <= 0.003 || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let mut p = PathBuilder::new();
+    p.move_to(x + r, y);
+    p.line_to(x + w - fold, y);
+    p.line_to(x + w, y + fold);
+    p.line_to(x + w, y + h - r);
+    p.quad_to(x + w, y + h, x + w - r, y + h);
+    p.line_to(x + r, y + h);
+    p.quad_to(x, y + h, x, y + h - r);
+    p.line_to(x, y + r);
+    p.quad_to(x, y, x + r, y);
+    p.close();
+    if let Some(path) = p.finish() {
+        pm.fill_path(&path, &paint(rgb, alpha), FillRule::Winding, Transform::identity(), None);
+    }
+}
+
+/// The folded corner of a sheet (a small triangle).
+pub fn fill_fold(pm: &mut Pixmap, x: f32, y: f32, w: f32, fold: f32, rgb: [u8; 3], alpha: f32) {
+    let mut p = PathBuilder::new();
+    p.move_to(x + w - fold, y);
+    p.line_to(x + w, y + fold);
+    p.line_to(x + w - fold, y + fold);
+    p.close();
+    if let Some(path) = p.finish() {
+        pm.fill_path(&path, &paint(rgb, alpha), FillRule::Winding, Transform::identity(), None);
+    }
+}
+
 /// A soft round glow: `rgb` at the centre fading to nothing at radius `r`.
 pub fn glow(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, rgb: [u8; 3], alpha: f32) {
     if alpha <= 0.01 || r <= 1.0 {

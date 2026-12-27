@@ -56,6 +56,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Turning the page is easier: an arrow on each side of the page dots at the bottom of the open island (the one that cannot be used is only dimmer, so the row stays still), a round plate under the arrow the mouse is on, and the dots can be pressed; the page that is shown is a short pill. The island keeps the size of the page it came from, so a press at the bottom no longer leaves the mouse outside and shuts the island. The two pages keep their brightness while they slide.
 - The page slide is lighter on the computer (the first page is drawn straight onto the island, not on a picture of its own: about half the time per frame), the shelf keeps showing while the island closes on it, and its files and its text stand in the middle of the room on a tall island. The pin of a message is always shown on its row.
 - The shelf comes in with a little animation (its words and files rise and fade in one after the other, a file you drop comes in on its own), and the empty shelf's text no longer sits low. The settings window has a "Good to know" card on the General page (pages, sleep timer, pins).
+- The shelf page has no "Shelf" title any more (it sat in the rounded corner): only "3 files" in the middle at the top, and "Clear" at the right.
 - A Caps Lock pill: a slim pill (an arrow on a bar, yellow when on) when Caps Lock is turned on or off, without a sound, with its own switch in Settings > Alerts > Pills. Bloop reads the key's state about 8 times a second; it does not read what you type.
 - The pager under the open island fades in a little later, so it no longer shows over the progress bar while the island is still growing.
 - A "Fully Charged" pill when a plugged-in laptop reaches 100 % (once; again only after it went below 95 % or was unplugged). It follows the status pills switch.
@@ -67,7 +68,7 @@ your notifications, and Wi-Fi, Bluetooth and battery changes, in one place that 
 - Shelf: Ctrl and a click on a file shows it in its folder (Explorer opens with the file selected) instead of opening it. (Windows only; written but not tried on Windows.)
 - Settings > Screen > Position: place the island anywhere along the top edge (far left .. middle .. far right), handy on wide screens. (Windows only; not tried on Windows.)
 - Settings > Alerts > Pills: a switch for the battery pills, and "Low battery at" (5 to 50 %, default 20).
-- Click the speaker beside the player's volume slider to mute, and again to bring the volume back to what it was.
+- Click the speaker beside the player's volume slider to mute, and again to bring the volume back to what it was. The volume bar runs down (or up) smoothly, the waves of the speaker fade out and in, and the speaker bumps a little when pressed.
 - Mouse wheel over the progress bar winds the song: 5 seconds a notch, wheel up goes forward.
 - Right click on the island while music plays skips to the next song; right click on a card or bubble dismisses it without opening its program. (Windows only; not tried on Windows.)
 - Settings > Alerts > Privacy: "Quiet hours" (off by default): between two hours of the day (default 22:00 to 07:00, also over midnight) notifications are only listed in the home view.

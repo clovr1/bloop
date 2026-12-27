@@ -403,6 +403,10 @@ pub struct Ui {
     /// that shrinks back must not show it)
     open_k: Tween,
     vol_k: Tween,
+    /// the volume as it is drawn (it glides to the real one, so muting is seen), whether the sound is on at all, and the speaker's bump
+    vol_show: Tween,
+    muted_k: Tween,
+    mute_pop: Tween,
     /// the line shown inside the small pill, and how wide the pill is for it
     line_text: String,
     line_w: f32,
@@ -686,6 +690,9 @@ impl Ui {
             lyr_k: Tween::new(0.0),
             open_k: Tween::new(0.0),
             vol_k: Tween::new(0.0),
+            vol_show: Tween::new(0.5),
+            muted_k: Tween::new(1.0),
+            mute_pop: Tween::new(0.0),
             line_text: String::new(),
             line_w: 240.0,
             notch_line_w: NOTCH_W,
@@ -788,14 +795,14 @@ impl Ui {
     }
 
     fn tweens_mut(&mut self) -> Vec<&mut Tween> {
-        let mut v: Vec<&mut Tween> = vec![&mut self.w, &mut self.h, &mut self.y, &mut self.rt, &mut self.rb, &mut self.tuck, &mut self.tuck_a, &mut self.shift, &mut self.bubble_k, &mut self.pad, &mut self.content, &mut self.lyr_scroll, &mut self.lyr_k, &mut self.open_k, &mut self.vol_k, &mut self.press_pill, &mut self.track_k, &mut self.privacy_k, &mut self.page_k];
+        let mut v: Vec<&mut Tween> = vec![&mut self.w, &mut self.h, &mut self.y, &mut self.rt, &mut self.rb, &mut self.tuck, &mut self.tuck_a, &mut self.shift, &mut self.bubble_k, &mut self.pad, &mut self.content, &mut self.lyr_scroll, &mut self.lyr_k, &mut self.open_k, &mut self.vol_k, &mut self.vol_show, &mut self.muted_k, &mut self.mute_pop, &mut self.press_pill, &mut self.track_k, &mut self.privacy_k, &mut self.page_k];
         v.extend(self.btn_hover.iter_mut());
         v.extend(self.btn_press.iter_mut());
         v
     }
 
     fn tweens(&self) -> Vec<&Tween> {
-        let mut v: Vec<&Tween> = vec![&self.w, &self.h, &self.y, &self.rt, &self.rb, &self.tuck, &self.tuck_a, &self.shift, &self.bubble_k, &self.pad, &self.content, &self.lyr_scroll, &self.lyr_k, &self.open_k, &self.vol_k, &self.press_pill, &self.track_k, &self.privacy_k, &self.page_k];
+        let mut v: Vec<&Tween> = vec![&self.w, &self.h, &self.y, &self.rt, &self.rb, &self.tuck, &self.tuck_a, &self.shift, &self.bubble_k, &self.pad, &self.content, &self.lyr_scroll, &self.lyr_k, &self.open_k, &self.vol_k, &self.vol_show, &self.muted_k, &self.mute_pop, &self.press_pill, &self.track_k, &self.privacy_k, &self.page_k];
         v.extend(self.btn_hover.iter());
         v.extend(self.btn_press.iter());
         v
@@ -2235,6 +2242,21 @@ impl Ui {
         self.t += dt * self.speed;
         self.t_real += dt;
         self.sleep_tick();
+        // the volume that is drawn glides to the real one (a mute is seen as the bar running down), and the speaker's waves go out
+        {
+            let want = self.vol;
+            if self.vol_drag.is_some() {
+                self.vol_show.jump(want);
+            } else if (self.vol_show.target - want).abs() > 0.001 {
+                let now = self.t;
+                self.vol_show.go(want, now, 0.32, 0.0, EASE);
+            }
+            let sound = if want > 0.01 { 1.0 } else { 0.0 };
+            if (self.muted_k.target - sound).abs() > 0.5 {
+                let now = self.t;
+                self.muted_k.go(sound, now, 0.28, 0.0, EASE);
+            }
+        }
         // the player opening: a clock for the things that come in one after the other
         let open_now = self.mode() == Mode::Open;
         if open_now && !self.was_open {
@@ -3025,6 +3047,9 @@ impl Ui {
                 self.vol = self.vol_before_mute.max(0.25);
             }
             self.vol_req = Some(self.vol);
+            self.mute_pop.jump(0.0);
+            let now = self.t;
+            self.mute_pop.go(1.0, now, 0.45, 0.0, EASE);
         }
         // ("click to open": a click on the closed island opens it, and does nothing else)
         if self.cfg.click_open && !self.open && self.mode() != Mode::Open && self.card.is_none() && matches!(res, Hit::Pill | Hit::OpenSource) {
@@ -3718,20 +3743,21 @@ impl Ui {
         const GRAY: [u8; 3] = [142, 142, 147];
         let hover = self.cursor.map(|(cx, cy)| self.hit(cx, cy));
         let dy = self.shelf_dy(h);
-        // header
-        self.fonts.draw(&mut self.pm, Weight::Semibold, "Shelf", (x0 + 22.0) * s, (y0 + 32.0) * s, 15.0 * s, WHITE, a);
-        let sw = self.fonts.measure(Weight::Semibold, "Shelf", 15.0 * s) / s;
+        // header: no title (the page says what it is); only how many files, in the middle, and "Clear" at the right
         let sub = match (self.shelf.len(), self.shelf_dragging) {
             (_, true) => "Drop to keep".to_string(),
             (0, _) => String::new(),
             (1, _) => "1 file".to_string(),
             (n, _) => format!("{n} files"),
         };
-        self.fonts.draw(&mut self.pm, Weight::Regular, &sub, (x0 + 22.0 + sw + 8.0) * s, (y0 + 32.0) * s, 12.5 * s, if self.shelf_dragging { [255, 149, 0] } else { GRAY }, a);
+        if !sub.is_empty() {
+            let subw = self.fonts.measure(Weight::Regular, &sub, 12.5 * s);
+            self.fonts.draw(&mut self.pm, Weight::Regular, &sub, (x0 + w / 2.0) * s - subw / 2.0, (y0 + 30.0) * s, 12.5 * s, if self.shelf_dragging { [255, 149, 0] } else { GRAY }, a);
+        }
         if !self.shelf.is_empty() {
             let cw = self.fonts.measure(Weight::Regular, "Clear", 12.5 * s);
             let hot = matches!(hover, Some(Hit::ShelfClear));
-            self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 22.0) * s - cw, (y0 + 32.0) * s, 12.5 * s, if hot { WHITE } else { GRAY }, a);
+            self.fonts.draw(&mut self.pm, Weight::Regular, "Clear", (x0 + w - 30.0) * s - cw, (y0 + 30.0) * s, 12.5 * s, if hot { WHITE } else { GRAY }, a);
         }
         if self.shelf.is_empty() {
             let t = if self.shelf_dragging { "Drop them here" } else { "Nothing on the shelf" };
@@ -3763,18 +3789,25 @@ impl Ui {
             let col = Self::shelf_colour(&it);
             let (px, py, pw, ph) = (cx + SHELF_CW / 2.0 - 15.0, cy + 9.0, 30.0, 36.0);
             if it.dir {
-                gfx::fill_rrect(&mut self.pm, px * s, (py + 3.0) * s, 14.0 * s, 8.0 * s, [3.0 * s; 4], col, a * 0.8);
-                gfx::fill_rrect(&mut self.pm, (px - 2.0) * s, (py + 8.0) * s, (pw + 4.0) * s, (ph - 10.0) * s, [6.0 * s; 4], col, a);
+                // a folder: a darker back with its tab, and a lighter front
+                let dark = [(col[0] as f32 * 0.72) as u8, (col[1] as f32 * 0.72) as u8, (col[2] as f32 * 0.72) as u8];
+                gfx::fill_rrect(&mut self.pm, (px - 3.0) * s, (py + 4.0) * s, 15.0 * s, 9.0 * s, [3.0 * s, 3.0 * s, 0.0, 0.0], dark, a);
+                gfx::fill_rrect(&mut self.pm, (px - 3.0) * s, (py + 8.0) * s, (pw + 6.0) * s, (ph - 11.0) * s, [4.0 * s; 4], dark, a);
+                gfx::fill_rrect(&mut self.pm, (px - 3.0) * s, (py + 12.0) * s, (pw + 6.0) * s, (ph - 15.0) * s, [4.0 * s; 4], col, a);
             } else if let Some(th) = self.shelf_thumbs.get(&it.path) {
                 // an image: its own small picture, in place of the page
                 gfx::draw_art(&mut self.pm, th, (cx + SHELF_CW / 2.0 - 21.0) * s, (cy + 7.0) * s, 42.0 * s, 8.0 * s, a);
             } else {
-                gfx::fill_rrect(&mut self.pm, px * s, py * s, pw * s, ph * s, [6.0 * s; 4], col, a);
+                // a sheet of paper with its corner folded, and a coloured band with the letters of the kind of file
+                let (px, py, pw, ph) = (px + 1.0, py - 1.0, pw - 2.0, ph + 2.0);
+                gfx::fill_page(&mut self.pm, px * s, py * s, pw * s, ph * s, 4.0 * s, 9.0 * s, [238, 238, 243], a);
+                gfx::fill_fold(&mut self.pm, px * s, py * s, pw * s, 9.0 * s, [188, 188, 197], a);
                 let label: String = it.ext.chars().take(4).collect::<String>().to_uppercase();
                 let label = if label.is_empty() { "FILE".to_string() } else { label };
-                let px_size = if label.chars().count() > 3 { 9.0 } else { 10.5 };
+                let px_size = if label.chars().count() > 3 { 8.0 } else { 9.0 };
+                gfx::fill_rrect(&mut self.pm, (px - 4.0) * s, (py + ph - 18.0) * s, (pw + 8.0) * s, 12.0 * s, [3.0 * s; 4], col, a);
                 let lw = self.fonts.measure(Weight::Semibold, &label, px_size * s);
-                self.fonts.draw(&mut self.pm, Weight::Semibold, &label, (px + pw / 2.0) * s - lw / 2.0, (py + ph / 2.0 + 3.6) * s, px_size * s, [255, 255, 255], a);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, &label, (px + pw / 2.0) * s - lw / 2.0, (py + ph - 9.0 + px_size * 0.36 - 0.5) * s, px_size * s, [255, 255, 255], a);
             }
             let name = self.fonts.fit(Weight::Regular, &it.name, 11.0 * s, (SHELF_CW - 12.0) * s);
             let nw = self.fonts.measure(Weight::Regular, &name, 11.0 * s);
@@ -4022,13 +4055,16 @@ impl Ui {
             let av = a_player * reach(vy + 10.0);
             let by = y0 + vy + dy;
             let th = lerp(6.0, 10.0, self.vol_k.x);
-            let vol = self.vol;
+            let vol = self.vol_show.x.clamp(0.0, 1.0);
             gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, vw * s, th * s, [th / 2.0 * s; 4], self.surf[1], av);
             gfx::fill_rrect(&mut self.pm, (x0 + vx) * s, (by - th / 2.0) * s, ((vw * vol).max(th) * ease(0.30, 0.55)).max(th * 0.5) * s, th * s, [th / 2.0 * s; 4], WHITE, av);
             let (sx, sy) = ((x0 + vx - 16.0) * s, by * s);
-            gfx::fill_icon(&mut self.pm, &ic.speaker, sx, sy, 17.0 * s, false, [142, 142, 147], av);
-            if vol > 0.02 {
-                gfx::stroke_icon(&mut self.pm, &ic.waves, sx, sy, 17.0 * s, 1.7, [142, 142, 147], av * if vol > 0.5 { 1.0 } else { 0.55 });
+            // (a press on the speaker makes it bump; the waves fade out when the sound is off and back in when it is on again)
+            let bump = 1.0 + 0.32 * (4.0 * self.mute_pop.x * (1.0 - self.mute_pop.x));
+            gfx::fill_icon(&mut self.pm, &ic.speaker, sx, sy, 17.0 * bump * s, false, [142, 142, 147], av);
+            let waves = clamp01(self.muted_k.x);
+            if waves > 0.02 {
+                gfx::stroke_icon(&mut self.pm, &ic.waves, sx, sy, 17.0 * bump * s, 1.7, [142, 142, 147], av * waves * if vol > 0.5 { 1.0 } else { 0.55 });
             }
             let pct = format!("{}%", (vol * 100.0).round() as i32);
             let pw = self.fonts.measure(Weight::Regular, &pct, 11.5 * s);
