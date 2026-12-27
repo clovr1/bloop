@@ -97,6 +97,7 @@ pub enum Id {
     ClickOpen,
     PauseOnCall,
     PosX,
+    Monitor,
     BatteryPill,
     QuietHours,
     CopyCodes,
@@ -140,7 +141,7 @@ fn groups(page: u8) -> &'static [(&'static str, &'static [Id])] {
         0 => &[("General", &[Id::Autostart, Id::Reset, Id::Quit]), ("Good to know", &[Id::Tip(0)])],
         1 => &[("Pill", &[Id::Pill, Id::SongPill, Id::PlayerFront]), ("Lyrics", &[Id::Lyrics, Id::LyrAnim(0)]), ("Player", &[Id::PlayerVolume, Id::Eq, Id::RealEq, Id::PauseOnCall])],
         2 => &[("Cards", &[Id::Notif, Id::Bubble, Id::HidePopups, Id::CardSecs, Id::CopyCodes, Id::Test]), ("Pills", &[Id::StatusPills, Id::DevicePills, Id::DownloadPill, Id::CopiedPill, Id::VolumePill, Id::CapsPill, Id::NumPill, Id::BatteryPill, Id::LowBattery]), ("Privacy", &[Id::PrivacyDots, Id::HideText, Id::CallQuiet, Id::DndQuiet, Id::QuietHours, Id::QuietFrom, Id::QuietTo]), ("Programs", &[Id::AppRule(0)])],
-        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
+        3 => &[("Notch", &[Id::MaxOpt(0)]), ("Opening", &[Id::ClickOpen, Id::OpenDelay]), ("Position", &[Id::Monitor, Id::PosX]), ("Games", &[Id::FsHide, Id::GameCalm]), ("Shelf", &[Id::Shelf])],
         4 => &[("Sound", &[Id::Sounds, Id::Volume]), ("Island look", &[Id::Look(0), Id::CoverLight]), ("Island", &[Id::Mascot, Id::Scale, Id::Speed])],
         _ => &[],
     }
@@ -704,6 +705,7 @@ impl Panel {
                 Row::Radio("Under a maximized window", "What the island does when a window covers the top of the screen", match s.maximized { MaxMode::Notch => 0, MaxMode::Hide => 1, MaxMode::Normal => 2 }, ["Shrink to a thin bar at the top", "Hide (move the mouse to the top edge to bring it back)", "Stay as it is, on top of the window"]),
                 Row::Toggle(Id::ClickOpen, "Open only when I click", "The island does not open by itself when the mouse passes over it: click it to open it (it closes when the mouse leaves)", s.click_open),
                 Row::Slider(Id::OpenDelay, "Wait before it opens", "How long the mouse rests on the island before it opens (not used when it opens by click)", s.open_delay_ms as f32, 30.0, 800.0, format!("{} ms", s.open_delay_ms)),
+                Row::Slider(Id::Monitor, "Screen", "Which screen the island lives on, when there is more than one (it stays on the main screen if there is no such screen). Applied after you press Save", s.monitor as f32, 1.0, 4.0, if s.monitor == 1 { "Main screen".to_string() } else { format!("Screen {}", s.monitor) }),
                 Row::Slider(Id::PosX, "Place on the screen", "Where the island sits along the top edge (the middle is the default). Move the slider to see it on the real screen after you press Save", s.pos_x as f32, 0.0, 100.0, match s.pos_x { 50 => "Middle".to_string(), v if v < 50 => format!("{}% left", (50 - v) * 2), v => format!("{}% right", (v - 50) * 2) }),
                 Row::Toggle(Id::FsHide, "Hide for full-screen apps", "Videos and games get the whole screen", s.fullscreen_hide),
                 Row::Toggle(Id::GameCalm, "Calm while gaming", "While a game or another full-screen app is in front, Bloop pauses its animations, sounds and watching, so it takes almost nothing", s.pause_in_games),
@@ -1963,7 +1965,7 @@ impl Panel {
                 self.down = None;
                 None
             }
-            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX | Id::LowBattery | Id::QuietFrom | Id::QuietTo)) => {
+            Some(i @ (Id::CardSecs | Id::Scale | Id::Speed | Id::Volume | Id::CoverLight | Id::OpenDelay | Id::PosX | Id::Monitor | Id::LowBattery | Id::QuietFrom | Id::QuietTo)) => {
                 // pressing a slider jumps to that place, and the value then follows the mouse
                 self.drag = Some(i);
                 self.drag_v0 = self.slider_value(i);
@@ -2205,6 +2207,7 @@ impl Panel {
             Id::CoverLight => (40.0, 180.0),
             Id::OpenDelay => (30.0, 800.0),
             Id::PosX => (0.0, 100.0),
+            Id::Monitor => (1.0, 4.0),
             Id::LowBattery => (5.0, 50.0),
             Id::QuietFrom | Id::QuietTo => (0.0, 23.0),
             _ => (50.0, 200.0),
@@ -2219,6 +2222,7 @@ impl Panel {
             Id::CoverLight => self.s.cover_light,
             Id::OpenDelay => self.s.open_delay_ms,
             Id::PosX => self.s.pos_x,
+            Id::Monitor => self.s.monitor,
             Id::LowBattery => self.s.low_battery_pct,
             Id::QuietFrom => self.s.quiet_from,
             Id::QuietTo => self.s.quiet_to,
@@ -2239,6 +2243,7 @@ impl Panel {
             Id::CoverLight => &mut self.s.cover_light,
             Id::OpenDelay => &mut self.s.open_delay_ms,
             Id::PosX => &mut self.s.pos_x,
+            Id::Monitor => &mut self.s.monitor,
             Id::LowBattery => &mut self.s.low_battery_pct,
             Id::QuietFrom => &mut self.s.quiet_from,
             Id::QuietTo => &mut self.s.quiet_to,

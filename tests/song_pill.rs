@@ -49,3 +49,15 @@ fn it_can_be_switched_off_and_a_pause_or_a_seek_is_no_new_song() {
     run(&mut ui, 40);
     assert_ne!(ui.mode(), Mode::Card, "a pause is no new song");
 }
+
+#[test]
+fn the_screen_number_is_kept_and_kept_sane() {
+    let mut s = Settings::default();
+    assert_eq!(s.monitor, 1, "the main screen by default");
+    s.monitor = 2;
+    assert_eq!(Settings::parse(&s.to_text()).monitor, 2);
+    let t = s.to_text().replace("monitor = 2", "monitor = 99");
+    assert_eq!(Settings::parse(&t).monitor, 4);
+    let t = s.to_text().replace("monitor = 2", "monitor = nonsense");
+    assert_eq!(Settings::parse(&t).monitor, 1);
+}

@@ -939,8 +939,8 @@ impl App {
 
     fn center(&self) {
         unsafe {
-            let sw = GetSystemMetrics(SM_CXSCREEN);
-            let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, ((sw - self.pw).max(0) as i64 * self.settings.pos_x as i64 / 100) as i32, 0, self.pw, self.ph, SWP_NOACTIVATE);
+            let (mx, my, mw) = screen_top(self.settings.monitor);
+            let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, mx + ((mw - self.pw).max(0) as i64 * self.settings.pos_x as i64 / 100) as i32, my, self.pw, self.ph, SWP_NOACTIVATE);
         }
     }
 }
@@ -1583,14 +1583,14 @@ pub fn run() {
         ui.shelf_prune();
         let (pw, ph) = ui.size_px();
         let (pw, ph) = (pw as i32, ph as i32);
-        let sw = GetSystemMetrics(SM_CXSCREEN);
+        let (mx, my, sw) = screen_top(settings.monitor);
         let hwnd = match CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class,
             w!("Bloop"),
             WS_POPUP,
-            ((sw - pw).max(0) as i64 * settings.pos_x as i64 / 100) as i32,
-            0,
+            mx + ((sw - pw).max(0) as i64 * settings.pos_x as i64 / 100) as i32,
+            my,
             pw,
             ph,
             None,
@@ -1682,5 +1682,27 @@ pub fn run() {
         if autostart_enabled() {
             // (nothing to clean up: the entry stays until you switch it off in the menu)
         }
+    }
+}
+
+
+/// The top edge of the screen the island lives on: where it starts (x, y) and how wide it is. `n` counts from 1: the main screen is 1, then the
+/// others in the order Windows lists them. A number with no screen behind it means the main screen.
+unsafe fn screen_top(n: u32) -> (i32, i32, i32) {
+    unsafe extern "system" fn each(mon: HMONITOR, _dc: HDC, _r: *mut RECT, data: LPARAM) -> BOOL {
+        let list = &mut *(data.0 as *mut Vec<(bool, RECT)>);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetMonitorInfoW(mon, &mut mi).as_bool() {
+            list.push((mi.dwFlags & 1 != 0, mi.rcMonitor));
+        }
+        BOOL(1)
+    }
+    let mut list: Vec<(bool, RECT)> = Vec::new();
+    let _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&mut list as *mut Vec<(bool, RECT)> as isize));
+    // the main screen first, the others after it in the order they came
+    list.sort_by_key(|m| !m.0);
+    match list.get((n.max(1) - 1) as usize).or(list.first()) {
+        Some((_, r)) => (r.left, r.top, r.right - r.left),
+        None => (0, 0, GetSystemMetrics(SM_CXSCREEN)),
     }
 }

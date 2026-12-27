@@ -118,6 +118,8 @@ pub struct Settings {
     pub pause_on_call: bool,
     /// where the island sits along the top edge: 0 far left .. 50 centre .. 100 far right
     pub pos_x: u32,
+    /// which screen the island lives on: 1 = the main screen, 2 = the next one, ... (the main one if there is no such screen)
+    pub monitor: u32,
     /// the battery pills (plugged in, unplugged, low, full)
     pub battery_pill: bool,
     /// "Low Battery" shows at this percentage
@@ -177,6 +179,7 @@ impl Default for Settings {
             click_open: false,
             pause_on_call: false,
             pos_x: 50,
+            monitor: 1,
             battery_pill: true,
             low_battery_pct: 20,
             quiet_hours: false,
@@ -274,6 +277,7 @@ impl Settings {
                 "quiet_to" => s.quiet_to = v.trim().parse::<u32>().map(|d| d.min(23)).unwrap_or(7),
                 "copy_codes" => s.copy_codes = parse_bool(v).unwrap_or(s.copy_codes),
                 "song_pill" => s.song_pill = parse_bool(v).unwrap_or(s.song_pill),
+                "monitor" => s.monitor = v.trim().parse::<u32>().map(|d| d.clamp(1, 4)).unwrap_or(1),
                 "pos_x" => s.pos_x = v.trim().parse::<u32>().map(|d| d.min(100)).unwrap_or(50),
                 "open_delay_ms" => s.open_delay_ms = v.trim().parse::<u32>().map(|d| d.clamp(30, 800)).unwrap_or(60),
                 "real_eq" => s.real_eq = parse_bool(v).unwrap_or(s.real_eq),
@@ -319,6 +323,7 @@ impl Settings {
         self.speed_pct = self.speed_pct.clamp(50, 200);
         self.cover_light = self.cover_light.clamp(40, 180);
         self.pos_x = self.pos_x.min(100);
+        self.monitor = self.monitor.clamp(1, 4);
         self.quiet_from = self.quiet_from.min(23);
         self.quiet_to = self.quiet_to.min(23);
         self.low_battery_pct = self.low_battery_pct.clamp(5, 50);
@@ -344,7 +349,7 @@ impl Settings {
         format!(
             "# Bloop settings (you can edit this file; the island reads it when it starts)\n\
              show_music_pill = {}\nhide_when_player_front = {}\nnotifications = {}\nuse_bubble = {}\ncard_secs = {}\nlyrics_button = {}\n\
-             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\nbattery_pill = {}\nlow_battery_pct = {}\nquiet_hours = {}\nquiet_from = {}\nquiet_to = {}\ncopy_codes = {}\nnum_pill = {}\nsong_pill = {}\n",
+             maximized = {}\nfullscreen_hide = {}\nscale_pct = {}\nspeed_pct = {}\naccent_eq = {}\ncheck_updates = {}\nupdate_repo = {}\ntheme = {}\nstatus_pills = {}\ndnd_quiet = {}\nsounds = {}\nvolume = {}\nplayer_volume = {}\ndevice_pills = {}\nhide_windows_popups = {}\nlyrics_style = {}\ncopied_pill = {}\nmascot = {}\nprivacy_dots = {}\ndownload_pill = {}\npause_in_games = {}\nreal_eq = {}\nvolume_pill = {}\napp_rules = {}\ncover_light = {}\nshelf = {}\ncaps_pill = {}\ncall_quiet = {}\nhide_text = {}\nclick_open = {}\nopen_delay_ms = {}\npause_on_call = {}\npos_x = {}\nbattery_pill = {}\nlow_battery_pct = {}\nquiet_hours = {}\nquiet_from = {}\nquiet_to = {}\ncopy_codes = {}\nnum_pill = {}\nsong_pill = {}\nmonitor = {}\n",
             b(self.show_music_pill),
             b(self.hide_when_player_front),
             b(self.notifications),
@@ -395,7 +400,8 @@ impl Settings {
             self.quiet_to,
             b(self.copy_codes),
             b(self.num_pill),
-            b(self.song_pill)
+            b(self.song_pill),
+            self.monitor
         )
     }
 }
