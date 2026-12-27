@@ -133,6 +133,8 @@ pub fn status_sound_code(st: &StatusData) -> u8 {
         }
         StatusData::Copied { .. } => 15,
         StatusData::Song { .. } => 0,
+        StatusData::Timer { done: true, .. } => 16,
+        StatusData::Timer { .. } => 0,
         StatusData::Privacy { .. } => 11,
         StatusData::Download { done: true, .. } => 16,
         StatusData::Download { .. } => 15,
@@ -157,6 +159,8 @@ pub enum StatusData {
     Copied { kind: String },
     /// a new song began while the player was closed: its cover, title and artist, for a moment
     Song { title: String, artist: String },
+    /// the countdown timer from the tray menu: it began (`done` false, `text` = how long) or it has run out
+    Timer { text: String, done: bool },
     /// a program started using the microphone ("microphone") or the camera ("camera")
     Privacy { kind: String, app: String },
     /// a file is being downloaded (`done`: it is finished); the total size is not known, so there is no percentage
@@ -453,6 +457,8 @@ pub struct Ui {
     sleep_fired: bool,
     /// the timer is "until this song ends" (the number is the song's `song_t` when it began: a new song means the end has come)
     sleep_song: Option<f32>,
+    /// the countdown timer (from the tray menu): when it began, and how many seconds it is
+    timer: Option<(Instant, f32)>,
     /// small pictures of the image files on the shelf (by path), and the ones that still have to be made
     shelf_thumbs: HashMap<String, Pixmap>,
     thumb_wanted: Vec<String>,
@@ -727,6 +733,7 @@ impl Ui {
             sleep: None,
             sleep_fired: false,
             sleep_song: None,
+            timer: None,
             shelf_thumbs: HashMap::new(),
             thumb_wanted: Vec::new(),
             page_k: Tween::new(0.0),
@@ -1273,6 +1280,39 @@ impl Ui {
         }
     }
 
+    // ---------- the countdown timer ----------
+
+    /// Start (or restart) the countdown: a pill says it began, and another one when the time is up.
+    pub fn start_timer(&mut self, minutes: u32) {
+        let minutes = minutes.clamp(1, 600);
+        self.timer = Some((Instant::now(), minutes as f32 * 60.0));
+        let text = if minutes >= 60 && minutes % 60 == 0 { format!("{} h", minutes / 60) } else { format!("{minutes} min") };
+        self.push_status(StatusData::Timer { text, done: false });
+    }
+
+    /// (for tests) pretend `secs` seconds have passed
+    pub fn wind_timer_for_test(&mut self, secs: f32) {
+        if let Some((start, total)) = self.timer {
+            self.timer = Some((start - std::time::Duration::from_secs_f32(secs), total));
+        }
+    }
+
+    pub fn cancel_timer(&mut self) {
+        self.timer = None;
+    }
+
+    /// Seconds left of the countdown timer.
+    pub fn timer_left(&self) -> Option<f32> {
+        self.timer.map(|(start, total)| (total - start.elapsed().as_secs_f32()).max(0.0))
+    }
+
+    fn timer_tick(&mut self) {
+        if self.timer_left() == Some(0.0) {
+            self.timer = None;
+            self.push_status(StatusData::Timer { text: "Time is up".to_string(), done: true });
+        }
+    }
+
     /// Did the sleep timer run out since the last call? (then the music has to be paused)
     pub fn take_sleep_fired(&mut self) -> bool {
         std::mem::take(&mut self.sleep_fired)
@@ -1750,8 +1790,8 @@ impl Ui {
     /// A system change (Wi-Fi, battery ...): the slim status pill.
     pub fn push_status(&mut self, st: StatusData) {
         // (the end of the sleep timer is asked for by the user: it is shown whatever the pills' setting)
-        if !self.cfg.status_pills && !matches!(st, StatusData::Sleep) {
-            // (Caps Lock, Num Lock and the new-song pill have a switch of their own)
+        if !self.cfg.status_pills && !matches!(st, StatusData::Sleep | StatusData::Timer { .. }) {
+            // (Caps Lock, Num Lock and the new-song pill have a switch of their own; the timers are asked for by the user)
             if !matches!(&st, StatusData::Sys { key, .. } if key == "capslock" || key == "numlock") && !matches!(st, StatusData::Song { .. }) {
                 return;
             }
@@ -1836,7 +1876,7 @@ impl Ui {
                 Some(_) => return,
                 None => {}
             }
-        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock" || key == "numlock") && !matches!(st, StatusData::Sleep | StatusData::Song { .. }) {
+        } else if !matches!(&st, StatusData::Sys { key, .. } if key == "microphone" || key == "capslock" || key == "numlock") && !matches!(st, StatusData::Sleep | StatusData::Song { .. } | StatusData::Timer { done: false, .. }) {
             // (the microphone's and Caps Lock's pills have no sound of their own)
             let code = status_sound_code(&st);
             self.sound(Sound::Status(code));
@@ -2280,6 +2320,7 @@ impl Ui {
         self.t += dt * self.speed;
         self.t_real += dt;
         self.sleep_tick();
+        self.timer_tick();
         // the volume that is drawn glides to the real one (a mute is seen as the bar running down), and the speaker's waves go out
         {
             let want = self.vol;
@@ -3721,6 +3762,30 @@ impl Ui {
                 let t = "Music stopped";
                 let tw = self.fonts.measure(Weight::Semibold, t, 14.5 * s);
                 self.fonts.draw(&mut self.pm, Weight::Semibold, t, (x0 + w - 22.0) * s - tw, (cy + 5.2) * s, 14.5 * s, [142, 142, 147], a);
+            }
+            StatusData::Timer { text, done } => {
+                let col = if *done { [255, 159, 10] } else { [10, 132, 255] };
+                // a clock: a ring, and two hands (the minute hand turns while the pill pops in)
+                let (cx, ccy, r) = ((x0 + 31.0) * s, cy * s, 10.5 * s);
+                if let Some(path) = gfx::rrect(cx - r, ccy - r, 2.0 * r, 2.0 * r, [r; 4]) {
+                    let mut p = tiny_skia::Paint::default();
+                    p.set_color_rgba8(col[0], col[1], col[2], (a * 255.0) as u8);
+                    p.anti_alias = true;
+                    let st = tiny_skia::Stroke { width: 2.2 * s, ..Default::default() };
+                    self.pm.stroke_path(&path, &p, &st, Transform::identity(), None);
+                    let ang = (-90.0f32 + 270.0 * (1.0 - pop.clamp(0.0, 1.0))).to_radians();
+                    let mut hands = tiny_skia::PathBuilder::new();
+                    hands.move_to(cx + r * 0.62 * ang.cos(), ccy + r * 0.62 * ang.sin());
+                    hands.line_to(cx, ccy);
+                    hands.line_to(cx + r * 0.42, ccy);
+                    if let Some(h) = hands.finish() {
+                        let hst = tiny_skia::Stroke { width: 2.0 * s, line_cap: tiny_skia::LineCap::Round, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
+                        self.pm.stroke_path(&h, &p, &hst, Transform::identity(), None);
+                    }
+                }
+                self.fonts.draw(&mut self.pm, Weight::Semibold, "Timer", (x0 + 52.0) * s, (cy + 5.4) * s, 15.0 * s, WHITE, a);
+                let tw = self.fonts.measure(Weight::Semibold, text, 14.5 * s);
+                self.fonts.draw(&mut self.pm, Weight::Semibold, text, (x0 + w - 22.0) * s - tw, (cy + 5.2) * s, 14.5 * s, if *done { col } else { GRAY }, a);
             }
             StatusData::Volume { level, muted } => {
                 let ic = gfx::icons();

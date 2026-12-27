@@ -1211,6 +1211,22 @@ fn show_tray_menu(hwnd: HWND) {
         let Ok(menu) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(menu, MF_STRING, 1, w!("Settings"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        // the countdown timer: a few lengths, and a way to stop it (with what is left)
+        if let Ok(sub) = CreatePopupMenu() {
+            let _ = AppendMenuW(sub, MF_STRING, 105, w!("5 minutes"));
+            let _ = AppendMenuW(sub, MF_STRING, 110, w!("10 minutes"));
+            let _ = AppendMenuW(sub, MF_STRING, 115, w!("15 minutes"));
+            let _ = AppendMenuW(sub, MF_STRING, 125, w!("25 minutes"));
+            let _ = AppendMenuW(sub, MF_STRING, 145, w!("45 minutes"));
+            let _ = AppendMenuW(sub, MF_STRING, 160, w!("1 hour"));
+            if let Some(left) = with_app(|a| a.ui.timer_left()).flatten() {
+                let _ = AppendMenuW(sub, MF_SEPARATOR, 0, PCWSTR::null());
+                let text: Vec<u16> = format!("Stop the timer ({} min left)\0", (left / 60.0).ceil() as i32).encode_utf16().collect();
+                let _ = AppendMenuW(sub, MF_STRING, 199, PCWSTR(text.as_ptr()));
+            }
+            let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, w!("Timer"));
+        }
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, 2, w!("Quit Bloop"));
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
@@ -1221,6 +1237,23 @@ fn show_tray_menu(hwnd: HWND) {
         let _ = DestroyMenu(menu);
         match cmd.0 {
             1 => open_settings(),
+            199 => {
+                with_app(|a| a.ui.cancel_timer());
+            }
+            c @ 105..=160 => {
+                let minutes = match c {
+                    105 => 5,
+                    110 => 10,
+                    115 => 15,
+                    125 => 25,
+                    145 => 45,
+                    _ => 60,
+                };
+                with_app(|a| {
+                    a.ui.start_timer(minutes);
+                    a.present();
+                });
+            }
             2 => {
                 let _ = DestroyWindow(hwnd);
             }
